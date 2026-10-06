@@ -1,77 +1,112 @@
-import { useState, useEffect } from 'react'
-import api from './api/axios'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+// src/App.jsx
+import { useState, useEffect } from 'react';
+import Home from './pages/Home';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import Icon from './components/Icon';
+import './App.css';
 
-function App() {
-  const [count, setCount] = useState(0)
-  const [backendStatus, setBackendStatus] = useState({
-    loading: true,
-    message: '',
-    error: null,
-  })
+// ── Action Toast ──────────────────────────────────────────────────────────────
 
+function ActionToast({ message, onClose }) {
+  return (
+    <div className="action-toast" role="status">
+      <span><Icon name="check" size={17} /></span>
+      <div>
+        <strong>Notification</strong>
+        <small>{message}</small>
+      </div>
+      <button onClick={onClose} aria-label="Fermer">
+        <Icon name="close" size={15} />
+      </button>
+    </div>
+  );
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+
+export default function App() {
+  const [view, setView] = useState('home');  // 'home' | 'login' | 'register' | 'app'
+  const [toast, setToast] = useState('');
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem('user');
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  // Listen for demo-action events dispatched by child components
   useEffect(() => {
-    api
-      .get('/test')
-      .then((res) => {
-        setBackendStatus({
-          loading: false,
-          message: res.data,
-          error: null,
-        })
-      })
-      .catch((err) => {
-        setBackendStatus({
-          loading: false,
-          message: '',
-          error: err.message || 'Erreur lors de la connexion au backend',
-        })
-      })
-  }, [])
+    const handler = (event) => {
+      setToast(event.detail);
+      window.setTimeout(() => setToast(''), 3500);
+    };
+    window.addEventListener('cbe-demo-action', handler);
+    return () => window.removeEventListener('cbe-demo-action', handler);
+  }, []);
+
+  const handleLoginSuccess = (authData) => {
+    setCurrentUser(authData?.user || null);
+    setToast(`Connecté en tant que ${authData?.user?.prenom || ''} ${authData?.user?.nom || ''}`);
+  };
+
+  const handleRegisterComplete = () => {
+    setView('home');
+    setToast('Inscription complétée avec succès !');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setCurrentUser(null);
+    setView('home');
+    setToast('Déconnexion effectuée');
+  };
+
+  const renderView = () => {
+    switch (view) {
+      case 'home':
+        return (
+          <Home
+            currentUser={currentUser}
+            onLogin={() => setView('login')}
+            onRegister={() => setView('register')}
+            onLogout={handleLogout}
+          />
+        );
+
+      case 'login':
+        return (
+          <Login
+            onLogin={(authData) => {
+              handleLoginSuccess(authData);
+              setView('home');
+            }}
+            onHome={() => setView('home')}
+            onRegister={() => setView('register')}
+          />
+        );
+
+      case 'register':
+        return (
+          <Register
+            onComplete={handleRegisterComplete}
+            onLogin={() => setView('login')}
+            onHome={() => setView('home')}
+          />
+        );
+
+      default:
+        return null;
+    }
+  };
 
   return (
     <>
-      <section id="center">
-
-        <div>
-          <h1>CBE - Application</h1>
-          
-          {/* Section d'état de connexion backend */}
-          <div style={{
-            margin: '20px auto',
-            padding: '16px 24px',
-            borderRadius: '12px',
-            background: backendStatus.error ? '#ff4d4f20' : '#52c41a20',
-            border: `1px solid ${backendStatus.error ? '#ff4d4f' : '#52c41a'}`,
-            maxWidth: '450px'
-          }}>
-            <h3> Test Connexion Backend</h3>
-            {backendStatus.loading && <p> Tentative de connexion au backend (http://localhost:8082/api/test)...</p>}
-            {backendStatus.message && (
-              <p style={{ color: '#52c41a', fontWeight: 'bold' }}>
-                Réponse du backend : {backendStatus.message}
-              </p>
-            )}
-            {backendStatus.error && (
-              <p style={{ color: '#ff4d4f' }}>
-                ❌ Erreur : {backendStatus.error}
-              </p>
-            )}
-          </div>
-        </div>
-
-      </section>
-
-      <div className="ticks"></div>
-
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      {renderView()}
+      {toast && <ActionToast message={toast} onClose={() => setToast('')} />}
     </>
-  )
+  );
 }
-
-export default App
