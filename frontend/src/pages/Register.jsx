@@ -107,7 +107,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
       {/* Left panel: Steps & branding */}
       <aside>
         <button type="button" className="auth-logo" onClick={onHome} title="Retour à l'accueil">
-          <Logo inverted={true} height={38} />
+          <Logo inverted={true} height={56} />
         </button>
 
         <div>
@@ -317,16 +317,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
               </div>
             </label>
 
-            <label className="terms">
-              <input
-                type="checkbox"
-                required
-                name="termsAccepted"
-                checked={formData.termsAccepted}
-                onChange={handleChange}
-              />
-              J’accepte les conditions générales et la politique de confidentialité.
-            </label>
+
 
             <button type="submit" className="btn btn-primary" disabled={loading}>
               {loading ? 'Création de votre espace...' : 'Créer mon espace >'}

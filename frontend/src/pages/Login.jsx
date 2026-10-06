@@ -5,7 +5,7 @@ import Icon from '../components/Icon';
 import api from '../api/axios';
 
 export default function Login({ onLogin, onHome, onRegister }) {
-  const [email, setEmail] = useState('admin@cbe.ma');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
@@ -73,7 +73,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
       {/* Left panel: Navy branding */}
       <div className="login-brand">
         <button type="button" className="auth-logo" onClick={onHome} title="Retour à l'accueil">
-          <Logo inverted={true} height={38} />
+          <Logo inverted={true} height={56} />
         </button>
 
         <div>
@@ -99,7 +99,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
           </button>
 
           <span className="mobile-logo">
-            <Logo height={32} />
+            <Logo height={44} />
           </span>
 
           <p className="eyebrow">ESPACE SÉCURISÉ</p>
@@ -121,7 +121,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@cbe.ma"
+                placeholder="email@example.com"
                 required
                 autoComplete="email"
               />

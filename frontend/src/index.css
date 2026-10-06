@@ -221,8 +221,8 @@ textarea:focus-visible {
   color: #16395d;
   text-align: left;
 }
-.public-logo .logo-crop { width: 76px; height: 36px; }
-.public-logo .logo-crop img { width: 140px; }
+.public-logo .logo-crop { display: flex; align-items: center; }
+.public-logo .logo-crop img { height: 44px; max-height: 44px; width: auto; }
 .public-logo > span {
   font-size: 9px;
   line-height: 1.3;
