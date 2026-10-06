@@ -49,10 +49,6 @@ export default function Register({ onComplete, onLogin, onHome }) {
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.termsAccepted) {
-      setError('Veuillez accepter les conditions générales pour continuer.');
-      return;
-    }
     if (formData.password.length < 6) {
       setError('Le mot de passe doit contenir au moins 6 caractères.');
       return;
