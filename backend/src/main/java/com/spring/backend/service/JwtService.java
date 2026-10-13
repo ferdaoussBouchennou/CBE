@@ -63,6 +63,9 @@ public class JwtService {
     public boolean validateToken(String token) {
         try {
             if (token == null) return false;
+            if (token.startsWith("Bearer ")) {
+                token = token.substring(7).trim();
+            }
             String[] parts = token.split("\\.");
             if (parts.length != 3) {
                 return false;
@@ -91,6 +94,9 @@ public class JwtService {
     public String extractEmail(String token) {
         try {
             if (token == null) return null;
+            if (token.startsWith("Bearer ")) {
+                token = token.substring(7).trim();
+            }
             String[] parts = token.split("\\.");
             if (parts.length != 3) return null;
             String payloadJson = new String(base64UrlDecode(parts[1]), StandardCharsets.UTF_8);
