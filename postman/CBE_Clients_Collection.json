@@ -1,0 +1,422 @@
+{
+  "info": {
+    "name": "CBE - CRUD Client",
+    "_postman_id": "cbe-crud-client-2026",
+    "description": "Collection complète pour tester le CRUD Client de l'application CBE.\n\n**Ordre d'exécution recommandé :**\n1. Login Admin → copier le token\n2. Créer un client\n3. Lister les clients\n4. Lire un client\n5. Modifier un client\n6. Toggle Status (désactiver)\n7. Toggle Status (réactiver)\n8. Reset Password",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8082/api",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "COLLER_LE_TOKEN_ICI_APRES_LOGIN",
+      "type": "string"
+    },
+    {
+      "key": "clientId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. AUTH - Login Admin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// Sauvegarde automatique du token après login",
+              "const response = pm.response.json();",
+              "if (response.token) {",
+              "    pm.collectionVariables.set('token', response.token);",
+              "    console.log('✅ Token sauvegardé automatiquement !');",
+              "} else {",
+              "    console.log('❌ Pas de token dans la réponse');",
+              "}",
+              "",
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Token présent', () => pm.expect(response.token).to.exist);",
+              "pm.test('Profil ADMIN', () => pm.expect(response.user.profil).to.eql('ADMIN'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@entreprise.com\",\n  \"motDePasse\": \"VotreMotDePasse\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["auth", "login"]
+        },
+        "description": "⚠️ Modifie email et motDePasse selon ton compte Admin.\n\nLe token est sauvegardé automatiquement dans la variable `token` de la collection grâce au script Tests."
+      }
+    },
+    {
+      "name": "1. CREATE - Créer un client",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const response = pm.response.json();",
+              "if (response.id) {",
+              "    pm.collectionVariables.set('clientId', response.id);",
+              "    console.log('✅ clientId sauvegardé : ' + response.id);",
+              "}",
+              "",
+              "pm.test('Status 201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('ID présent', () => pm.expect(response.id).to.exist);",
+              "pm.test('Role = CLIENT', () => pm.expect(response.role).to.eql('CLIENT'));",
+              "pm.test('actif = true', () => pm.expect(response.actif).to.be.true);",
+              "pm.test('mustChangePassword = true', () => pm.expect(response.mustChangePassword).to.be.true);",
+              "pm.test('tempPassword présent', () => pm.expect(response.tempPassword).to.exist);",
+              "console.log('🔑 Mot de passe temporaire : ' + response.tempPassword);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Benani\",\n  \"prenom\": \"Karim\",\n  \"email\": \"karim.benani@techsolutions.ma\",\n  \"raisonSociale\": \"Tech Solutions SARL\",\n  \"telephone\": \"+212612345678\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/clients",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients"]
+        },
+        "description": "Crée un nouveau client pour l'entreprise de l'Admin connecté.\n\n- `motDePasse` est optionnel : si absent, un mot de passe temporaire est généré automatiquement.\n- Le champ `tempPassword` dans la réponse contient le mot de passe à transmettre au client.\n- Le `clientId` est sauvegardé automatiquement pour les requêtes suivantes."
+      }
+    },
+    {
+      "name": "2. READ ALL - Lister tous les clients",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Réponse est un tableau', () => pm.expect(pm.response.json()).to.be.an('array'));",
+              "const clients = pm.response.json();",
+              "console.log('📋 Nombre de clients : ' + clients.length);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/clients",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients"]
+        },
+        "description": "Retourne la liste de tous les clients de l'entreprise.\nListe triée par date de création (plus récent en premier)."
+      }
+    },
+    {
+      "name": "3. READ ONE - Lire un client par ID",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "const client = pm.response.json();",
+              "pm.test('ID correspond', () => pm.expect(String(client.id)).to.eql(pm.collectionVariables.get('clientId')));",
+              "pm.test('Role = CLIENT', () => pm.expect(client.role).to.eql('CLIENT'));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/clients/{{clientId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients", "{{clientId}}"]
+        },
+        "description": "Récupère les détails d'un client par son ID.\nLe `clientId` est mis à jour automatiquement après la création."
+      }
+    },
+    {
+      "name": "4. UPDATE - Modifier un client",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "const client = pm.response.json();",
+              "pm.test('Prénom mis à jour', () => pm.expect(client.prenom).to.eql('Amine'));",
+              "pm.test('Raison sociale mise à jour', () => pm.expect(client.raisonSociale).to.eql('Tech Solutions International SARL'));",
+              "pm.test('tempPassword absent', () => pm.expect(client.tempPassword).to.not.exist);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Benani\",\n  \"prenom\": \"Amine\",\n  \"email\": \"karim.benani@techsolutions.ma\",\n  \"raisonSociale\": \"Tech Solutions International SARL\",\n  \"telephone\": \"+212699887766\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/clients/{{clientId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients", "{{clientId}}"]
+        },
+        "description": "Met à jour les informations d'un client.\nTous les champs sont requis (même ceux non modifiés).\n`tempPassword` n'apparaît PAS dans la réponse d'un PUT."
+      }
+    },
+    {
+      "name": "5. TOGGLE - Désactiver un client",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "const client = pm.response.json();",
+              "pm.test('actif = false (désactivé)', () => pm.expect(client.actif).to.be.false);",
+              "console.log('🔴 Client désactivé (RG-10 : suppression logique)');"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/clients/{{clientId}}/toggle-status",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients", "{{clientId}}", "toggle-status"]
+        },
+        "description": "Désactive le compte client (suppression logique - RG-10).\nPas de body nécessaire.\nAppuyer une 2ème fois réactive le compte."
+      }
+    },
+    {
+      "name": "6. TOGGLE - Réactiver un client",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "const client = pm.response.json();",
+              "pm.test('actif = true (réactivé)', () => pm.expect(client.actif).to.be.true);",
+              "console.log('🟢 Client réactivé');"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/clients/{{clientId}}/toggle-status",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients", "{{clientId}}", "toggle-status"]
+        },
+        "description": "Réactive un client précédemment désactivé.\nMême endpoint que désactiver — la 2ème invocation inverse le statut."
+      }
+    },
+    {
+      "name": "7. RESET PASSWORD - Réinitialiser le mot de passe",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "const client = pm.response.json();",
+              "pm.test('mustChangePassword = true', () => pm.expect(client.mustChangePassword).to.be.true);",
+              "pm.test('Nouveau tempPassword présent', () => pm.expect(client.tempPassword).to.exist);",
+              "console.log('🔑 Nouveau mot de passe temporaire : ' + client.tempPassword);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/clients/{{clientId}}/reset-password",
+          "host": ["{{baseUrl}}"],
+          "path": ["clients", "{{clientId}}", "reset-password"]
+        },
+        "description": "Génère un nouveau mot de passe temporaire pour le client.\nLe mot de passe est retourné en clair dans `tempPassword` pour que l'Admin puisse le transmettre au client (RG-09).\nPas de body nécessaire."
+      }
+    },
+    {
+      "name": "--- CAS D'ERREURS ---",
+      "item": [
+        {
+          "name": "ERR - Email déjà utilisé (doublon)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('Message erreur présent', () => pm.expect(body.error).to.include('email'));",
+                  "console.log('✅ Erreur attendue : ' + body.error);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Autre\",\n  \"prenom\": \"Client\",\n  \"email\": \"karim.benani@techsolutions.ma\",\n  \"raisonSociale\": \"Autre Société\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/clients",
+              "host": ["{{baseUrl}}"],
+              "path": ["clients"]
+            },
+            "description": "Doit retourner 400 : email déjà utilisé (RG-11)."
+          }
+        },
+        {
+          "name": "ERR - Raison sociale manquante",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "console.log('✅ Erreur attendue reçue');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Test\",\n  \"prenom\": \"Client\",\n  \"email\": \"test.client@test.ma\",\n  \"raisonSociale\": \"\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/clients",
+              "host": ["{{baseUrl}}"],
+              "path": ["clients"]
+            },
+            "description": "Doit retourner 400 : raison sociale obligatoire."
+          }
+        },
+        {
+          "name": "ERR - Sans token JWT (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "console.log('✅ Accès refusé sans token - comportement normal');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/clients",
+              "host": ["{{baseUrl}}"],
+              "path": ["clients"]
+            },
+            "description": "Requête sans Authorization header.\nDoit retourner 403 Forbidden."
+          }
+        },
+        {
+          "name": "ERR - Client introuvable (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 Not Found', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('Message erreur présent', () => pm.expect(body.error).to.exist);",
+                  "console.log('✅ Erreur attendue : ' + body.error);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/clients/99999",
+              "host": ["{{baseUrl}}"],
+              "path": ["clients", "99999"]
+            },
+            "description": "ID inexistant ou appartenant à une autre entreprise (RG-08).\nDoit retourner 404."
+          }
+        }
+      ]
+    }
+  ]
+}
