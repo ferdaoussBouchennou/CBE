@@ -18,7 +18,7 @@ public class Utilisateur {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private Integer id;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "entreprise_id", nullable = false)
@@ -68,7 +68,7 @@ public class Utilisateur {
     private LocalDateTime derniereConnexion;
 
     @Column(name = "created_by")
-    private Long createdBy;
+    private Integer createdBy;
 
     @Column(name = "raison_sociale", length = 255)
     private String raisonSociale;

@@ -8,12 +8,12 @@ import lombok.*;
 @AllArgsConstructor
 @Builder
 public class UserDto {
-    private Long id;
+    private Integer id;
     private String email;
     private String nom;
     private String prenom;
     private String role;
     private String profil;
-    private Long entrepriseId;
+    private Integer entrepriseId;
     private String nomEntreprise;
 }

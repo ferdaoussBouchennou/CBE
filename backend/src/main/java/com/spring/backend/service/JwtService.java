@@ -29,7 +29,7 @@ public class JwtService {
             Instant now = Instant.now();
             Instant exp = now.plusSeconds(expirationHours * 3600);
 
-            Long entId = user.getEntreprise() != null ? user.getEntreprise().getId() : null;
+            Integer entId = user.getEntreprise() != null ? user.getEntreprise().getId() : null;
             String entNom = user.getEntreprise() != null ? escapeJson(user.getEntreprise().getNom()) : "";
 
             StringBuilder payload = new StringBuilder();
@@ -89,13 +89,43 @@ public class JwtService {
     }
 
     public String extractEmail(String token) {
+        return extractClaim(token, "\"email\":\\s*\"([^\"]+)\"");
+    }
+
+    public Integer extractUserId(String token) {
+        String sub = extractClaim(token, "\"sub\":\\s*\"([^\"]+)\"");
+        return sub != null ? Integer.parseInt(sub) : null;
+    }
+
+    public String extractRole(String token) {
+        return extractClaim(token, "\"role\":\\s*\"([^\"]+)\"");
+    }
+
+    public String extractProfil(String token) {
+        return extractClaim(token, "\"profil\":\\s*\"([^\"]*)\"");
+    }
+
+    public Integer extractEntrepriseId(String token) {
+        String ent = extractClaim(token, "\"entrepriseId\":\\s*(\\d+)");
+        return ent != null ? Integer.parseInt(ent) : null;
+    }
+
+    public String cleanToken(String token) {
+        if (token != null && token.startsWith("Bearer ")) {
+            return token.substring(7);
+        }
+        return token;
+    }
+
+    private String extractClaim(String token, String regex) {
         try {
+            token = cleanToken(token);
             if (token == null) return null;
             String[] parts = token.split("\\.");
             if (parts.length != 3) return null;
             String payloadJson = new String(base64UrlDecode(parts[1]), StandardCharsets.UTF_8);
-            Pattern emailPattern = Pattern.compile("\"email\":\\s*\"([^\"]+)\"");
-            Matcher matcher = emailPattern.matcher(payloadJson);
+            Pattern pattern = Pattern.compile(regex);
+            Matcher matcher = pattern.matcher(payloadJson);
             if (matcher.find()) {
                 return matcher.group(1);
             }

@@ -1,0 +1,512 @@
+{
+  "info": {
+    "_postman_id": "cbe-partenaire-crud-collection-v1",
+    "name": "CBE - CRUD Partenaire",
+    "description": "Collection autonome (100% sans fichier d'environnement nécessaire). Toutes les variables (base_url, token, partner_id, temp_password) sont stockées et partagées directement dans la collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8082",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "admin_email",
+      "value": "admin.cbe@acme.com",
+      "type": "string"
+    },
+    {
+      "key": "admin_password",
+      "value": "AdminPass123!",
+      "type": "string"
+    },
+    {
+      "key": "partner_id",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "partner_email",
+      "value": "contact@studio-design.ma",
+      "type": "string"
+    },
+    {
+      "key": "temp_password",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Authentification Admin",
+      "item": [
+        {
+          "name": "1.1 Inscription Admin + Entreprise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status 200 ou 201\", function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.token) {",
+                  "    pm.collectionVariables.set(\"token\", jsonData.token);",
+                  "    console.log(\"Token Admin enregistré :\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nomEntreprise\": \"Acme Technologies\",\n  \"secteur\": \"Ingénierie & IT\",\n  \"taille\": \"11-50\",\n  \"pays\": \"MA\",\n  \"adresse\": \"12 Boulevard Mohammed V, Casablanca\",\n  \"nom\": \"El Alami\",\n  \"prenom\": \"Yassine\",\n  \"email\": \"{{admin_email}}\",\n  \"motDePasse\": \"{{admin_password}}\",\n  \"telephone\": \"+212600112233\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Crée une nouvelle entreprise et son compte Admin principal. Enregistre automatiquement le token JWT."
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 Connexion Admin (Login)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Connexion réussie (Status 200)\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.token) {",
+                  "    pm.collectionVariables.set(\"token\", jsonData.token);",
+                  "    console.log(\"Token JWT mis à jour dans la collection\");",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"motDePasse\": \"{{admin_password}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Authentifie l'Admin et stocke le token JWT."
+          },
+          "response": []
+        },
+        {
+          "name": "1.3 Mon Profil Admin (/api/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Récupère les informations de l'administrateur connecté."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. CRUD Partenaire (Admin)",
+      "item": [
+        {
+          "name": "2.1 Créer un Partenaire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Partenaire créé avec succès (Status 201)\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.id) {",
+                  "    pm.collectionVariables.set(\"partner_id\", jsonData.id);",
+                  "    console.log(\"Partner ID sauvegardé :\", jsonData.id);",
+                  "}",
+                  "if (jsonData.tempPassword) {",
+                  "    pm.collectionVariables.set(\"temp_password\", jsonData.tempPassword);",
+                  "    console.log(\"Mot de passe temporaire :\", jsonData.tempPassword);",
+                  "}",
+                  "if (jsonData.email) {",
+                  "    pm.collectionVariables.set(\"partner_email\", jsonData.email);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{partner_email}}\",\n  \"nom\": \"Bennani\",\n  \"prenom\": \"Mehdi\",\n  \"telephone\": \"+212661234567\",\n  \"raisonSociale\": \"Studio Design Maroc SARL\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/partners",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners"
+              ]
+            },
+            "description": "Crée un partenaire rattaché à l'entreprise de l'Admin. Stocke automatiquement son ID et son mot de passe temporaire."
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 Lister tous les Partenaires",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/partners",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners"
+              ]
+            },
+            "description": "Retourne la liste de tous les partenaires de l'entreprise connectée."
+          },
+          "response": []
+        },
+        {
+          "name": "2.3 Filtrer les Partenaires (Recherche & Statut)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/partners?search=Studio&actif=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "Studio"
+                },
+                {
+                  "key": "actif",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Recherche par mot-clé et filtre par statut actif (true/false)."
+          },
+          "response": []
+        },
+        {
+          "name": "2.4 Consulter un Partenaire par ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/partners/{{partner_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners",
+                "{{partner_id}}"
+              ]
+            },
+            "description": "Récupère les détails du partenaire créé avec contrôle d'isolation multi-tenant."
+          },
+          "response": []
+        },
+        {
+          "name": "2.5 Mettre à jour un Partenaire (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{partner_email}}\",\n  \"nom\": \"Bennani\",\n  \"prenom\": \"Mehdi (Modifié)\",\n  \"telephone\": \"+212661998877\",\n  \"raisonSociale\": \"Studio Design & UX Solutions SARL\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/partners/{{partner_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners",
+                "{{partner_id}}"
+              ]
+            },
+            "description": "Met à jour les informations du partenaire."
+          },
+          "response": []
+        },
+        {
+          "name": "2.6 Désactiver un Partenaire (PATCH status)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"actif\": false\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/partners/{{partner_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners",
+                "{{partner_id}}",
+                "status"
+              ]
+            },
+            "description": "Désactive le compte du partenaire (suppression logique sans perte de données)."
+          },
+          "response": []
+        },
+        {
+          "name": "2.7 Réactiver un Partenaire (PATCH status)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"actif\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/partners/{{partner_id}}/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners",
+                "{{partner_id}}",
+                "status"
+              ]
+            },
+            "description": "Réactive le compte du partenaire."
+          },
+          "response": []
+        },
+        {
+          "name": "2.8 Réinitialiser le mot de passe du Partenaire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Nouveau mot de passe généré (Status 200)\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.tempPassword) {",
+                  "    pm.collectionVariables.set(\"temp_password\", jsonData.tempPassword);",
+                  "    console.log(\"Nouveau mot de passe temporaire :\", jsonData.tempPassword);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/partners/{{partner_id}}/reset-password",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "partners",
+                "{{partner_id}}",
+                "reset-password"
+              ]
+            },
+            "description": "Génère un nouveau mot de passe temporaire et met à jour temp_password dans la collection."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Connexion Partenaire (Vérification rôle)",
+      "item": [
+        {
+          "name": "3.1 Connexion avec mot de passe temporaire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Connexion partenaire réussie (Status 200)\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "pm.test(\"Le rôle est bien PARTENAIRE\", function () {",
+                  "    pm.expect(jsonData.user.role).to.eql(\"PARTENAIRE\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{partner_email}}\",\n  \"motDePasse\": \"{{temp_password}}\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Vérifie que le partenaire peut se connecter avec son email et son mot de passe temporaire généré."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
