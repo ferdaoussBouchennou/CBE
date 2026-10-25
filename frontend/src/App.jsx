@@ -7,6 +7,7 @@ import AdminSpace from './pages/spaces/AdminSpace';
 import ManagerSpace from './pages/spaces/ManagerSpace';
 import ClientSpace from './pages/spaces/ClientSpace';
 import PartenaireSpace from './pages/spaces/PartenaireSpace';
+import Clients from './pages/Clients';
 import Icon from './components/Icon';
 import './App.css';
 
@@ -35,6 +36,7 @@ export function getSpaceForUser(user) {
 function getPathForView(view) {
   switch (view) {
     case 'admin_space': return '/admin';
+    case 'clients': return '/clients';
     case 'manager_space': return '/manager';
     case 'client_space': return '/client';
     case 'partenaire_space': return '/partenaire';
@@ -50,6 +52,7 @@ function getViewFromPath(path, user) {
   if (cleanPath === '/login') return 'login';
   if (cleanPath === '/register') return 'register';
   if (cleanPath === '/admin') return 'admin_space';
+  if (cleanPath === '/clients') return 'clients';
   if (cleanPath === '/manager') return 'manager_space';
   if (cleanPath === '/client') return 'client_space';
   if (cleanPath === '/partenaire') return 'partenaire_space';
@@ -185,6 +188,9 @@ export default function App() {
 
       case 'admin_space':
         return <AdminSpace user={currentUser} onLogout={handleLogout} />;
+
+      case 'clients':
+        return <Clients user={currentUser} onLogout={handleLogout} />;
 
       case 'manager_space':
         return <ManagerSpace user={currentUser} onLogout={handleLogout} />;
