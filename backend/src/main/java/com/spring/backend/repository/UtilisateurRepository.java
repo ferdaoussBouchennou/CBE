@@ -15,5 +15,6 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
 
     List<Utilisateur> findByEntrepriseIdAndRoleOrderByCreatedAtDesc(Long entrepriseId, String role);
     Optional<Utilisateur> findByIdAndEntrepriseIdAndRole(Long id, Long entrepriseId, String role);
+    Optional<Utilisateur> findByIdAndEntrepriseId(Long id, Long entrepriseId);
 }
 
