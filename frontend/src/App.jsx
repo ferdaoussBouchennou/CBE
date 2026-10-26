@@ -63,23 +63,6 @@ function getViewFromPath(path, user) {
   return user ? getSpaceForUser(user) : 'home';
 }
 
-// ── Action Toast ──────────────────────────────────────────────────────────────
-
-function ActionToast({ message, onClose }) {
-  return (
-    <div className="action-toast" role="status">
-      <span><Icon name="check" size={17} /></span>
-      <div>
-        <strong>Notification</strong>
-        <small>{message}</small>
-      </div>
-      <button onClick={onClose} aria-label="Fermer">
-        <Icon name="close" size={15} />
-      </button>
-    </div>
-  );
-}
-
 // ── App ───────────────────────────────────────────────────────────────────────
 
 export default function App() {
@@ -103,8 +86,6 @@ export default function App() {
     return getViewFromPath(window.location.pathname, initialUser);
   });
 
-  const [toast, setToast] = useState('');
-
   const navigateTo = useCallback((targetView) => {
     const path = getPathForView(targetView);
     if (window.location.pathname !== path) {
@@ -122,27 +103,15 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [currentUser]);
 
-  // Listen for demo-action events dispatched by child components
-  useEffect(() => {
-    const handler = (event) => {
-      setToast(event.detail);
-      window.setTimeout(() => setToast(''), 3500);
-    };
-    window.addEventListener('cbe-demo-action', handler);
-    return () => window.removeEventListener('cbe-demo-action', handler);
-  }, []);
-
   const handleLoginSuccess = (authData) => {
     const user = authData?.user || null;
     setCurrentUser(user);
     const targetSpace = getSpaceForUser(user);
     navigateTo(targetSpace);
-    setToast(`Connecté en tant que ${user?.prenom || ''} ${user?.nom || ''}`);
   };
 
   const handleRegisterComplete = () => {
     navigateTo('home');
-    setToast('Inscription complétée avec succès !');
   };
 
   const handleLogout = () => {
@@ -150,7 +119,6 @@ export default function App() {
     localStorage.removeItem('user');
     setCurrentUser(null);
     navigateTo('home');
-    setToast('Déconnexion effectuée');
   };
 
   const renderView = () => {
@@ -214,10 +182,5 @@ export default function App() {
     }
   };
 
-  return (
-    <>
-      {renderView()}
-      {toast && <ActionToast message={toast} onClose={() => setToast('')} />}
-    </>
-  );
+  return renderView();
 }

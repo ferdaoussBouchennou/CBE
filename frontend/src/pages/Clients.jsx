@@ -71,14 +71,8 @@ export default function Clients({ user, onLogout }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // ── Toast dispatch helper ───────────────────────────────────
-  const showToast = (message) => {
-    window.dispatchEvent(
-      new CustomEvent('cbe-demo-action', {
-        detail: message
-      })
-    );
-  };
+  // ── Toast dispatch helper (disabled) ───────────────────────
+  const showToast = () => {};
 
   // ── Handlers: Open Create / Edit ────────────────────────────
   const handleOpenCreate = () => {

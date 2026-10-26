@@ -2,14 +2,7 @@
 // Modal de création / modification d'un partenaire
 import { useState, useEffect } from 'react';
 import { createPartner, updatePartner } from '../../api/partners';
-
-const AVATAR_COLORS = [
-  '#0a6ed1','#18864b','#7c3aed','#db6f00','#0891b2','#be185d'
-];
-
-function getInitials(prenom, nom) {
-  return ((prenom?.[0] || '') + (nom?.[0] || '')).toUpperCase() || '?';
-}
+import Icon from '../../components/Icon';
 
 export default function PartnerModal({ partner, onClose, onSaved }) {
   const isEdit = Boolean(partner?.id);
@@ -30,11 +23,11 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
   useEffect(() => {
     if (isEdit && partner) {
       setForm({
-        email:        partner.email        || '',
-        nom:          partner.nom          || '',
-        prenom:       partner.prenom       || '',
-        telephone:    partner.telephone    || '',
-        raisonSociale:partner.raisonSociale|| '',
+        email:         partner.email         || '',
+        nom:           partner.nom           || '',
+        prenom:        partner.prenom        || '',
+        telephone:     partner.telephone     || '',
+        raisonSociale: partner.raisonSociale || '',
       });
     }
   }, [partner, isEdit]);
@@ -63,16 +56,13 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
     setLoading(true);
     setApiError('');
     try {
-      let saved;
       if (isEdit) {
         const res = await updatePartner(partner.id, form);
-        saved = res.data;
-        onSaved(saved, 'update');
+        onSaved(res.data, 'update');
         onClose();
       } else {
         const res = await createPartner(form);
-        saved = res.data;
-        // Afficher le mot de passe temporaire avant de fermer
+        const saved = res.data;
         if (saved.tempPassword) {
           setCreatedPassword(saved.tempPassword);
         } else {
@@ -95,41 +85,44 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
   };
 
   const handleFinish = () => {
-    // notifier le parent après avoir affiché le mdp
     onSaved(null, 'create');
     onClose();
   };
 
-  // ── Si un partenaire vient d'être créé, montrer le mdp temporaire ──
+  // ── Affichage du mot de passe après création ──────────────────
   if (createdPassword) {
     return (
-      <div className="part-modal-overlay" onClick={handleFinish}>
-        <div className="part-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
-          <div className="part-modal-header">
-            <div>
-              <div className="part-modal-label">Partenaire créé</div>
+      <div className="modal-overlay" onClick={handleFinish}>
+        <div className="modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+          <div className="modal-header">
+            <div className="modal-header-titles">
+              <div className="modal-eyebrow">PARTENAIRE CRÉÉ</div>
               <h2>Identifiants générés</h2>
             </div>
           </div>
-          <div className="part-modal-divider" />
-          <div className="part-modal-body">
-            <div className="part-alert success">
-              <svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7"/></svg>
-              Le compte partenaire a été créé avec succès.
-            </div>
-            <p style={{ fontSize: 14, color: '#63758a', marginBottom: 8 }}>
-              Communiquez ce mot de passe temporaire au partenaire. Il devra le changer à sa première connexion.
+
+          <div className="modal-body">
+            <p style={{ margin: 0, fontSize: 14, color: '#334155' }}>
+              Le compte partenaire a été créé avec succès. Communiquez ce mot de passe
+              temporaire au partenaire — il devra le changer à sa première connexion.
             </p>
-            <div className="part-password-box">
-              <div className="pw-label">🔑 Mot de passe temporaire</div>
-              <div className="pw-value">{createdPassword}</div>
-              <button className="part-copy-btn" onClick={handleCopy}>
-                {copied ? '✓ Copié !' : 'Copier'}
+
+            <div className="temp-pwd-box">
+              <span className="temp-pwd-value">{createdPassword}</span>
+              <button className="btn-copy-pwd" onClick={handleCopy}>
+                <Icon name={copied ? 'check' : 'file'} size={14} />
+                <span>{copied ? 'Copié !' : 'Copier'}</span>
               </button>
             </div>
+
+            <div className="temp-pwd-notice">
+              <strong>Important :</strong> Ce mot de passe expire dans 7 jours. Le partenaire
+              devra obligatoirement le modifier lors de sa première connexion.
+            </div>
           </div>
-          <div className="part-modal-footer">
-            <button className="part-btn-submit" onClick={handleFinish}>
+
+          <div className="modal-footer">
+            <button className="btn-modal-submit" onClick={handleFinish}>
               Terminer
             </button>
           </div>
@@ -138,137 +131,149 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
     );
   }
 
-  const avatarColor = AVATAR_COLORS[Math.abs((form.prenom + form.nom).split('').reduce((a,c) => a + c.charCodeAt(0), 0)) % AVATAR_COLORS.length];
-
+  // ── Formulaire principal ──────────────────────────────────────
   return (
-    <div className="part-modal-overlay" onClick={onClose}>
-      <div className="part-modal" onClick={e => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-card" onClick={e => e.stopPropagation()}>
         {/* Header */}
-        <div className="part-modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            {(form.nom || form.prenom) && (
-              <div className="part-table-avatar" style={{ background: avatarColor, width: 44, height: 44, fontSize: 16 }}>
-                {getInitials(form.prenom, form.nom)}
-              </div>
-            )}
-            <div>
-              <div className="part-modal-label">{isEdit ? 'Modifier' : 'Nouveau'} partenaire</div>
-              <h2>{isEdit ? `${partner.prenom} ${partner.nom}` : 'Créer un partenaire'}</h2>
+        <div className="modal-header">
+          <div className="modal-header-titles">
+            <div className="modal-eyebrow">
+              {isEdit ? 'MODIFIER ÉLÉMENT' : 'NOUVEL ÉLÉMENT'}
             </div>
+            <h2>Partenaire</h2>
           </div>
-          <button className="part-modal-close" onClick={onClose} aria-label="Fermer">
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
-              <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M18 6 6 18M6 6l12 12"/>
-            </svg>
+          <button className="modal-close-btn" onClick={onClose} aria-label="Fermer">
+            <Icon name="close" size={18} />
           </button>
         </div>
 
-        <div className="part-modal-divider" />
-
-        {/* Body */}
         <form onSubmit={handleSubmit} noValidate>
-          <div className="part-modal-body">
+          <div className="modal-body">
+            {/* Error banner */}
             {apiError && (
-              <div className="part-alert error">
-                <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
-                  <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M12 8v4M12 16h.01"/>
-                </svg>
-                {apiError}
-              </div>
+              <div className="modal-error-banner">{apiError}</div>
             )}
 
+            {/* Info — création seulement */}
             {!isEdit && (
-              <div className="part-alert info" style={{ marginBottom: 16 }}>
-                <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
+              <div style={{
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                borderRadius: 8,
+                padding: '10px 14px',
+                fontSize: 13,
+                color: '#1e40af',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 8
+              }}>
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" style={{ flexShrink: 0, marginTop: 1 }}>
                   <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
                   <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M12 16v-4M12 8h.01"/>
                 </svg>
-                Un mot de passe temporaire sera généré automatiquement. Le partenaire devra le changer à sa première connexion.
+                Un mot de passe temporaire sera généré automatiquement et affiché après la création.
               </div>
             )}
 
-            <div className="part-form-grid">
-              {/* Prénom */}
-              <div className="part-field">
-                <label>Prénom <span>*</span></label>
+            {/* Raison sociale */}
+            <div className="form-group">
+              <label>
+                Raison sociale / Organisation <span className="required">*</span>
+              </label>
+              <input
+                type="text"
+                placeholder="Ex : Studio Design Maroc SARL"
+                value={form.raisonSociale}
+                onChange={handleChange('raisonSociale')}
+                style={errors.raisonSociale ? { borderColor: '#dc2626' } : {}}
+                autoFocus={!isEdit}
+              />
+              {errors.raisonSociale && (
+                <span style={{ fontSize: 12, color: '#dc2626' }}>{errors.raisonSociale}</span>
+              )}
+            </div>
+
+            {/* Prénom & Nom */}
+            <div className="form-row">
+              <div className="form-group">
+                <label>
+                  Prénom du contact <span className="required">*</span>
+                </label>
                 <input
                   type="text"
+                  placeholder="Ex : Mehdi"
                   value={form.prenom}
                   onChange={handleChange('prenom')}
-                  placeholder="Ex : Mehdi"
-                  className={errors.prenom ? 'error' : ''}
-                  autoFocus={!isEdit}
+                  style={errors.prenom ? { borderColor: '#dc2626' } : {}}
                 />
-                {errors.prenom && <span className="err-msg">{errors.prenom}</span>}
+                {errors.prenom && (
+                  <span style={{ fontSize: 12, color: '#dc2626' }}>{errors.prenom}</span>
+                )}
               </div>
 
-              {/* Nom */}
-              <div className="part-field">
-                <label>Nom <span>*</span></label>
+              <div className="form-group">
+                <label>
+                  Nom du contact <span className="required">*</span>
+                </label>
                 <input
                   type="text"
+                  placeholder="Ex : Bennani"
                   value={form.nom}
                   onChange={handleChange('nom')}
-                  placeholder="Ex : Bennani"
-                  className={errors.nom ? 'error' : ''}
+                  style={errors.nom ? { borderColor: '#dc2626' } : {}}
                 />
-                {errors.nom && <span className="err-msg">{errors.nom}</span>}
+                {errors.nom && (
+                  <span style={{ fontSize: 12, color: '#dc2626' }}>{errors.nom}</span>
+                )}
               </div>
+            </div>
 
-              {/* Email */}
-              <div className="part-field full">
-                <label>Email <span>*</span></label>
-                <input
-                  type="email"
-                  value={form.email}
-                  onChange={handleChange('email')}
-                  placeholder="contact@exemple.ma"
-                  className={errors.email ? 'error' : ''}
-                />
-                {errors.email && <span className="err-msg">{errors.email}</span>}
-              </div>
+            {/* Email */}
+            <div className="form-group">
+              <label>
+                Email professionnel <span className="required">*</span>
+              </label>
+              <input
+                type="email"
+                placeholder="contact@exemple.ma"
+                value={form.email}
+                onChange={handleChange('email')}
+                style={errors.email ? { borderColor: '#dc2626' } : {}}
+              />
+              {errors.email && (
+                <span style={{ fontSize: 12, color: '#dc2626' }}>{errors.email}</span>
+              )}
+            </div>
 
-              {/* Raison sociale */}
-              <div className="part-field full">
-                <label>Raison sociale <span>*</span></label>
-                <input
-                  type="text"
-                  value={form.raisonSociale}
-                  onChange={handleChange('raisonSociale')}
-                  placeholder="Ex : Studio Design Maroc SARL"
-                  className={errors.raisonSociale ? 'error' : ''}
-                />
-                {errors.raisonSociale && <span className="err-msg">{errors.raisonSociale}</span>}
-              </div>
-
-              {/* Téléphone */}
-              <div className="part-field full">
-                <label>Téléphone <span style={{ color: '#63758a', fontSize: 11, fontWeight: 400 }}>(optionnel)</span></label>
-                <input
-                  type="tel"
-                  value={form.telephone}
-                  onChange={handleChange('telephone')}
-                  placeholder="+212 6XX XXX XXX"
-                />
-              </div>
+            {/* Téléphone */}
+            <div className="form-group">
+              <label>Numéro de téléphone</label>
+              <input
+                type="tel"
+                placeholder="+212 6XX XXX XXX"
+                value={form.telephone}
+                onChange={handleChange('telephone')}
+              />
             </div>
           </div>
 
           {/* Footer */}
-          <div className="part-modal-footer">
-            <button type="button" className="part-btn-cancel" onClick={onClose} disabled={loading}>
+          <div className="modal-footer">
+            <button
+              type="button"
+              className="btn-modal-cancel"
+              onClick={onClose}
+              disabled={loading}
+            >
               Annuler
             </button>
-            <button type="submit" className="part-btn-submit" disabled={loading}>
-              {loading ? (
-                <>
-                  <span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,.4)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin .6s linear infinite' }} />
-                  {isEdit ? 'Mise à jour…' : 'Création…'}
-                </>
-              ) : (
-                isEdit ? 'Enregistrer' : 'Créer le partenaire'
-              )}
+            <button
+              type="submit"
+              className="btn-modal-submit"
+              disabled={loading}
+            >
+              {loading ? 'En cours...' : isEdit ? 'Enregistrer' : 'Créer le partenaire'}
             </button>
           </div>
         </form>

@@ -1,0 +1,20 @@
+/* ============================================================
+   CBE – Admin Space Layout
+   Wraps Sidebar on the left and full-width main view on the right
+   ============================================================ */
+
+.admin-space-layout {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background-color: #f8fafc;
+  overflow-x: hidden;
+}
+
+.admin-space-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: #f8fafc;
+}

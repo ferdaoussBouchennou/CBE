@@ -152,14 +152,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
           </label>
 
           <div className="login-options">
-            <label>
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
-              Se souvenir de moi
-            </label>
+
             <button type="button" onClick={handleForgotPassword}>
               Mot de passe oublié ?
             </button>
@@ -173,13 +166,6 @@ export default function Login({ onLogin, onHome, onRegister }) {
             Vous n’avez pas encore de compte ?{' '}
             <button type="button" onClick={onRegister}>
               Créer une entreprise
-            </button>
-          </p>
-
-          <p className="login-help">
-            Besoin d’aide ?{' '}
-            <button type="button" onClick={handleSupport}>
-              Contacter le support
             </button>
           </p>
         </form>

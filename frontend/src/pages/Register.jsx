@@ -6,8 +6,7 @@ import api from '../api/axios';
 
 const STEPS = [
   { title: 'Entreprise', desc: 'Informations de votre organisation' },
-  { title: 'Administrateur', desc: 'Création du compte principal' },
-  { title: 'Confirmation', desc: 'Votre espace est prêt' }
+  { title: 'Administrateur', desc: 'Création du compte principal' }
 ];
 
 export default function Register({ onComplete, onLogin, onHome }) {
@@ -69,15 +68,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
         motDePasse: formData.password
       };
 
-      const response = await api.post('/auth/register', payload);
-
-      const { token, user } = response.data;
-      if (token) {
-        localStorage.setItem('token', token);
-      }
-      if (user) {
-        localStorage.setItem('user', JSON.stringify(user));
-      }
+      await api.post('/auth/register', payload);
 
       window.dispatchEvent(
         new CustomEvent('cbe-demo-action', {
@@ -85,7 +76,9 @@ export default function Register({ onComplete, onLogin, onHome }) {
         })
       );
 
-      setStep(3);
+      if (onLogin) {
+        onLogin();
+      }
     } catch (err) {
       console.error("Erreur lors de l'inscription:", err);
       const msg =
@@ -145,7 +138,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
 
         {step === 1 && (
           <form onSubmit={handleNextStep1}>
-            <p className="eyebrow">ÉTAPE 1 SUR 3</p>
+            <p className="eyebrow">ÉTAPE 1 SUR 2</p>
             <h2>Parlez-nous de votre entreprise</h2>
             <p>Ces informations permettront de personnaliser votre espace CBE.</p>
 
@@ -236,7 +229,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
 
         {step === 2 && (
           <form onSubmit={handleRegisterSubmit}>
-            <p className="eyebrow">ÉTAPE 2 SUR 3</p>
+            <p className="eyebrow">ÉTAPE 2 SUR 2</p>
             <h2>Créez votre compte administrateur</h2>
             <p>Ce compte disposera de la vue globale et pourra inviter les autres utilisateurs.</p>
 
@@ -326,27 +319,6 @@ export default function Register({ onComplete, onLogin, onHome }) {
               </button>
             </p>
           </form>
-        )}
-
-        {step === 3 && (
-          <div className="register-success">
-            <span>
-              <Icon name="check" size={36} />
-            </span>
-            <p className="eyebrow">INSCRIPTION TERMINÉE</p>
-            <h2>Votre espace est prêt.</h2>
-            <p>
-              Bienvenue sur CBE. Votre entreprise <strong>{formData.nomEntreprise}</strong> et votre compte
-              administrateur ont été configurés avec succès. Vous pouvez maintenant accéder à votre tableau de bord.
-            </p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={onComplete || onLogin}
-            >
-              Accéder à mon espace
-            </button>
-          </div>
         )}
       </main>
     </div>

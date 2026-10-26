@@ -2,12 +2,13 @@
 // Modal de réinitialisation du mot de passe d'un partenaire
 import { useState } from 'react';
 import { resetPartnerPassword } from '../../api/partners';
+import Icon from '../../components/Icon';
 
 export default function ResetPasswordModal({ partner, onClose, onDone }) {
-  const [loading, setLoading]       = useState(false);
-  const [error, setError]           = useState('');
+  const [loading, setLoading]         = useState(false);
+  const [error, setError]             = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [copied, setCopied]         = useState(false);
+  const [copied, setCopied]           = useState(false);
 
   const handleReset = async () => {
     setLoading(true);
@@ -30,73 +31,80 @@ export default function ResetPasswordModal({ partner, onClose, onDone }) {
   };
 
   return (
-    <div className="part-modal-overlay" onClick={!newPassword ? onClose : undefined}>
-      <div className="part-confirm-modal" onClick={e => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={!newPassword ? onClose : undefined}>
+      <div className="modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
+
         {!newPassword ? (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
-                  <path stroke="#92400e" strokeWidth="2" strokeLinecap="round" d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                </svg>
+            {/* ── Confirmation ── */}
+            <div className="modal-header">
+              <div className="modal-header-titles">
+                <div className="modal-eyebrow">SÉCURITÉ</div>
+                <h2>Réinitialiser le mot de passe</h2>
               </div>
-              <div>
-                <h3 style={{ margin: 0 }}>Réinitialiser le mot de passe</h3>
-              </div>
+              <button className="modal-close-btn" onClick={onClose} aria-label="Fermer">
+                <Icon name="close" size={18} />
+              </button>
             </div>
-            <p>
-              Vous êtes sur le point de générer un <strong>nouveau mot de passe temporaire</strong> pour{' '}
-              <strong>{partner.prenom} {partner.nom}</strong>.<br />
-              L'ancien mot de passe sera immédiatement invalidé.
-            </p>
 
-            {error && (
-              <div className="part-alert error" style={{ marginBottom: 16 }}>
-                {error}
-              </div>
-            )}
+            <div className="modal-body">
+              <p style={{ margin: 0, fontSize: 14, color: '#334155', lineHeight: 1.6 }}>
+                Vous êtes sur le point de générer un <strong>nouveau mot de passe temporaire</strong> pour{' '}
+                <strong>{partner.prenom} {partner.nom}</strong>.<br />
+                L'ancien mot de passe sera immédiatement invalidé.
+              </p>
 
-            <div className="part-confirm-btns">
-              <button className="part-btn-cancel" onClick={onClose} disabled={loading}>
+              {error && (
+                <div className="modal-error-banner">{error}</div>
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button className="btn-modal-cancel" onClick={onClose} disabled={loading}>
                 Annuler
               </button>
               <button
-                className="part-btn-submit"
+                className="btn-modal-submit"
                 style={{ background: '#d97706' }}
                 onClick={handleReset}
                 disabled={loading}
               >
-                {loading ? (
-                  <span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,.4)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin .6s linear infinite' }} />
-                ) : null}
-                Réinitialiser
+                {loading ? 'Réinitialisation...' : 'Réinitialiser'}
               </button>
             </div>
           </>
         ) : (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-              <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#d1fae5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
-                  <path stroke="#065f46" strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7"/>
-                </svg>
-              </div>
-              <div>
-                <h3 style={{ margin: 0 }}>Mot de passe réinitialisé</h3>
+            {/* ── Nouveau mot de passe ── */}
+            <div className="modal-header">
+              <div className="modal-header-titles">
+                <div className="modal-eyebrow">MOT DE PASSE RÉINITIALISÉ</div>
+                <h2>Nouveau mot de passe temporaire</h2>
               </div>
             </div>
-            <p>
-              Le nouveau mot de passe temporaire de <strong>{partner.prenom} {partner.nom}</strong> est :
-            </p>
-            <div className="part-password-box">
-              <div className="pw-label">🔑 Nouveau mot de passe temporaire</div>
-              <div className="pw-value">{newPassword}</div>
-              <button className="part-copy-btn" onClick={handleCopy}>
-                {copied ? '✓ Copié !' : 'Copier'}
-              </button>
+
+            <div className="modal-body">
+              <p style={{ margin: 0, fontSize: 14, color: '#334155' }}>
+                Le nouveau mot de passe temporaire de{' '}
+                <strong>{partner.prenom} {partner.nom}</strong> est :
+              </p>
+
+              <div className="temp-pwd-box">
+                <span className="temp-pwd-value">{newPassword}</span>
+                <button className="btn-copy-pwd" onClick={handleCopy}>
+                  <Icon name={copied ? 'check' : 'file'} size={14} />
+                  <span>{copied ? 'Copié !' : 'Copier'}</span>
+                </button>
+              </div>
+
+              <div className="temp-pwd-notice">
+                <strong>Important :</strong> Ce mot de passe expire dans 7 jours.
+                Transmettez-le au partenaire — il devra le modifier à sa prochaine connexion.
+              </div>
             </div>
-            <div className="part-confirm-btns" style={{ marginTop: 20 }}>
-              <button className="part-btn-submit" onClick={onClose}>
+
+            <div className="modal-footer">
+              <button className="btn-modal-submit" onClick={onClose}>
                 Fermer
               </button>
             </div>

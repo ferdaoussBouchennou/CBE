@@ -1,44 +1,24 @@
 // src/pages/partners/PartnersPage.jsx
-// Page principale de gestion des partenaires (liste + actions CRUD)
-import { useState, useEffect, useCallback } from 'react';
+// Page de gestion des partenaires fidèle à la maquette Espace Entreprise CBE
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchPartners, togglePartnerStatus } from '../../api/partners';
 import PartnerModal from './PartnerModal';
 import ResetPasswordModal from './ResetPasswordModal';
+import Icon from '../../components/Icon';
 import './partners.css';
 
-/* ─── Constantes ─── */
-const AVATAR_COLORS = [
-  '#0a6ed1','#18864b','#7c3aed','#db6f00','#0891b2','#be185d',
-  '#1d4ed8','#047857','#6d28d9','#c2410c'
-];
-
-function getInitials(prenom, nom) {
-  return ((prenom?.[0] || '') + (nom?.[0] || '')).toUpperCase() || '?';
-}
-
-function avatarColor(p) {
-  const seed = (p.prenom + p.nom).split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-  return AVATAR_COLORS[Math.abs(seed) % AVATAR_COLORS.length];
-}
-
-/* ─── Toast ─── */
-function Toast({ toast, onClose }) {
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(onClose, 3500);
-    return () => clearTimeout(t);
-  }, [toast, onClose]);
-  if (!toast) return null;
-  return (
-    <div className={`part-toast ${toast.type}`}>
-      {toast.type === 'success' ? (
-        <svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7"/></svg>
-      ) : (
-        <svg width="16" height="16" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/><path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M12 8v4M12 16h.01"/></svg>
-      )}
-      {toast.message}
-    </div>
-  );
+/* ─── Initials Generator ─── */
+function getPartnerInitials(p) {
+  if (p.raisonSociale && p.raisonSociale.trim().length > 0) {
+    const parts = p.raisonSociale.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return p.raisonSociale.slice(0, 2).toUpperCase();
+  }
+  const pre = p.prenom?.[0] || '';
+  const nom = p.nom?.[0] || '';
+  return (pre + nom).toUpperCase() || 'PA';
 }
 
 /* ─── Confirm toggle status modal ─── */
@@ -46,41 +26,64 @@ function ConfirmToggleModal({ partner, onClose, onConfirm, loading }) {
   const deactivate = partner.actif;
   return (
     <div className="part-modal-overlay" onClick={onClose}>
-      <div className="part-confirm-modal" onClick={e => e.stopPropagation()}>
+      <div className="part-confirm-modal" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          <div style={{
-            width: 40, height: 40, borderRadius: '50%',
-            background: deactivate ? '#fee2e2' : '#d1fae5',
-            display: 'flex', alignItems: 'center', justifyContent: 'center'
-          }}>
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: '50%',
+              background: deactivate ? '#fee2e2' : '#d1fae5',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
             {deactivate ? (
-              <svg width="18" height="18" fill="none" viewBox="0 0 24 24"><path stroke="#991b1b" strokeWidth="2" strokeLinecap="round" d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
+                <path
+                  stroke="#991b1b"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"
+                />
+              </svg>
             ) : (
-              <svg width="18" height="18" fill="none" viewBox="0 0 24 24"><path stroke="#065f46" strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7"/></svg>
+              <svg width="18" height="18" fill="none" viewBox="0 0 24 24">
+                <path stroke="#065f46" strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7" />
+              </svg>
             )}
           </div>
-          <h3 style={{ margin: 0 }}>
-            {deactivate ? 'Désactiver le partenaire' : 'Réactiver le partenaire'}
+          <h3 style={{ margin: 0, fontSize: 17, color: '#0f172a' }}>
+            {deactivate ? 'Désactiver le compte' : 'Activer le compte'}
           </h3>
         </div>
-        <p>
-          {deactivate
-            ? <>Voulez-vous désactiver le compte de <strong>{partner.prenom} {partner.nom}</strong> ? Il ne pourra plus se connecter à la plateforme.</>
-            : <>Voulez-vous réactiver le compte de <strong>{partner.prenom} {partner.nom}</strong> ? Il pourra à nouveau se connecter.</>
-          }
+        <p style={{ margin: '0 0 20px', fontSize: 14, color: '#475569', lineHeight: 1.5 }}>
+          {deactivate ? (
+            <>
+              Voulez-vous désactiver le compte partenaire de{' '}
+              <strong>{partner.prenom} {partner.nom}</strong> ({partner.raisonSociale}) ?
+              Il ne pourra plus accéder à son espace.
+            </>
+          ) : (
+            <>
+              Voulez-vous réactiver le compte partenaire de{' '}
+              <strong>{partner.prenom} {partner.nom}</strong> ({partner.raisonSociale}) ?
+            </>
+          )}
         </p>
         <div className="part-confirm-btns">
-          <button className="part-btn-cancel" onClick={onClose} disabled={loading}>Annuler</button>
+          <button className="part-btn-cancel" onClick={onClose} disabled={loading}>
+            Annuler
+          </button>
           <button
             className="part-btn-submit"
-            style={{ background: deactivate ? '#c73535' : '#18864b' }}
+            style={{ background: deactivate ? '#dc2626' : '#16a34a' }}
             onClick={onConfirm}
             disabled={loading}
           >
-            {loading
-              ? <span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,.4)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin .6s linear infinite' }} />
-              : null}
-            {deactivate ? 'Désactiver' : 'Réactiver'}
+            {loading && <span className="part-spinner-ring" style={{ width: 14, height: 14 }} />}
+            {deactivate ? 'Désactiver' : 'Activer'}
           </button>
         </div>
       </div>
@@ -88,284 +91,432 @@ function ConfirmToggleModal({ partner, onClose, onConfirm, loading }) {
   );
 }
 
-/* ─── Composant principal ─── */
+/* ─── Main Component ─── */
 export default function PartnersPage({ user, onLogout }) {
-  const [partners, setPartners]         = useState([]);
-  const [loading, setLoading]           = useState(true);
-  const [search, setSearch]             = useState('');
-  const [filterActif, setFilterActif]   = useState(null); // null = tous, true, false
-  const [toast, setToast]               = useState(null);
+  const [partners, setPartners] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [filterActif, setFilterActif] = useState(null); // null = Tous, true, false
+  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [activeMenuId, setActiveMenuId] = useState(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
-  // Modaux
-  const [modalCreate, setModalCreate]   = useState(false);
-  const [modalEdit, setModalEdit]       = useState(null);   // partner object
-  const [modalToggle, setModalToggle]   = useState(null);   // partner object
-  const [modalReset, setModalReset]     = useState(null);   // partner object
+  // Modals
+  const [modalCreate, setModalCreate] = useState(false);
+  const [modalEdit, setModalEdit] = useState(null);
+  const [modalToggle, setModalToggle] = useState(null);
+  const [modalReset, setModalReset] = useState(null);
   const [toggleLoading, setToggleLoading] = useState(false);
 
-  /* ─── Toast helper ─── */
-  const showToast = useCallback((type, message) => {
-    setToast({ type, message });
-  }, []);
+  const menuRef = useRef(null);
+  const filterRef = useRef(null);
+  const userMenuRef = useRef(null);
 
-  /* ─── Chargement ─── */
+  /* ─── Data Fetching ─── */
   const loadPartners = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetchPartners(search, filterActif);
-      setPartners(res.data || []);
+      setPartners(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      showToast('error', err.response?.data?.error || 'Impossible de charger les partenaires.');
+      console.error('Erreur chargement partenaires:', err);
     } finally {
       setLoading(false);
     }
-  }, [search, filterActif, showToast]);
+  }, [search, filterActif]);
 
   useEffect(() => {
-    const delay = setTimeout(loadPartners, 350);
+    const delay = setTimeout(loadPartners, 300);
     return () => clearTimeout(delay);
   }, [loadPartners]);
 
-  /* ─── Toggle statut ─── */
-  const handleToggle = async () => {
+  // Click outside listener for all dropdowns
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setActiveMenuId(null);
+      }
+      if (filterRef.current && !filterRef.current.contains(e.target)) {
+        setShowFilterMenu(false);
+      }
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  /* ─── Toggle Partner Status ─── */
+  const handleConfirmToggle = async () => {
     if (!modalToggle) return;
     setToggleLoading(true);
     try {
       await togglePartnerStatus(modalToggle.id, !modalToggle.actif);
-      showToast('success', `Partenaire ${!modalToggle.actif ? 'réactivé' : 'désactivé'} avec succès.`);
       setModalToggle(null);
       loadPartners();
     } catch (err) {
-      showToast('error', err.response?.data?.error || 'Erreur lors du changement de statut.');
+      console.error('Erreur changement statut:', err);
     } finally {
       setToggleLoading(false);
     }
   };
 
-  /* ─── Après sauvegarde modale ─── */
-  const handleSaved = (_, action) => {
-    if (action === 'create') showToast('success', 'Partenaire créé avec succès.');
-    if (action === 'update') showToast('success', 'Partenaire mis à jour avec succès.');
+  /* ─── After Modal Save ─── */
+  const handleSaved = () => {
     loadPartners();
   };
 
-  /* ─── Stats calculées ─── */
-  const total   = partners.length;
-  const actifs  = partners.filter(p => p.actif).length;
-  const inactifs = total - actifs;
+  /* ─── Export CSV ─── */
+  const handleExportCSV = () => {
+    if (partners.length === 0) return;
+    const headers = ['ID', 'Référence', 'Organisation', 'Nom Contact', 'Prénom Contact', 'Email', 'Téléphone', 'Statut'];
+    const rows = partners.map((p) => [
+      p.id,
+      `PAR-${String(p.id).padStart(3, '0')}`,
+      `"${p.raisonSociale || ''}"`,
+      `"${p.nom || ''}"`,
+      `"${p.prenom || ''}"`,
+      p.email,
+      p.telephone || '',
+      p.actif ? 'Actif' : 'Inactif'
+    ]);
+    const csvContent =
+      'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `CBE_Partenaires_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
-  // Initiales pour l'avatar de l'utilisateur connecté
-  const userInitials = ((user?.prenom?.[0] || '') + (user?.nom?.[0] || '')).toUpperCase() || 'U';
+  // Profile data
+  const adminName = user ? `${user.prenom || ''} ${user.nom || ''}`.trim() : 'Nadia El Mansouri';
+  const adminInitials = user ? `${(user.prenom || 'N')[0]}${(user.nom || 'E')[0]}`.toUpperCase() : 'NE';
 
-  /* ─── Render ─── */
+  // Filter label
+  const filterLabel = useMemo(() => {
+    if (filterActif === true) return 'Filtre : Actifs';
+    if (filterActif === false) return 'Filtre : Inactifs';
+    return 'Filtres';
+  }, [filterActif]);
+
   return (
-    <div className="part-page">
-      {/* ── Header ── */}
-      <header className="part-header">
-        <div className="part-header-left">
-          <span className="part-header-logo">CBE</span>
-          <span className="part-header-sep">|</span>
-          <span className="part-header-title">Gestion des Partenaires</span>
+    <div className="part-page-container">
+      {/* ── Top Header Bar (Faithful to Mockup) ────────────────── */}
+      <header className="part-topbar">
+        {/* Breadcrumb */}
+        <div className="part-breadcrumb">
+          <span className="crumb-root">Entreprise</span>
+          <span className="crumb-separator">&gt;</span>
+          <span className="crumb-current">Partenaires</span>
         </div>
-        <div className="part-header-right">
-          <div className="part-user-badge">
-            <div className="part-avatar">{userInitials}</div>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>{user?.prenom} {user?.nom}</div>
-              <div style={{ fontSize: 11, color: '#63758a' }}>{user?.role} · {user?.profil}</div>
-            </div>
+
+        {/* Right side actions */}
+        <div className="part-topbar-actions">
+          {/* Global Search Bar with ⌘ K */}
+          <div className="part-global-search">
+            <span className="search-icon">
+              <Icon name="search" size={15} />
+            </span>
+            <input
+              type="text"
+              placeholder="Rechercher dans CBE..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <span className="shortcut-badge">⌘ K</span>
           </div>
-          <button className="part-logout-btn" onClick={onLogout}>
-            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" style={{ marginRight: 4, verticalAlign: 'middle' }}>
-              <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
-            </svg>
-            Déconnexion
+
+          {/* Notifications button */}
+          <button className="part-icon-btn-header" title="Notifications" aria-label="Notifications">
+            <Icon name="bell" size={17} />
+            <span className="part-notification-dot" />
           </button>
+
+          {/* User Profile dropdown */}
+          <div
+            ref={userMenuRef}
+            className="part-user-profile"
+            onClick={() => setUserMenuOpen(!userMenuOpen)}
+            title="Profil administrateur"
+          >
+            <div className="part-profile-avatar">{adminInitials}</div>
+            <div className="part-profile-info">
+              <span className="part-profile-name">{adminName}</span>
+              <span className="part-profile-role">Admin</span>
+            </div>
+            <Icon name="chevron" size={14} />
+
+            {userMenuOpen && (
+              <div className="part-user-dropdown" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="part-dropdown-logout-item"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onLogout();
+                  }}
+                >
+                  <Icon name="logout" size={15} />
+                  <span>Se déconnecter</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* ── Content ── */}
-      <main className="part-content">
-        {/* Breadcrumb */}
-        <div className="part-breadcrumb">Entreprise › Répertoire</div>
-
-        {/* Title row */}
-        <div className="part-title-row">
-          <div>
+      {/* ── Main Content Area ─────────────────────────────────── */}
+      <main className="part-main-content">
+        {/* Page Title & Add Button Section */}
+        <div className="part-header-section">
+          <div className="part-header-titles">
+            <div className="eyebrow-tag">RÉPERTOIRE</div>
             <h1>Partenaires</h1>
-            <p>Gérez vos prestataires et leurs accès à la plateforme CBE.</p>
+            <p>Gérez vos prestataires et leurs volets de collaboration.</p>
           </div>
-          <button className="part-add-btn" onClick={() => setModalCreate(true)}>
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24">
-              <path stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" d="M12 5v14M5 12h14"/>
-            </svg>
-            Ajouter un partenaire
+
+          <button
+            type="button"
+            className="part-btn-primary-add"
+            onClick={() => setModalCreate(true)}
+          >
+            <Icon name="plus" size={16} />
+            <span>Ajouter un partenaire</span>
           </button>
         </div>
 
-        {/* Stats strip */}
-        <div className="part-stats">
-          <div className="part-stat-card">
-            <div className="label">Total</div>
-            <div className="value">{total}</div>
-          </div>
-          <div className="part-stat-card green">
-            <div className="label">Actifs</div>
-            <div className="value">{actifs}</div>
-          </div>
-          <div className="part-stat-card red">
-            <div className="label">Inactifs</div>
-            <div className="value">{inactifs}</div>
-          </div>
-        </div>
-
-        {/* Toolbar */}
-        <div className="part-toolbar">
-          <div className="part-search-wrap">
-            <svg width="15" height="15" fill="none" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="8" stroke="currentColor" strokeWidth="2"/>
-              <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="m21 21-4.35-4.35"/>
-            </svg>
+        {/* Toolbar: Search, Filters, Export */}
+        <div className="part-toolbar-row">
+          <div className="part-filter-search">
+            <span className="search-icon">
+              <Icon name="search" size={15} />
+            </span>
             <input
               type="text"
+              placeholder="Rechercher..."
               value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Rechercher par nom, email, société…"
+              onChange={(e) => setSearch(e.target.value)}
             />
+            {search && (
+              <button
+                type="button"
+                className="part-clear-search"
+                onClick={() => setSearch('')}
+                aria-label="Effacer recherche"
+              >
+                ×
+              </button>
+            )}
           </div>
 
-          <div className="part-filter-tabs">
-            <button className={`part-tab ${filterActif === null ? 'active' : ''}`} onClick={() => setFilterActif(null)}>
-              Tous
-            </button>
-            <button className={`part-tab ${filterActif === true ? 'active' : ''}`} onClick={() => setFilterActif(true)}>
-              Actifs
-            </button>
-            <button className={`part-tab ${filterActif === false ? 'active' : ''}`} onClick={() => setFilterActif(false)}>
-              Inactifs
+          <div className="part-toolbar-actions">
+            {/* Filter Dropdown */}
+            <div ref={filterRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="part-btn-secondary-action"
+                onClick={() => setShowFilterMenu(!showFilterMenu)}
+              >
+                <Icon name="filter" size={15} />
+                <span>{filterLabel}</span>
+              </button>
+
+              {showFilterMenu && (
+                <div className="part-filter-dropdown-menu">
+                  <button
+                    type="button"
+                    className={`part-filter-dropdown-item ${filterActif === null ? 'active' : ''}`}
+                    onClick={() => {
+                      setFilterActif(null);
+                      setShowFilterMenu(false);
+                    }}
+                  >
+                    Tous les statuts
+                  </button>
+                  <button
+                    type="button"
+                    className={`part-filter-dropdown-item ${filterActif === true ? 'active' : ''}`}
+                    onClick={() => {
+                      setFilterActif(true);
+                      setShowFilterMenu(false);
+                    }}
+                  >
+                    Actifs uniquement
+                  </button>
+                  <button
+                    type="button"
+                    className={`part-filter-dropdown-item ${filterActif === false ? 'active' : ''}`}
+                    onClick={() => {
+                      setFilterActif(false);
+                      setShowFilterMenu(false);
+                    }}
+                  >
+                    Inactifs uniquement
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Export CSV Button */}
+            <button
+              type="button"
+              className="part-btn-secondary-action"
+              onClick={handleExportCSV}
+            >
+              <Icon name="download" size={15} />
+              <span>Exporter</span>
             </button>
           </div>
         </div>
 
-        {/* Table */}
-        <div className="part-table-wrap">
+        {/* Partners Table Card */}
+        <div className="part-table-card">
           {loading ? (
-            <div className="part-loading">
-              <div className="part-spinner" />
-              Chargement des partenaires…
+            <div className="part-loading-state">
+              <div className="part-spinner-ring" />
+              <span>Chargement des partenaires...</span>
             </div>
           ) : partners.length === 0 ? (
-            <div className="part-empty">
-              <svg width="48" height="48" fill="none" viewBox="0 0 24 24">
-                <path stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>
-              </svg>
-              <h3>{search ? 'Aucun résultat trouvé' : 'Aucun partenaire'}</h3>
-              <p>{search ? `Aucun partenaire ne correspond à "${search}".` : 'Ajoutez votre premier partenaire en cliquant sur le bouton ci-dessus.'}</p>
+            <div className="part-empty-state">
+              <Icon name="partner" size={40} />
+              <h3>{search ? 'Aucun résultat trouvé' : 'Aucun partenaire enregistré'}</h3>
+              <p>
+                {search
+                  ? `Aucun partenaire ne correspond à "${search}".`
+                  : 'Cliquez sur "Ajouter un partenaire" pour créer le premier prestataire.'}
+              </p>
             </div>
           ) : (
-            <table className="part-table">
+            <table className="part-data-table">
               <thead>
                 <tr>
-                  <th>Organisation / Utilisateur</th>
-                  <th>Email</th>
-                  <th>Téléphone</th>
-                  <th>Statut</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th style={{ width: '34%' }}>ORGANISATION / UTILISATEUR</th>
+                  <th style={{ width: '28%' }}>CONTACT / SPÉCIALITÉ</th>
+                  <th style={{ width: '20%' }}>PORTEFEUILLE</th>
+                  <th style={{ width: '12%' }}>STATUT</th>
+                  <th style={{ width: '6%', textAlign: 'right' }}></th>
                 </tr>
               </thead>
               <tbody>
-                {partners.map(p => (
-                  <tr key={p.id}>
-                    {/* Org / Utilisateur */}
-                    <td>
-                      <div className="part-table-info">
-                        <div className="part-table-avatar" style={{ background: avatarColor(p) }}>
-                          {getInitials(p.prenom, p.nom)}
+                {partners.map((p) => {
+                  const initials = getPartnerInitials(p);
+                  const isMenuOpen = activeMenuId === p.id;
+                  const partnerCode = `PAR-${String(p.id).padStart(3, '0')}`;
+                  const orgName = p.raisonSociale || `${p.prenom} ${p.nom}`;
+
+                  return (
+                    <tr key={p.id}>
+                      {/* Organisation / Utilisateur */}
+                      <td>
+                        <div className="part-org-cell">
+                          <div className="part-org-avatar">{initials}</div>
+                          <div className="part-org-details">
+                            <span className="part-org-name">{orgName}</span>
+                            <span className="part-org-code">{partnerCode}</span>
+                          </div>
                         </div>
-                        <div>
-                          <div className="part-table-name">{p.prenom} {p.nom}</div>
-                          <div className="part-table-meta">{p.raisonSociale}</div>
+                      </td>
+
+                      {/* Contact / Spécialité */}
+                      <td>
+                        <div className="part-contact-cell">
+                          <span className="part-contact-name">
+                            {p.prenom} {p.nom}
+                          </span>
+                          <span className="part-contact-sub">{p.email}</span>
                         </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* Email */}
-                    <td style={{ color: '#0a6ed1', fontSize: 13 }}>{p.email}</td>
+                      {/* Portefeuille / Téléphone */}
+                      <td>
+                        <div className="part-portefeuille-cell">
+                          {p.telephone || '—'}
+                        </div>
+                      </td>
 
-                    {/* Téléphone */}
-                    <td style={{ fontSize: 13, color: '#63758a' }}>{p.telephone || '—'}</td>
+                      {/* Statut Pill (Yellow-gold dot for Actif) */}
+                      <td>
+                        <span className={`part-status-pill ${p.actif ? 'actif' : 'inactif'}`}>
+                          <span className="status-dot" />
+                          <span>{p.actif ? 'Actif' : 'Inactif'}</span>
+                        </span>
+                      </td>
 
-                    {/* Statut */}
-                    <td>
-                      <span className={`part-badge ${p.actif ? 'actif' : 'inactif'}`}>
-                        <span className="part-badge-dot" />
-                        {p.actif ? 'Actif' : 'Inactif'}
-                      </span>
-                    </td>
-
-                    {/* Actions */}
-                    <td>
-                      <div className="part-actions-cell" style={{ justifyContent: 'flex-end' }}>
-                        {/* Modifier */}
-                        <button
-                          className="part-icon-btn"
-                          title="Modifier"
-                          onClick={() => setModalEdit(p)}
+                      {/* Actions Menu */}
+                      <td>
+                        <div
+                          className="part-row-actions-wrap"
+                          ref={isMenuOpen ? menuRef : null}
                         >
-                          <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
-                            <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                            <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                          </svg>
-                        </button>
+                          <button
+                            type="button"
+                            className="part-action-dots-btn"
+                            onClick={() => setActiveMenuId(isMenuOpen ? null : p.id)}
+                            title="Options"
+                            aria-label="Options"
+                          >
+                            <Icon name="more" size={16} />
+                          </button>
 
-                        {/* Réinitialiser mdp */}
-                        <button
-                          className="part-icon-btn warning"
-                          title="Réinitialiser le mot de passe"
-                          onClick={() => setModalReset(p)}
-                        >
-                          <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
-                            <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M15 7a5 5 0 0 1 0 10H9M9 17l-3-3 3-3"/>
-                          </svg>
-                        </button>
+                          {isMenuOpen && (
+                            <div className="part-actions-dropdown">
+                              <button
+                                type="button"
+                                className="part-actions-dropdown-item"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setModalEdit(p);
+                                }}
+                              >
+                                <Icon name="settings" size={14} />
+                                <span>Modifier</span>
+                              </button>
 
-                        {/* Activer / Désactiver */}
-                        <button
-                          className={`part-icon-btn ${p.actif ? 'danger' : 'success'}`}
-                          title={p.actif ? 'Désactiver' : 'Réactiver'}
-                          onClick={() => setModalToggle(p)}
-                        >
-                          {p.actif ? (
-                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
-                              <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636"/>
-                            </svg>
-                          ) : (
-                            <svg width="14" height="14" fill="none" viewBox="0 0 24 24">
-                              <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7"/>
-                            </svg>
+                              <button
+                                type="button"
+                                className="part-actions-dropdown-item"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setModalToggle(p);
+                                }}
+                              >
+                                <Icon name="workflow" size={14} />
+                                <span>
+                                  {p.actif ? 'Désactiver le compte' : 'Activer le compte'}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                className="part-actions-dropdown-item"
+                                onClick={() => {
+                                  setActiveMenuId(null);
+                                  setModalReset(p);
+                                }}
+                              >
+                                <Icon name="lock" size={14} />
+                                <span>Réinitialiser mot de passe</span>
+                              </button>
+                            </div>
                           )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
         </div>
-
-        {/* Footer count */}
-        {!loading && partners.length > 0 && (
-          <div style={{ marginTop: 12, fontSize: 13, color: '#63758a', textAlign: 'right' }}>
-            {partners.length} partenaire{partners.length > 1 ? 's' : ''} affiché{partners.length > 1 ? 's' : ''}
-          </div>
-        )}
       </main>
 
-      {/* ── Modaux ── */}
+      {/* ── Modals ───────────────────────────────────────────── */}
       {modalCreate && (
         <PartnerModal
-          partner={null}
           onClose={() => setModalCreate(false)}
           onSaved={handleSaved}
         />
@@ -383,7 +534,7 @@ export default function PartnersPage({ user, onLogout }) {
         <ConfirmToggleModal
           partner={modalToggle}
           onClose={() => setModalToggle(null)}
-          onConfirm={handleToggle}
+          onConfirm={handleConfirmToggle}
           loading={toggleLoading}
         />
       )}
@@ -392,12 +543,11 @@ export default function PartnersPage({ user, onLogout }) {
         <ResetPasswordModal
           partner={modalReset}
           onClose={() => setModalReset(null)}
-          onDone={() => showToast('success', 'Mot de passe réinitialisé avec succès.')}
+          onDone={() => {
+            loadPartners();
+          }}
         />
       )}
-
-      {/* ── Toast ── */}
-      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

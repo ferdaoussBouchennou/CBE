@@ -15,10 +15,13 @@ api.interceptors.request.use((config) => {
 });
 
 // Si le token est expiré ou invalide, retour à la connexion
+// On exclut les routes d'auth pour ne pas boucler
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
+        const url = error.config?.url || "";
+        const isAuthRoute = url.includes("/auth/");
+        if (error.response?.status === 401 && !isAuthRoute) {
             localStorage.removeItem("token");
             window.location.href = "/login";
         }
