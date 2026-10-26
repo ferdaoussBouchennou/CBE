@@ -91,25 +91,7 @@ function HeroSection({ onRegister, onLogin }) {
         />
         <div className="visual-overlay" />
 
-        {/* Floating card – project */}
-        <div className="floating-card fc-project">
-          <span className="project-mark mark-blue">M</span>
-          <div>
-            <small>PROJET EN COURS</small>
-            <strong>Migration Cloud</strong>
-            <span className="progress"><i style={{ width: '72%' }} /></span>
-          </div>
-          <b>72%</b>
-        </div>
 
-        {/* Floating card – validation */}
-        <div className="floating-card fc-validation">
-          <span><Icon name="check" size={16} /></span>
-          <div>
-            <strong>Étape validée</strong>
-            <small>Recette fonctionnelle · à l'instant</small>
-          </div>
-        </div>
       </div>
     </section>
   );
