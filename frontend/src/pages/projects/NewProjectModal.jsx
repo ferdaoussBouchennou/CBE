@@ -1,4 +1,4 @@
-import { useState, useId } from 'react';
+import { useState, useEffect, useId } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 
@@ -35,9 +35,24 @@ export default function NewProjectModal({
 }) {
   const [step, setStep] = useState(1);
   const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [managersList, setManagersList] = useState([]);
+  const [showAddManagerForm, setShowAddManagerForm] = useState(false);
+  const [newManagerData, setNewManagerData] = useState({ prenom: '', nom: '', email: '', password: 'Password123!' });
+  const [isCreatingManager, setIsCreatingManager] = useState(false);
 
-  const displayManagers = availableManagers.length > 0 ? availableManagers : FALLBACK_MANAGERS;
+  // Strictly filter out any user with profil === 'ADMIN' or role === 'ADMIN'
+  useEffect(() => {
+    const strictlyManagers = (availableManagers || []).filter(
+      (m) => m.profil === 'MANAGER' || (m.profil !== 'ADMIN' && m.role !== 'ADMIN')
+    );
+    if (strictlyManagers.length > 0) {
+      setManagersList(strictlyManagers);
+    } else {
+      setManagersList(FALLBACK_MANAGERS);
+    }
+  }, [availableManagers]);
+
+  const displayManagers = managersList.length > 0 ? managersList : FALLBACK_MANAGERS;
 
   // Form State
   const [formData, setFormData] = useState({
@@ -87,6 +102,30 @@ export default function NewProjectModal({
           : [...prev.selectedManagers, managerNom]
       };
     });
+  };
+
+  const handleCreateNewManager = async (e) => {
+    e.preventDefault();
+    if (!newManagerData.prenom.trim() || !newManagerData.nom.trim() || !newManagerData.email.trim()) return;
+    try {
+      setIsCreatingManager(true);
+      const res = await api.post('/projects/managers', newManagerData);
+      if (res.data) {
+        const createdNom = `${res.data.prenom} ${res.data.nom}`;
+        setManagersList((prev) => [...prev, res.data]);
+        setFormData((prev) => ({
+          ...prev,
+          selectedManagers: [...prev.selectedManagers, createdNom]
+        }));
+        setShowAddManagerForm(false);
+        setNewManagerData({ prenom: '', nom: '', email: '', password: 'Password123!' });
+      }
+    } catch (err) {
+      console.error('Erreur création manager:', err);
+      alert(err.response?.data?.error || 'Erreur lors de la création du manager');
+    } finally {
+      setIsCreatingManager(false);
+    }
   };
 
   const handleAddPartner = (partner) => {
@@ -491,9 +530,79 @@ export default function NewProjectModal({
                     );
                   })}
                 </div>
-                <small className="prj-field-hint">
-                  Les managers sélectionnés auront accès à tous les volets du projet.
-                </small>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+                  <small className="prj-field-hint" style={{ margin: 0 }}>
+                    Les managers sélectionnés auront accès à tous les volets du projet.
+                  </small>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddManagerForm(!showAddManagerForm)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#0284c7',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: '2px 6px'
+                    }}
+                  >
+                    {showAddManagerForm ? 'Annuler' : '+ Ajouter un manager'}
+                  </button>
+                </div>
+
+                {showAddManagerForm && (
+                  <div style={{
+                    marginTop: '10px',
+                    padding: '12px',
+                    backgroundColor: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '8px'
+                  }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+                      <input
+                        type="text"
+                        placeholder="Prénom"
+                        value={newManagerData.prenom}
+                        onChange={(e) => setNewManagerData({ ...newManagerData, prenom: e.target.value })}
+                        style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Nom"
+                        value={newManagerData.nom}
+                        onChange={(e) => setNewManagerData({ ...newManagerData, nom: e.target.value })}
+                        style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px' }}>
+                      <input
+                        type="email"
+                        placeholder="Email (ex: s.amrani@cbe.ma)"
+                        value={newManagerData.email}
+                        onChange={(e) => setNewManagerData({ ...newManagerData, email: e.target.value })}
+                        style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '4px', border: '1px solid #cbd5e1' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCreateNewManager}
+                        disabled={isCreatingManager}
+                        style={{
+                          backgroundColor: '#0284c7',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '6px 14px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {isCreatingManager ? '...' : 'Enregistrer'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Partenaires associés */}

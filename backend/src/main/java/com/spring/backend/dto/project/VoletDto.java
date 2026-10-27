@@ -18,6 +18,11 @@ public class VoletDto {
     private Long partenaireId;
     private String partenaireNom;
     private String statut;
+    private Integer totalTasks;
+    private Integer completedTasks;
+    private Integer documentCount;
     @Builder.Default
     private List<StepDto> etapes = new ArrayList<>();
+    @Builder.Default
+    private List<TaskResponseDto> taches = new ArrayList<>();
 }

@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import NewProjectModal from './NewProjectModal';
 import ProjectWorkflowModal from './ProjectWorkflowModal';
+import ProjectDetailPage from './ProjectDetailPage';
 import './projects.css';
 
 export default function ProjectsPage({ user, onLogout }) {
@@ -13,6 +14,7 @@ export default function ProjectsPage({ user, onLogout }) {
   const [partners, setPartners] = useState([]);
   const [availableManagers, setAvailableManagers] = useState([]);
   const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedProjectDetail, setSelectedProjectDetail] = useState(null);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Tous');
@@ -161,6 +163,20 @@ export default function ProjectsPage({ user, onLogout }) {
     if (s.includes('termin')) return 'prj-status-termine';
     return 'prj-status-en-pause';
   };
+
+  if (selectedProjectDetail) {
+    return (
+      <ProjectDetailPage
+        project={selectedProjectDetail}
+        onBack={() => {
+          setSelectedProjectDetail(null);
+          fetchProjects();
+        }}
+        onProjectUpdated={handleProjectUpdated}
+        currentUser={user}
+      />
+    );
+  }
 
   return (
     <div className="projects-page-container">
@@ -340,7 +356,7 @@ export default function ProjectsPage({ user, onLogout }) {
                 <div
                   key={p.id}
                   className="prj-card"
-                  onClick={() => setSelectedProject(p)}
+                  onClick={() => setSelectedProjectDetail(p)}
                   style={{ cursor: 'pointer' }}
                 >
                   {/* Card Header */}

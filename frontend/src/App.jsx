@@ -12,7 +12,7 @@ import Icon from './components/Icon';
 import './App.css';
 
 // ── Helper to resolve the correct space view based on user role & profil ──────
-export function getSpaceForUser(user) {
+function getSpaceForUser(user) {
   if (!user) return 'home';
   
   const role = (user.role || '').toUpperCase();

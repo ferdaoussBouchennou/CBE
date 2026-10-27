@@ -5,6 +5,7 @@ import com.spring.backend.entity.*;
 import com.spring.backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,8 @@ public class ProjectService {
     private final VoletRepository voletRepository;
     private final WorkflowEtapeRepository workflowEtapeRepository;
     private final UtilisateurRepository utilisateurRepository;
+    private final TacheRepository tacheRepository;
+    private final PasswordEncoder passwordEncoder;
 
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.FRENCH);
 
@@ -273,13 +276,14 @@ public class ProjectService {
 
     /**
      * Récupère la liste des managers disponibles dans l'entreprise pour assignation.
+     * Uniquement les utilisateurs ayant le profil MANAGER (et non ADMIN).
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getAvailableManagers(Utilisateur currentUser) {
         if (currentUser.getEntreprise() == null) return Collections.emptyList();
         Long entId = currentUser.getEntreprise().getId();
 
-        List<Utilisateur> managers = utilisateurRepository.findByEntrepriseIdAndRole(entId, "ENTREPRISE");
+        List<Utilisateur> managers = utilisateurRepository.findByEntrepriseIdAndProfil(entId, "MANAGER");
         return managers.stream()
                 .filter(u -> Boolean.TRUE.equals(u.getActif()))
                 .map(u -> {
@@ -291,6 +295,116 @@ public class ProjectService {
                     return map;
                 })
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Permet à l'administrateur de créer un compte Manager au sein de son entreprise.
+     */
+    @Transactional
+    public Map<String, Object> createManager(CreateManagerRequest request, Utilisateur currentUser) {
+        if (!"ENTREPRISE".equalsIgnoreCase(currentUser.getRole()) || !"ADMIN".equalsIgnoreCase(currentUser.getProfil())) {
+            throw new SecurityException("Seul l'administrateur de l'entreprise peut ajouter un manager.");
+        }
+        Entreprise entreprise = currentUser.getEntreprise();
+        if (entreprise == null) {
+            throw new IllegalArgumentException("Entreprise introuvable pour l'administrateur connecté.");
+        }
+
+        String email = request.getEmail().trim().toLowerCase();
+        if (utilisateurRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("Cet email est déjà utilisé par un autre compte.");
+        }
+
+        String rawPassword = request.getMotDePasse();
+        if (rawPassword == null || rawPassword.isBlank()) {
+            rawPassword = "Password123!";
+        }
+
+        Utilisateur manager = Utilisateur.builder()
+                .entreprise(entreprise)
+                .email(email)
+                .motDePasseHash(passwordEncoder.encode(rawPassword))
+                .nom(request.getNom().trim())
+                .prenom(request.getPrenom().trim())
+                .telephone(request.getTelephone())
+                .role("ENTREPRISE")
+                .profil("MANAGER")
+                .actif(true)
+                .createdBy(currentUser.getId())
+                .build();
+
+        Utilisateur saved = utilisateurRepository.save(manager);
+
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", saved.getId());
+        map.put("nom", (saved.getPrenom() + " " + saved.getNom()).trim());
+        map.put("email", saved.getEmail());
+        map.put("profil", saved.getProfil());
+        return map;
+    }
+
+    /**
+     * Crée une tâche rattachée à un volet spécifique du projet.
+     */
+    @Transactional
+    public TaskResponseDto createTask(Long projectId, Long voletId, TaskCreateRequest request, Utilisateur currentUser) {
+        Projet projet = projetRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ID: " + projectId));
+        verifyAccess(projet, currentUser);
+
+        Volet volet = voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
+        if (!volet.getProjet().getId().equals(projectId)) {
+            throw new IllegalArgumentException("Ce volet n'appartient pas à ce projet.");
+        }
+
+        Utilisateur responsable = currentUser;
+        if (request.getResponsableId() != null) {
+            responsable = utilisateurRepository.findById(request.getResponsableId()).orElse(currentUser);
+        }
+
+        Tache tache = Tache.builder()
+                .projet(projet)
+                .volet(volet)
+                .titre(request.getTitre().trim())
+                .description(request.getDescription())
+                .statut(request.getStatut() != null ? request.getStatut() : "A_FAIRE")
+                .priorite(request.getPriorite() != null ? request.getPriorite() : "NORMALE")
+                .dateEcheance(request.getDateEcheance())
+                .auteur(currentUser)
+                .responsable(responsable)
+                .build();
+
+        Tache saved = tacheRepository.save(tache);
+        return mapTaskToDto(saved);
+    }
+
+    /**
+     * Récupère les tâches d'un volet donné.
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponseDto> getTasksForVolet(Long voletId, Utilisateur currentUser) {
+        Volet volet = voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
+        verifyAccess(volet.getProjet(), currentUser);
+
+        return tacheRepository.findByVoletIdOrderByCreatedAtDesc(voletId).stream()
+                .map(this::mapTaskToDto)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Met à jour le statut d'une tâche (A_FAIRE, EN_COURS, TERMINEE).
+     */
+    @Transactional
+    public TaskResponseDto updateTaskStatus(Long taskId, String newStatus, Utilisateur currentUser) {
+        Tache tache = tacheRepository.findById(taskId)
+                .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable ID: " + taskId));
+        verifyAccess(tache.getProjet(), currentUser);
+
+        tache.setStatut(newStatus);
+        Tache saved = tacheRepository.save(tache);
+        return mapTaskToDto(saved);
     }
 
     // ────────────────────── Helpers de Mapping ──────────────────────
@@ -329,6 +443,7 @@ public class ProjectService {
         List<PartnerSummaryDto> partners = new ArrayList<>();
         int totalSteps = 0;
         int validatedSteps = 0;
+        int totalProjectTasks = 0;
 
         if (projet.getVolets() != null) {
             for (Volet volet : projet.getVolets()) {
@@ -353,6 +468,7 @@ public class ProjectService {
                             .build());
                 }
 
+                // Étapes
                 List<StepDto> sDtos = new ArrayList<>();
                 if (volet.getEtapes() != null) {
                     for (WorkflowEtape e : volet.getEtapes()) {
@@ -364,6 +480,16 @@ public class ProjectService {
                     }
                 }
                 vDto.setEtapes(sDtos);
+
+                // Tâches du volet
+                List<Tache> tasks = tacheRepository.findByVoletIdOrderByCreatedAtDesc(volet.getId());
+                List<TaskResponseDto> taskDtos = tasks.stream().map(this::mapTaskToDto).collect(Collectors.toList());
+                vDto.setTaches(taskDtos);
+                vDto.setTotalTasks(tasks.size());
+                vDto.setCompletedTasks((int) tasks.stream().filter(t -> "TERMINEE".equalsIgnoreCase(t.getStatut())).count());
+                vDto.setDocumentCount(0);
+                totalProjectTasks += tasks.size();
+
                 voletDtos.add(vDto);
             }
         }
@@ -388,12 +514,43 @@ public class ProjectService {
                 .managerNom(managerNom)
                 .managerEmail(manager != null ? manager.getEmail() : null)
                 .managers(managerNom.isEmpty() ? Collections.emptyList() : List.of(managerNom))
-                .tachesCount(0)
+                .tachesCount(totalProjectTasks)
                 .messagesCount(0)
                 .volets(voletDtos)
                 .partenaires(partners)
                 .createdAt(projet.getCreatedAt())
                 .updatedAt(projet.getUpdatedAt())
+                .build();
+    }
+
+    private TaskResponseDto mapTaskToDto(Tache t) {
+        String auteurNom = t.getAuteur() != null ? (t.getAuteur().getPrenom() + " " + t.getAuteur().getNom()).trim() : "";
+        String respNom = t.getResponsable() != null ? (t.getResponsable().getPrenom() + " " + t.getResponsable().getNom()).trim() : "";
+        String formattedEcheance = "";
+        if (t.getDateEcheance() != null) {
+            try {
+                formattedEcheance = t.getDateEcheance().format(DISPLAY_DATE_FORMAT);
+            } catch (Exception e) {
+                formattedEcheance = t.getDateEcheance().toString();
+            }
+        }
+
+        return TaskResponseDto.builder()
+                .id(t.getId())
+                .projetId(t.getProjet() != null ? t.getProjet().getId() : null)
+                .voletId(t.getVolet() != null ? t.getVolet().getId() : null)
+                .titre(t.getTitre())
+                .description(t.getDescription())
+                .statut(t.getStatut())
+                .priorite(t.getPriorite())
+                .dateEcheance(t.getDateEcheance())
+                .formattedEcheance(formattedEcheance)
+                .auteurId(t.getAuteur() != null ? t.getAuteur().getId() : null)
+                .auteurNom(auteurNom)
+                .responsableId(t.getResponsable() != null ? t.getResponsable().getId() : null)
+                .responsableNom(respNom)
+                .createdAt(t.getCreatedAt())
+                .updatedAt(t.getUpdatedAt())
                 .build();
     }
 

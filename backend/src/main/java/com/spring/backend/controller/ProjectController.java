@@ -175,6 +175,95 @@ public class ProjectController {
         }
     }
 
+    /**
+     * 7. POST /api/projects/managers
+     * Permet à l'Admin de créer un nouveau manager
+     */
+    @PostMapping("/managers")
+    public ResponseEntity<?> createManager(
+            @Valid @RequestBody com.spring.backend.dto.project.CreateManagerRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            Map<String, Object> created = projectService.createManager(request, currentUser);
+            return ResponseEntity.status(HttpStatus.CREATED).body(created);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur lors de la création du manager: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * 8. GET /api/projects/{projectId}/volets/{voletId}/tasks
+     * Liste des tâches d'un volet
+     */
+    @GetMapping("/{projectId}/volets/{voletId}/tasks")
+    public ResponseEntity<?> getTasksForVolet(
+            @PathVariable Long projectId,
+            @PathVariable Long voletId,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            List<com.spring.backend.dto.project.TaskResponseDto> tasks = projectService.getTasksForVolet(voletId, currentUser);
+            return ResponseEntity.ok(tasks);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * 9. POST /api/projects/{projectId}/volets/{voletId}/tasks
+     * Création d'une tâche dans un volet
+     */
+    @PostMapping("/{projectId}/volets/{voletId}/tasks")
+    public ResponseEntity<?> createTask(
+            @PathVariable Long projectId,
+            @PathVariable Long voletId,
+            @Valid @RequestBody com.spring.backend.dto.project.TaskCreateRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            com.spring.backend.dto.project.TaskResponseDto task = projectService.createTask(projectId, voletId, request, currentUser);
+            return ResponseEntity.status(HttpStatus.CREATED).body(task);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    /**
+     * 10. PATCH /api/projects/tasks/{taskId}/status
+     * Met à jour le statut d'une tâche (A_FAIRE, EN_COURS, TERMINEE)
+     */
+    @PatchMapping("/tasks/{taskId}/status")
+    public ResponseEntity<?> updateTaskStatus(
+            @PathVariable Long taskId,
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            String newStatus = body.get("statut");
+            com.spring.backend.dto.project.TaskResponseDto updated = projectService.updateTaskStatus(taskId, newStatus, currentUser);
+            return ResponseEntity.ok(updated);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
     // ────────────────────── Helper Authentification ──────────────────────
 
     private Utilisateur resolveUser(Utilisateur principalUser, String authHeader) {
