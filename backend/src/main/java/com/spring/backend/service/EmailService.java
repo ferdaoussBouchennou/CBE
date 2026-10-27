@@ -32,6 +32,28 @@ public class EmailService {
                 partnerName, companyName, toEmail, tempPassword, companyName
         );
 
+        sendEmail(toEmail, subject, body);
+    }
+
+    public void sendManagerCredentials(String toEmail, String managerName, String tempPassword, String companyName) {
+        String subject = "Vos identifiants Manager sur la plateforme CBE (" + companyName + ")";
+        String body = String.format(
+                "Bonjour %s,\n\n" +
+                "Vous avez été ajouté en tant que collaborateur / Manager pour l'entreprise %s sur la plateforme CBE.\n\n" +
+                "Vos identifiants de connexion :\n" +
+                "- Identifiant / Email : %s\n" +
+                "- Mot de passe temporaire : %s\n\n" +
+                "Veuillez vous connecter à l'adresse suivante : http://localhost:5173/login\n" +
+                "Il vous sera demandé de modifier votre mot de passe lors de votre première connexion.\n\n" +
+                "Cordialement,\n" +
+                "L'équipe %s",
+                managerName, companyName, toEmail, tempPassword, companyName
+        );
+
+        sendEmail(toEmail, subject, body);
+    }
+
+    private void sendEmail(String toEmail, String subject, String body) {
         if (mailSender == null) {
             log.info("[MOCK MAIL] Simulation envoi email à {} : \n{}", toEmail, body);
             return;
