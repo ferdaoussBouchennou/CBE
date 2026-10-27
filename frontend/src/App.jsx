@@ -36,6 +36,7 @@ export function getSpaceForUser(user) {
 function getPathForView(view) {
   switch (view) {
     case 'admin_space': return '/admin';
+    case 'projects': return '/projets';
     case 'clients': return '/clients';
     case 'manager_space': return '/manager';
     case 'client_space': return '/client';
@@ -51,7 +52,7 @@ function getViewFromPath(path, user) {
   const cleanPath = path.toLowerCase().replace(/\/+$/, '') || '/';
   if (cleanPath === '/login') return 'login';
   if (cleanPath === '/register') return 'register';
-  if (cleanPath === '/admin') return 'admin_space';
+  if (cleanPath === '/admin' || cleanPath === '/projets' || cleanPath === '/projects') return 'admin_space';
   if (cleanPath === '/clients') return 'clients';
   if (cleanPath === '/manager') return 'manager_space';
   if (cleanPath === '/client') return 'client_space';

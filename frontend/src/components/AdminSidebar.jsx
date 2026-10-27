@@ -16,7 +16,15 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
         <div className="admin-sidebar-section-title">ESPACE ENTREPRISE</div>
 
         <nav className="admin-sidebar-nav">
-          {/* Uniquement les axes développés pour l'instant : Clients & Partenaires */}
+          <button
+            type="button"
+            className={`admin-sidebar-item ${activeTab === 'projets' ? 'active' : ''}`}
+            onClick={() => onSelectTab('projets')}
+          >
+            <Icon name="folder" size={18} />
+            <span>Projets</span>
+          </button>
+
           <button
             type="button"
             className={`admin-sidebar-item ${activeTab === 'clients' ? 'active' : ''}`}

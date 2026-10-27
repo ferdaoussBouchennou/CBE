@@ -1,0 +1,27 @@
+package com.spring.backend.repository;
+
+import com.spring.backend.entity.Projet;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ProjetRepository extends JpaRepository<Projet, Long> {
+
+    List<Projet> findByEntrepriseIdOrderByCreatedAtDesc(Long entrepriseId);
+
+    Optional<Projet> findByIdAndEntrepriseId(Long id, Long entrepriseId);
+
+    List<Projet> findByClientIdOrderByCreatedAtDesc(Long clientId);
+
+    List<Projet> findByManagerIdOrderByCreatedAtDesc(Long managerId);
+
+    @Query("SELECT DISTINCT p FROM Projet p JOIN p.volets v WHERE v.partenaire.id = :partenaireId ORDER BY p.createdAt DESC")
+    List<Projet> findByPartenaireId(@Param("partenaireId") Long partenaireId);
+
+    long countByEntrepriseId(Long entrepriseId);
+}
