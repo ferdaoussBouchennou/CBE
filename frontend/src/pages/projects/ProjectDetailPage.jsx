@@ -827,14 +827,90 @@ export default function ProjectDetailPage({
       {activeTab === 'meetings' && (
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Réunions de coordination</h3>
-            <button type="button" className="prj-btn-outline">
-              + Planifier une réunion
+            <h3 className="prj-detail-box-title">Réunions de coordination du projet</h3>
+            <button
+              type="button"
+              className="prj-btn-primary-action"
+              onClick={() => setIsMeetingModalOpen(true)}
+            >
+              <Icon name="plus" size={14} />
+              <span>+ Planifier une réunion</span>
             </button>
           </div>
-          <div className="prj-empty-list">
-            Aucune réunion programmée pour le moment.
-          </div>
+          {loadingMeetings ? (
+            <div className="prj-empty-list">Chargement des réunions...</div>
+          ) : meetings.length > 0 ? (
+            <div className="prj-tasks-list">
+              {meetings.map((m) => {
+                const d = m.dateDebut ? new Date(m.dateDebut) : null;
+                const formattedDate = d ? d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'N/D';
+                return (
+                  <div key={m.id} className="prj-task-row" style={{ alignItems: 'center' }}>
+                    <div className="prj-task-left">
+                      <div className="prj-task-info">
+                        <span className="prj-task-title" style={{ fontSize: '15px' }}>{m.titre}</span>
+                        <span className="prj-task-due">
+                          {formattedDate} · {m.type === 'PRESENTIELLE' ? 'Présentielle' : 'Conférence Visio'} · Par {m.auteurNom || 'Manager'}
+                        </span>
+                        {m.description && (
+                          <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
+                            {m.description}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {m.lienVisio && (
+                        <a
+                          href={m.lienVisio}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="prj-btn-outline"
+                          style={{ textDecoration: 'none', fontSize: '12px', padding: '4px 10px' }}
+                        >
+                          Visio
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        className="prj-btn-outline"
+                        style={{ fontSize: '12px', padding: '4px 10px', color: '#059669', borderColor: '#a7f3d0' }}
+                        onClick={() => handleRespondMeeting(m.id, 'ACCEPTE')}
+                      >
+                        Accepter
+                      </button>
+                      <button
+                        type="button"
+                        className="prj-btn-outline"
+                        style={{ fontSize: '12px', padding: '4px 10px', color: '#dc2626', borderColor: '#fecaca' }}
+                        onClick={() => handleRespondMeeting(m.id, 'REFUSE')}
+                      >
+                        Refuser
+                      </button>
+                      <span className={`prj-task-status-pill ${m.statut === 'ANNULEE' ? 'afaire' : 'cloture'}`}>
+                        {m.statut}
+                      </span>
+                      {m.statut !== 'ANNULEE' && (
+                        <button
+                          type="button"
+                          className="prj-btn-outline"
+                          style={{ fontSize: '12px', padding: '4px 8px' }}
+                          onClick={() => handleDeleteMeeting(m.id)}
+                          title="Annuler la réunion"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="prj-empty-list">
+              Aucune réunion programmée pour ce projet. Cliquez sur <strong>+ Planifier une réunion</strong> pour en fixer une.
+            </div>
+          )}
         </div>
       )}
 
@@ -842,14 +918,76 @@ export default function ProjectDetailPage({
       {activeTab === 'documents' && (
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Documents du projet</h3>
-            <button type="button" className="prj-btn-primary-action">
-              + Déposer un document
+            <h3 className="prj-detail-box-title">Documents et livrables du projet</h3>
+            <button
+              type="button"
+              className="prj-btn-primary-action"
+              onClick={() => setIsDocModalOpen(true)}
+            >
+              <Icon name="upload" size={14} />
+              <span>+ Déposer un document</span>
             </button>
           </div>
-          <div className="prj-empty-list">
-            Zone de dépôt sécurisée. Les documents déposés sur ce volet bénéficient du cloisonnement étanche.
-          </div>
+          {loadingDocuments ? (
+            <div className="prj-empty-list">Chargement des documents...</div>
+          ) : documents.length > 0 ? (
+            <table className="prj-table">
+              <thead>
+                <tr>
+                  <th>Nom du fichier</th>
+                  <th>Volet</th>
+                  <th>Déposé par</th>
+                  <th>Date d'ajout</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {documents.map((doc) => {
+                  const dateStr = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : 'N/D';
+                  return (
+                    <tr key={doc.id}>
+                      <td style={{ fontWeight: 600 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <Icon name="file" size={15} />
+                          {doc.nom}
+                        </span>
+                      </td>
+                      <td>
+                        <span style={{ fontSize: '12px', color: '#64748b' }}>
+                          {doc.voletId ? `Volet #${doc.voletId}` : 'Global projet'}
+                        </span>
+                      </td>
+                      <td>{doc.deposeParNom || 'Utilisateur'}</td>
+                      <td>{dateStr}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="prj-btn-outline"
+                          style={{ fontSize: '12px', padding: '4px 10px', marginRight: '6px' }}
+                          onClick={() => handleDownloadDoc(doc)}
+                        >
+                          Télécharger
+                        </button>
+                        <button
+                          type="button"
+                          className="prj-btn-outline"
+                          style={{ fontSize: '12px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
+                          onClick={() => handleDeleteDoc(doc.id)}
+                          title="Supprimer le document"
+                        >
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <div className="prj-empty-list">
+              Zone de dépôt sécurisée. Aucun document n'a été déposé pour ce projet pour le moment.
+            </div>
+          )}
         </div>
       )}
 
@@ -857,11 +995,39 @@ export default function ProjectDetailPage({
       {activeTab === 'history' && (
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Journal d'audit et historique du workflow</h3>
+            <h3 className="prj-detail-box-title">Journal d'audit et historique du projet</h3>
+            <span style={{ fontSize: '12px', color: '#64748b' }}>
+              Traçabilité certifiée (RG-20)
+            </span>
           </div>
-          <div className="prj-empty-list">
-            Traçabilité des validations, rejets et franchissements d'étapes (RG-20).
-          </div>
+          {loadingHistory ? (
+            <div className="prj-empty-list">Chargement du journal d'audit...</div>
+          ) : historyList.length > 0 ? (
+            <div className="prj-history-timeline">
+              {historyList.map((item) => {
+                const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleString('fr-FR') : 'N/D';
+                return (
+                  <div key={item.id} className="prj-history-item">
+                    <div className="prj-history-time">{dateStr}</div>
+                    <div className="prj-history-content">
+                      <div className="prj-history-action">
+                        <span style={{ color: '#0284c7', marginRight: '6px' }}>[{item.action}]</span>
+                        {item.details || item.entiteType}
+                      </div>
+                      <div className="prj-history-desc">
+                        Effectué par : <strong>{item.utilisateurNom || 'Système'}</strong>
+                        {item.ip ? ` · IP: ${item.ip}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="prj-empty-list">
+              Aucune entrée dans le journal d'audit pour ce projet.
+            </div>
+          )}
         </div>
       )}
 
