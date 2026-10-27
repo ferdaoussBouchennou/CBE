@@ -193,6 +193,15 @@
   gap: 16px;
 }
 
+.prj-volet-hero-card.partner-volet {
+  border-top: 3px solid #06b6d4;
+}
+
+.prj-volet-hero-icon.partner-icon {
+  background: #ecfeff;
+  color: #0891b2;
+}
+
 .prj-volet-hero-icon {
   width: 44px;
   height: 44px;

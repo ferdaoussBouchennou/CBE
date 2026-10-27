@@ -206,7 +206,7 @@ public class ProjectService {
             list = projetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
         }
 
-        return list.stream().map(this::mapToDto).collect(Collectors.toList());
+        return list.stream().map(p -> mapToDto(p, currentUser)).collect(Collectors.toList());
     }
 
     /**
@@ -218,7 +218,7 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable avec l'ID: " + id));
 
         verifyAccess(projet, currentUser);
-        return mapToDto(projet);
+        return mapToDto(projet, currentUser);
     }
 
     /**
@@ -232,7 +232,7 @@ public class ProjectService {
         verifyAccess(projet, currentUser);
         projet.setStatut(newStatus);
         Projet saved = projetRepository.save(projet);
-        return mapToDto(saved);
+        return mapToDto(saved, currentUser);
     }
 
     /**
@@ -410,12 +410,21 @@ public class ProjectService {
     // ────────────────────── Helpers de Mapping ──────────────────────
 
     private ProjectResponseDto mapToDto(Projet projet) {
+        return mapToDto(projet, null);
+    }
+
+    private ProjectResponseDto mapToDto(Projet projet, Utilisateur currentUser) {
         Utilisateur client = projet.getClient();
         Utilisateur manager = projet.getManager();
 
+        String role = currentUser != null && currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+
         String clientNom = "";
         String clientEntreprise = "";
-        if (client != null) {
+        if ("PARTENAIRE".equals(role)) {
+            clientNom = "Client Confidentiel";
+            clientEntreprise = "Confidentiel";
+        } else if (client != null) {
             clientEntreprise = client.getRaisonSociale() != null ? client.getRaisonSociale() : "";
             clientNom = (client.getPrenom() != null ? client.getPrenom() : "") + " " +
                         (client.getNom() != null ? client.getNom() : "");
@@ -447,6 +456,14 @@ public class ProjectService {
 
         if (projet.getVolets() != null) {
             for (Volet volet : projet.getVolets()) {
+                // RG-06 Cloisonnement étanche inter-volets
+                if ("PARTENAIRE".equals(role)) {
+                    if (!"PARTENAIRE".equalsIgnoreCase(volet.getType())) continue;
+                    if (volet.getPartenaire() == null || !volet.getPartenaire().getId().equals(currentUser.getId())) continue;
+                } else if ("CLIENT".equals(role)) {
+                    if (!"CLIENT".equalsIgnoreCase(volet.getType())) continue;
+                }
+
                 VoletDto vDto = VoletDto.builder()
                         .id(volet.getId())
                         .type(volet.getType())

@@ -246,24 +246,40 @@ export default function ProjectDetailPage({
           Vue d'ensemble
         </button>
 
-        <button
-          type="button"
-          className={`prj-detail-tab-btn ${activeTab === 'volet-client' ? 'active' : ''}`}
-          onClick={() => setActiveTab('volet-client')}
-        >
-          Volet client {activeTab === 'volet-client' && '(actif)'}
-        </button>
-
-        {voletsPartenaire.map((vp) => (
+        {/* Volet Client - Masqué aux partenaires pour respecter le cloisonnement (RG-06) */}
+        {currentUser?.role !== 'PARTENAIRE' && (
           <button
-            key={vp.id}
             type="button"
-            className={`prj-detail-tab-btn ${activeTab === `volet-partenaire-${vp.id}` ? 'active' : ''}`}
-            onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
+            className={`prj-detail-tab-btn ${activeTab === 'volet-client' ? 'active' : ''}`}
+            onClick={() => setActiveTab('volet-client')}
           >
-            Volet {vp.partenaireNom || `Partenaire #${vp.partenaireId}`}
+            Volet client {activeTab === 'volet-client' && '(actif)'}
           </button>
-        ))}
+        )}
+
+        {/* Volet Partenaire - Écrit explicitement "Volet Partenaire" ou "Votre Volet Partenaire" */}
+        {voletsPartenaire.length > 0 ? (
+          voletsPartenaire.map((vp) => (
+            <button
+              key={vp.id}
+              type="button"
+              className={`prj-detail-tab-btn ${activeTab === `volet-partenaire-${vp.id}` ? 'active' : ''}`}
+              onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
+            >
+              {currentUser?.role === 'PARTENAIRE' ? 'Votre Volet Partenaire' : 'Volet Partenaire'}
+            </button>
+          ))
+        ) : (
+          currentUser?.role !== 'CLIENT' && (
+            <button
+              type="button"
+              className={`prj-detail-tab-btn ${activeTab === 'volet-partenaire' ? 'active' : ''}`}
+              onClick={() => setActiveTab('volet-partenaire')}
+            >
+              Volet Partenaire
+            </button>
+          )
+        )}
 
         <button
           type="button"
@@ -299,27 +315,29 @@ export default function ProjectDetailPage({
       </nav>
 
       {/* ── Tab: VOLET CLIENT & VOLET PARTENAIRE ───────────────── */}
-      {(activeTab === 'volet-client' || activeTab.startsWith('volet-partenaire-')) && activeVolet && (
+      {(activeTab === 'volet-client' || activeTab.startsWith('volet-partenaire')) && activeVolet && (
         <>
           {/* Volet Hero Card */}
-          <div className="prj-volet-hero-card">
+          <div className={`prj-volet-hero-card ${activeVolet.type === 'PARTENAIRE' ? 'partner-volet' : ''}`}>
             <div className="prj-volet-hero-left">
-              <div className="prj-volet-hero-icon">
-                <Icon name={activeVolet.type === 'CLIENT' ? 'building' : 'users'} size={22} />
+              <div className={`prj-volet-hero-icon ${activeVolet.type === 'PARTENAIRE' ? 'partner-icon' : ''}`}>
+                <Icon name={activeVolet.type === 'CLIENT' ? 'building' : 'partner'} size={22} />
               </div>
               <div>
                 <div className="prj-volet-hero-tag">
-                  {activeVolet.type === 'CLIENT' ? 'VOLET CLIENT' : 'VOLET PARTENAIRE'}
+                  {activeVolet.type === 'CLIENT'
+                    ? 'VOLET CLIENT'
+                    : 'VOLET PARTENAIRE · ACCÈS ISOLÉ'}
                 </div>
                 <h2 className="prj-volet-hero-title">
                   {activeVolet.type === 'CLIENT'
                     ? clientName
-                    : (activeVolet.partenaireNom || 'Partenaire assigné')}
+                    : (activeVolet.partenaireNom || 'Volet Partenaire')}
                 </h2>
                 <p className="prj-volet-hero-desc">
                   {activeVolet.type === 'CLIENT'
                     ? (project.description || 'Suivi des démarches administratives, autorisations et conformité locale')
-                    : `Collaboration technique et livrables sous secret professionnel cloisonné.`}
+                    : (activeVolet.description || `Espace visible uniquement par ce partenaire et l'équipe entreprise.`)}
                 </p>
               </div>
             </div>
@@ -336,7 +354,7 @@ export default function ProjectDetailPage({
                 style={{ fontSize: '12px', padding: '6px 12px' }}
                 onClick={() => setIsTaskModalOpen(true)}
               >
-                ⚙ Configurer le volet
+                ⚙ Configurer
               </button>
             </div>
           </div>
@@ -384,9 +402,13 @@ export default function ProjectDetailPage({
             <div className="prj-detail-box">
               <div className="prj-detail-box-header">
                 <h3 className="prj-detail-box-title">Workflow du volet</h3>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>
-                  {voletSteps.filter((s) => s.statut === 'VALIDEE').length}/{totalSteps} validées
-                </span>
+                <button
+                  type="button"
+                  className="prj-btn-text-action"
+                  onClick={() => setIsTaskModalOpen(true)}
+                >
+                  Modifier
+                </button>
               </div>
 
               <div className="prj-workflow-stepper">
@@ -413,7 +435,7 @@ export default function ProjectDetailPage({
                         </div>
 
                         {/* Step Details */}
-                        <div className="prj-step-details">
+                        <div className={`prj-step-details ${isCurrent ? 'prj-step-current-row' : ''}`}>
                           <div style={{ flex: 1 }}>
                             <div className="prj-step-name">{step.nom}</div>
                             <div className="prj-step-subtext">
@@ -423,14 +445,14 @@ export default function ProjectDetailPage({
                                 </span>
                               )}
                               {isCurrent && (
-                                <span>Responsable validation : <strong>{step.roleAutorise || 'ENTREPRISE'}</strong></span>
+                                <span>{step.conditionsPassage || `Responsable : ${step.roleAutorise || 'ENTREPRISE'}`}</span>
                               )}
                               {isRejected && (
                                 <span style={{ color: '#ef4444' }}>
                                   Rejetée: {step.decisionCommentaire || 'Motif non précisé'}
                                 </span>
                               )}
-                              {isFuture && <span>À venir dans le parcours</span>}
+                              {isFuture && <span>À venir</span>}
                             </div>
 
                             {/* Action buttons if current step and user has authorization */}
@@ -504,7 +526,7 @@ export default function ProjectDetailPage({
                               {t.titre}
                             </span>
                             <span className="prj-task-due">
-                              {t.dateEcheance ? `Échéance : ${t.dateEcheance}` : 'Sans échéance'} · {t.responsableNom ? `Assigné à ${t.responsableNom}` : 'Non assigné'}
+                              {t.dateEcheance ? t.dateEcheance : "Aujourd'hui"}
                             </span>
                           </div>
                         </div>
@@ -514,7 +536,8 @@ export default function ProjectDetailPage({
                             isDone ? 'cloture' : t.statut === 'EN_COURS' ? 'encours' : 'afaire'
                           }`}
                         >
-                          {isDone ? 'TERMINE' : t.statut === 'EN_COURS' ? 'EN COURS' : 'A FAIRE'}
+                          <span style={{ fontSize: '9px', marginRight: '3px' }}>●</span>
+                          <span>{isDone ? 'Clôturé' : t.statut === 'EN_COURS' ? 'En cours' : 'À faire'}</span>
                         </span>
                       </div>
                     );
@@ -536,7 +559,9 @@ export default function ProjectDetailPage({
             <div>
               <div className="prj-privacy-title">Données de volet cloisonnées</div>
               <p className="prj-privacy-text">
-                Ce volet et ses documents sont strictement visibles par CBE et ce client. Aucun partenaire n'a accès à ces informations.
+                {activeVolet.type === 'PARTENAIRE'
+                  ? "Les tâches, réunions, documents et décisions affichés ici ne sont jamais partagés avec l'autre volet."
+                  : "Ce volet et ses documents sont strictement visibles par CBE et ce client. Aucun partenaire n'a accès à ces informations."}
               </p>
             </div>
           </div>

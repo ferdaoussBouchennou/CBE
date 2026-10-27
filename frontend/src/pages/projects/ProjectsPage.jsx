@@ -356,7 +356,7 @@ export default function ProjectsPage({ user, onLogout }) {
                 <div
                   key={p.id}
                   className="prj-card"
-                  onClick={() => setSelectedProjectDetail(p)}
+                  onClick={() => { setSelectedProject(null); setSelectedProjectDetail(p); }}
                   style={{ cursor: 'pointer' }}
                 >
                   {/* Card Header */}
