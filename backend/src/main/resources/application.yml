@@ -3,12 +3,20 @@ spring:
     url: jdbc:mysql://localhost:3306/cbe
     username: root
     password: ""
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
   jpa:
     hibernate:
       ddl-auto: update
     show-sql: true
 server:
   port: 8082
+
+app:
+  upload:
+    dir: uploads/documents
 
 springdoc:
   api-docs:

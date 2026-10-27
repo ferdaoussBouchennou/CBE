@@ -33,6 +33,32 @@ export default function ProjectDetailPage({
   });
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
 
+  // Meetings state
+  const [meetings, setMeetings] = useState([]);
+  const [loadingMeetings, setLoadingMeetings] = useState(false);
+  const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
+  const [newMeetingData, setNewMeetingData] = useState({
+    titre: '',
+    description: '',
+    dateDebut: '',
+    dateFin: '',
+    lienVisio: '',
+    type: 'CONFERENCE'
+  });
+  const [isSubmittingMeeting, setIsSubmittingMeeting] = useState(false);
+
+  // Documents state
+  const [documents, setDocuments] = useState([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [isDocModalOpen, setIsDocModalOpen] = useState(false);
+  const [selectedDocFile, setSelectedDocFile] = useState(null);
+  const [docVoletId, setDocVoletId] = useState('');
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
+
+  // History state
+  const [historyList, setHistoryList] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
   const effectiveProjectId = initialProject?.id || propProjectId;
 
   // Fetch full project data from backend
@@ -58,6 +84,148 @@ export default function ProjectDetailPage({
   useEffect(() => {
     fetchProjectDetails();
   }, [fetchProjectDetails]);
+
+  const fetchMeetings = useCallback(async () => {
+    if (!effectiveProjectId) return;
+    try {
+      setLoadingMeetings(true);
+      const res = await api.get(`/reunions/projet/${effectiveProjectId}`);
+      setMeetings(res.data || []);
+    } catch (err) {
+      console.error('Erreur chargement réunions:', err);
+    } finally {
+      setLoadingMeetings(false);
+    }
+  }, [effectiveProjectId]);
+
+  const fetchDocuments = useCallback(async () => {
+    if (!effectiveProjectId) return;
+    try {
+      setLoadingDocuments(true);
+      const res = await api.get(`/documents/projet/${effectiveProjectId}`);
+      setDocuments(res.data || []);
+    } catch (err) {
+      console.error('Erreur chargement documents:', err);
+    } finally {
+      setLoadingDocuments(false);
+    }
+  }, [effectiveProjectId]);
+
+  const fetchHistory = useCallback(async () => {
+    if (!effectiveProjectId) return;
+    try {
+      setLoadingHistory(true);
+      const res = await api.get(`/historique/projet/${effectiveProjectId}`);
+      setHistoryList(res.data || []);
+    } catch (err) {
+      console.error('Erreur chargement historique:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [effectiveProjectId]);
+
+  useEffect(() => {
+    if (activeTab === 'meetings') fetchMeetings();
+    if (activeTab === 'documents') fetchDocuments();
+    if (activeTab === 'history') fetchHistory();
+  }, [activeTab, fetchMeetings, fetchDocuments, fetchHistory]);
+
+  const handleCreateMeeting = async (e) => {
+    e.preventDefault();
+    if (!newMeetingData.titre.trim() || !newMeetingData.dateDebut) return;
+    try {
+      setIsSubmittingMeeting(true);
+      await api.post('/reunions', {
+        projetId: Number(effectiveProjectId),
+        titre: newMeetingData.titre.trim(),
+        description: newMeetingData.description.trim(),
+        dateDebut: newMeetingData.dateDebut,
+        dateFin: newMeetingData.dateFin || null,
+        lienVisio: newMeetingData.lienVisio.trim(),
+        type: newMeetingData.type
+      });
+      setIsMeetingModalOpen(false);
+      setNewMeetingData({
+        titre: '',
+        description: '',
+        dateDebut: '',
+        dateFin: '',
+        lienVisio: '',
+        type: 'CONFERENCE'
+      });
+      fetchMeetings();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors de la création de la réunion.');
+    } finally {
+      setIsSubmittingMeeting(false);
+    }
+  };
+
+  const handleRespondMeeting = async (meetingId, reponse) => {
+    try {
+      await api.patch(`/reunions/${meetingId}/repondre`, { reponse });
+      fetchMeetings();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors de la réponse.');
+    }
+  };
+
+  const handleDeleteMeeting = async (meetingId) => {
+    if (!window.confirm('Voulez-vous annuler cette réunion ?')) return;
+    try {
+      await api.delete(`/reunions/${meetingId}`);
+      fetchMeetings();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors de l’annulation.');
+    }
+  };
+
+  const handleUploadDoc = async (e) => {
+    e.preventDefault();
+    if (!selectedDocFile) return;
+    try {
+      setIsUploadingDoc(true);
+      const form = new FormData();
+      form.append('file', selectedDocFile);
+      form.append('projetId', effectiveProjectId);
+      if (docVoletId) form.append('voletId', docVoletId);
+      await api.post('/documents/upload', form, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      setIsDocModalOpen(false);
+      setSelectedDocFile(null);
+      fetchDocuments();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors du dépôt du document.');
+    } finally {
+      setIsUploadingDoc(false);
+    }
+  };
+
+  const handleDownloadDoc = async (doc) => {
+    try {
+      const res = await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', doc.nom);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (err) {
+      alert('Erreur lors du téléchargement.');
+    }
+  };
+
+  const handleDeleteDoc = async (docId) => {
+    if (!window.confirm('Voulez-vous supprimer ce document ?')) return;
+    try {
+      await api.delete(`/documents/${docId}`);
+      fetchDocuments();
+    } catch (err) {
+      alert('Erreur lors de la suppression.');
+    }
+  };
 
   // Volets extraction
   const voletClient = useMemo(() => {
@@ -693,6 +861,163 @@ export default function ProjectDetailPage({
           </div>
           <div className="prj-empty-list">
             Traçabilité des validations, rejets et franchissements d'étapes (RG-20).
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal: Planifier une réunion ─────────────────────── */}
+      {isMeetingModalOpen && (
+        <div className="prj-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
+          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-modal-header">
+              <h3>Planifier une réunion sur ce projet</h3>
+              <button
+                type="button"
+                className="prj-modal-close-btn"
+                onClick={() => setIsMeetingModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleCreateMeeting}>
+              <div className="prj-modal-body-pad">
+                <div>
+                  <label>Intitulé de la réunion *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Point d'avancement technique"
+                    value={newMeetingData.titre}
+                    onChange={(e) => setNewMeetingData({ ...newMeetingData, titre: e.target.value })}
+                  />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label>Date & Heure début *</label>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={newMeetingData.dateDebut}
+                      onChange={(e) => setNewMeetingData({ ...newMeetingData, dateDebut: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label>Date & Heure fin</label>
+                    <input
+                      type="datetime-local"
+                      value={newMeetingData.dateFin}
+                      onChange={(e) => setNewMeetingData({ ...newMeetingData, dateFin: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label>Format</label>
+                    <select
+                      value={newMeetingData.type}
+                      onChange={(e) => setNewMeetingData({ ...newMeetingData, type: e.target.value })}
+                    >
+                      <option value="CONFERENCE">Conférence visio</option>
+                      <option value="PRESENTIELLE">Présentielle</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Lien Visio</label>
+                    <input
+                      type="url"
+                      placeholder="https://..."
+                      value={newMeetingData.lienVisio}
+                      onChange={(e) => setNewMeetingData({ ...newMeetingData, lienVisio: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label>Ordre du jour / Précisions</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Sujets abordés..."
+                    value={newMeetingData.description}
+                    onChange={(e) => setNewMeetingData({ ...newMeetingData, description: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="prj-modal-footer">
+                <button
+                  type="button"
+                  className="prj-btn-outline"
+                  onClick={() => setIsMeetingModalOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="prj-btn-primary-action"
+                  disabled={isSubmittingMeeting}
+                >
+                  {isSubmittingMeeting ? 'Création...' : 'Créer la réunion'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Modal: Déposer un document ─────────────────────────── */}
+      {isDocModalOpen && (
+        <div className="prj-modal-backdrop" onClick={() => setIsDocModalOpen(false)}>
+          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-modal-header">
+              <h3>Déposer un document</h3>
+              <button
+                type="button"
+                className="prj-modal-close-btn"
+                onClick={() => setIsDocModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleUploadDoc}>
+              <div className="prj-modal-body-pad">
+                <div>
+                  <label>Fichier à téléverser *</label>
+                  <input
+                    type="file"
+                    required
+                    onChange={(e) => setSelectedDocFile(e.target.files[0])}
+                  />
+                </div>
+                <div>
+                  <label>Rattacher à un volet spécifique (optionnel)</label>
+                  <select
+                    value={docVoletId}
+                    onChange={(e) => setDocVoletId(e.target.value)}
+                  >
+                    <option value="">-- Projet global (tous volets) --</option>
+                    {project.volets?.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire : ${v.partenaireNom || v.partenaireId}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="prj-modal-footer">
+                <button
+                  type="button"
+                  className="prj-btn-outline"
+                  onClick={() => setIsDocModalOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="prj-btn-primary-action"
+                  disabled={isUploadingDoc}
+                >
+                  {isUploadingDoc ? 'Téléversement...' : 'Téléverser le document'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

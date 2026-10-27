@@ -27,6 +27,15 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
 
           <button
             type="button"
+            className={`admin-sidebar-item ${activeTab === 'reunions' ? 'active' : ''}`}
+            onClick={() => onSelectTab('reunions')}
+          >
+            <Icon name="calendar" size={18} />
+            <span>Réunions</span>
+          </button>
+
+          <button
+            type="button"
             className={`admin-sidebar-item ${activeTab === 'clients' ? 'active' : ''}`}
             onClick={() => onSelectTab('clients')}
           >
