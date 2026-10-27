@@ -4,14 +4,15 @@ import AdminSidebar from '../../components/AdminSidebar';
 import ProjectsPage from '../projects/ProjectsPage';
 import PartnersPage from '../partners/PartnersPage';
 import Clients from '../Clients';
+import ManagersPage from '../managers/ManagersPage';
 import './AdminSpace.css';
 
-export default function AdminSpace({ user, onLogout }) {
-  const [activeTab, setActiveTab] = useState('projets'); // 'projets' | 'clients' | 'partenaires'
+export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
+  const [activeTab, setActiveTab] = useState(defaultTab); // 'projets' | 'clients' | 'partenaires' | 'managers'
 
   return (
     <div className="admin-space-layout">
-      {/* ── Sidebar gauche avec les axes développés (Projets, Clients & Partenaires) ── */}
+      {/* ── Sidebar gauche avec les axes développés (Projets, Clients, Partenaires, Managers) ── */}
       <AdminSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -36,6 +37,13 @@ export default function AdminSpace({ user, onLogout }) {
         )}
         {activeTab === 'clients' && (
           <Clients
+            user={user}
+            onLogout={onLogout}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+        {activeTab === 'managers' && (
+          <ManagersPage
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
