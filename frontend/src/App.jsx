@@ -36,6 +36,7 @@ function getSpaceForUser(user) {
 function getPathForView(view) {
   switch (view) {
     case 'admin_space': return '/admin';
+    case 'admin_managers': return '/managers';
     case 'projects': return '/projets';
     case 'clients': return '/clients';
     case 'manager_space': return '/manager';
@@ -53,6 +54,7 @@ function getViewFromPath(path, user) {
   if (cleanPath === '/login') return 'login';
   if (cleanPath === '/register') return 'register';
   if (cleanPath === '/admin' || cleanPath === '/projets' || cleanPath === '/projects') return 'admin_space';
+  if (cleanPath === '/managers') return 'admin_managers';
   if (cleanPath === '/clients') return 'clients';
   if (cleanPath === '/manager') return 'manager_space';
   if (cleanPath === '/client') return 'client_space';
@@ -157,6 +159,9 @@ export default function App() {
 
       case 'admin_space':
         return <AdminSpace user={currentUser} onLogout={handleLogout} />;
+
+      case 'admin_managers':
+        return <AdminSpace user={currentUser} onLogout={handleLogout} defaultTab="managers" />;
 
       case 'clients':
         return <Clients user={currentUser} onLogout={handleLogout} />;

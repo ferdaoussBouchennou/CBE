@@ -42,6 +42,15 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
             <Icon name="partner" size={18} />
             <span>Partenaires</span>
           </button>
+
+          <button
+            type="button"
+            className={`admin-sidebar-item ${activeTab === 'managers' ? 'active' : ''}`}
+            onClick={() => onSelectTab('managers')}
+          >
+            <Icon name="manager" size={18} />
+            <span>Managers</span>
+          </button>
         </nav>
 
         {/* ── Bottom Section ── */}
