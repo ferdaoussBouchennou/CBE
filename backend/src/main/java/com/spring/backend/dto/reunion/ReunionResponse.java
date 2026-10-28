@@ -1,0 +1,31 @@
+package com.spring.backend.dto.reunion;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Builder;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Data
+@Builder
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class ReunionResponse {
+
+    private Long id;
+    private Long projetId;
+    private String projetNom;
+    private Long voletId;
+    private String titre;
+    private String description;
+    private LocalDateTime dateDebut;
+    private LocalDateTime dateFin;
+    private String lienVisio;
+    private String statut;
+    private String type;
+    private String compteRendu;
+    private Long auteurId;
+    private String auteurNom;
+    private List<ParticipantDto> participants;
+    private LocalDateTime createdAt;
+}

@@ -5,10 +5,11 @@ import ProjectsPage from '../projects/ProjectsPage';
 import PartnersPage from '../partners/PartnersPage';
 import Clients from '../Clients';
 import ManagersPage from '../managers/ManagersPage';
+import ReunionsPage from '../reunions/ReunionsPage';
 import './AdminSpace.css';
 
 export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
-  const [activeTab, setActiveTab] = useState(defaultTab); // 'projets' | 'clients' | 'partenaires' | 'managers'
+  const [activeTab, setActiveTab] = useState(defaultTab); // 'projets' | 'reunions' | 'clients' | 'partenaires' | 'managers'
 
   return (
     <div className="admin-space-layout">
@@ -23,6 +24,13 @@ export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
       <div className="admin-space-content">
         {activeTab === 'projets' && (
           <ProjectsPage
+            user={user}
+            onLogout={onLogout}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+        {activeTab === 'reunions' && (
+          <ReunionsPage
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
