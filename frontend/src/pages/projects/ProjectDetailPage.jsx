@@ -14,7 +14,7 @@ export default function ProjectDetailPage({
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('volet-client'); // 'overview' | 'volet-client' | 'volet-{id}' | 'tasks' | 'meetings' | 'documents' | 'history'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'volet-client' | 'volet-{id}' | 'tasks' | 'meetings' | 'documents' | 'history'
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -360,16 +360,13 @@ export default function ProjectDetailPage({
 
   return (
     <div className="prj-detail-page">
-      {/* ── Breadcrumb & Back ──────────────────────────────────── */}
+      {/* ── Breadcrumb ──────────────────────────────────────────── */}
       <div className="prj-detail-breadcrumb">
         <button type="button" className="prj-detail-back-btn" onClick={onBack}>
-          <Icon name="arrow" size={13} style={{ transform: 'rotate(180deg)' }} />
-          <span>Retour aux projets</span>
+          Entreprise
         </button>
-        <span style={{ color: '#cbd5e1' }}>/</span>
-        <span>Projets</span>
-        <span style={{ color: '#cbd5e1' }}>/</span>
-        <span>{project.code || `PRJ-0${project.id}`}</span>
+        <span className="crumb-sep">›</span>
+        <span className="crumb-current">Détail du projet</span>
       </div>
 
       {/* ── Project Header Card ────────────────────────────────── */}
@@ -380,18 +377,18 @@ export default function ProjectDetailPage({
             <div className="prj-detail-code-row">
               <span>{project.code || `PRJ-0${project.id}`}</span>
               <span style={{ color: '#cbd5e1' }}>·</span>
-              <span style={{ color: '#0284c7' }}>{project.statut || 'EN COURS'}</span>
+              <span className="prj-status-badge-header">{project.statut || 'EN COURS'}</span>
             </div>
             <h1 className="prj-detail-title">{project.nom}</h1>
             <p className="prj-detail-subtitle">
-              Client: <strong>{clientName}</strong> · Manager: <strong>{managerName} (CBE)</strong> · Échéance: {project.dateEcheance || 'Non définie'}
+              {clientName} · Piloté par {managerName}
             </p>
           </div>
         </div>
 
         <div className="prj-detail-header-actions">
-          <button type="button" className="prj-btn-outline" onClick={() => setActiveTab('overview')}>
-            Vue globale
+          <button type="button" className="prj-btn-outline">
+            Modifier
           </button>
           <button
             type="button"
@@ -399,7 +396,7 @@ export default function ProjectDetailPage({
             onClick={() => setIsTaskModalOpen(true)}
           >
             <Icon name="plus" size={15} />
-            <span>+ Ajouter une tâche</span>
+            <span>+ Nouvelle action</span>
           </button>
         </div>
       </div>
@@ -737,66 +734,216 @@ export default function ProjectDetailPage({
       )}
 
       {/* ── Tab: OVERVIEW (Vue d'ensemble) ─────────────────────── */}
-      {activeTab === 'overview' && (
-        <div className="prj-overview-grid">
-          <div className="prj-detail-box">
-            <div className="prj-detail-box-header">
-              <h3 className="prj-detail-box-title">Détails généraux du projet</h3>
-            </div>
-            <table className="prj-info-table">
-              <tbody>
-                <tr>
-                  <td>Code projet</td>
-                  <td>{project.code || `PRJ-0${project.id}`}</td>
-                </tr>
-                <tr>
-                  <td>Client titulaire</td>
-                  <td>{clientName}</td>
-                </tr>
-                <tr>
-                  <td>Manager en charge</td>
-                  <td>{managerName} (CBE)</td>
-                </tr>
-                <tr>
-                  <td>Statut actuel</td>
-                  <td>
-                    <span style={{ color: '#0284c7', fontWeight: 600 }}>{project.statut}</span>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Date de début</td>
-                  <td>{project.dateDebut || 'Non renseignée'}</td>
-                </tr>
-                <tr>
-                  <td>Date d'échéance</td>
-                  <td>{project.dateEcheance || 'Non renseignée'}</td>
-                </tr>
-                <tr>
-                  <td>Description</td>
-                  <td>{project.description || 'Aucune description disponible pour ce projet.'}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+      {activeTab === 'overview' && (() => {
+        // Compute global progress across all volets
+        const allSteps = (project.volets || []).flatMap(v => v.etapes || []);
+        const validatedSteps = allSteps.filter(s => s.statut === 'VALIDEE').length;
+        const globalProgress = allSteps.length > 0
+          ? Math.round((validatedSteps / allSteps.length) * 100)
+          : (project.avancement || 0);
 
-          <div className="prj-detail-box">
-            <div className="prj-detail-box-header">
-              <h3 className="prj-detail-box-title">Volets configurés ({project.volets?.length || 1})</h3>
-            </div>
-            {project.volets?.map((v) => (
-              <div key={v.id} className="prj-volet-summary-card">
-                <div className="prj-volet-summary-header">
-                  <h4>{v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire : ${v.partenaireNom || v.partenaireId}`}</h4>
-                  <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>{v.statut}</span>
-                </div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>
-                  {v.taches?.length || 0} tâches · {v.etapes?.length || 0} étapes de workflow
+        // Client volet workflow steps
+        const clientVoletForOverview = (project.volets || []).find(v => v.type === 'CLIENT') || (project.volets || [])[0];
+        const clientSteps = clientVoletForOverview?.etapes || [];
+        const currentClientStepIndex = clientSteps.findIndex(s => s.statut === 'EN_COURS');
+
+        // Next deadline: next step with EN_COURS or first A_VENIR
+        const nextStep = clientSteps.find(s => s.statut === 'EN_COURS') || clientSteps.find(s => s.statut === 'A_VENIR');
+        const nextDeadlineDate = project.dateEcheance;
+
+        // Format date helper
+        const fmtDate = (dateStr) => {
+          if (!dateStr) return null;
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return dateStr;
+          return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        };
+        const fmtDayMonth = (dateStr) => {
+          if (!dateStr) return { day: '--', month: '---' };
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return { day: '--', month: '---' };
+          return {
+            day: d.getDate(),
+            month: d.toLocaleDateString('fr-FR', { month: 'short' }).toUpperCase()
+          };
+        };
+        const { day: dDay, month: dMonth } = fmtDayMonth(nextDeadlineDate);
+
+        // Volet progress per volet
+        const getVoletProgress = (v) => {
+          const steps = v.etapes || [];
+          if (!steps.length) return 0;
+          return Math.round((steps.filter(s => s.statut === 'VALIDEE').length / steps.length) * 100);
+        };
+
+        // Circumference for SVG circle
+        const radius = 54;
+        const circumference = 2 * Math.PI * radius;
+        const strokeDashoffset = circumference - (globalProgress / 100) * circumference;
+
+        return (
+          <div className="ov-wrapper">
+            {/* ── Row 1: 3 columns ── */}
+            <div className="ov-top-row">
+
+              {/* Card 1: Circular Progress */}
+              <div className="ov-card ov-card-progress">
+                <svg className="ov-progress-svg" viewBox="0 0 130 130">
+                  <circle
+                    cx="65" cy="65" r={radius}
+                    fill="none"
+                    stroke="#e2e8f0"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="65" cy="65" r={radius}
+                    fill="none"
+                    stroke="#2563eb"
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                    transform="rotate(-90 65 65)"
+                    style={{ transition: 'stroke-dashoffset 0.8s ease' }}
+                  />
+                </svg>
+                <div className="ov-progress-center">
+                  <div className="ov-progress-pct">{globalProgress}%</div>
+                  <div className="ov-progress-lbl">Avancement global</div>
                 </div>
               </div>
-            ))}
+
+              {/* Card 2: Project info table */}
+              <div className="ov-card">
+                <div className="ov-card-title">Informations</div>
+                <table className="ov-info-table">
+                  <tbody>
+                    <tr>
+                      <td className="ov-info-label">Client</td>
+                      <td className="ov-info-value">{clientName}</td>
+                    </tr>
+                    <tr>
+                      <td className="ov-info-label">Manager</td>
+                      <td className="ov-info-value">{managerName}</td>
+                    </tr>
+                    <tr>
+                      <td className="ov-info-label">Début</td>
+                      <td className="ov-info-value">{fmtDate(project.dateDebut) || 'Non renseigné'}</td>
+                    </tr>
+                    <tr>
+                      <td className="ov-info-label">Échéance</td>
+                      <td className="ov-info-value">{fmtDate(project.dateEcheance) || 'Non renseignée'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Card 3: Active volets */}
+              <div className="ov-card">
+                <div className="ov-card-title">Volets actifs</div>
+                <div className="ov-volets-list">
+                  {(project.volets || []).map((v) => {
+                    const vPct = getVoletProgress(v);
+                    const isClient = v.type === 'CLIENT';
+                    const voletName = isClient ? clientName : (v.partenaireNom || 'Partenaire');
+                    return (
+                      <div
+                        key={v.id}
+                        className="ov-volet-row"
+                        onClick={() => setActiveTab(isClient ? 'volet-client' : `volet-partenaire-${v.id}`)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <div className="ov-volet-row-left">
+                          <div className={`ov-volet-icon ${isClient ? 'client' : 'partner'}`}>
+                            <Icon name={isClient ? 'building' : 'partner'} size={16} />
+                          </div>
+                          <div>
+                            <div className={`ov-volet-name ${isClient ? 'client' : 'partner'}`}>
+                              {isClient ? 'Volet client' : 'Volet partenaire'}
+                            </div>
+                            <div className="ov-volet-sub">{voletName} · {vPct}%</div>
+                          </div>
+                        </div>
+                        <div className="ov-volet-row-right">
+                          <span className="ov-status-pill encours">● En cours</span>
+                          <span className="ov-chevron">›</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {(!project.volets || project.volets.length === 0) && (
+                    <div className="ov-empty-msg">Aucun volet configuré.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ── Row 2: Workflow + Next deadline ── */}
+            <div className="ov-bottom-row">
+
+              {/* Workflow stepper */}
+              <div className="ov-card ov-card-workflow">
+                <div className="ov-card-title">
+                  Workflow du volet client
+                </div>
+                {clientSteps.length > 0 ? (
+                  <div className="ov-stepper">
+                    {clientSteps.map((step, idx) => {
+                      const isDone = step.statut === 'VALIDEE';
+                      const isCurrent = step.statut === 'EN_COURS';
+                      const isLast = idx === clientSteps.length - 1;
+                      return (
+                        <div key={step.id || idx} className="ov-step-item">
+                          <div className="ov-step-track">
+                            <div className={`ov-step-circle ${isDone ? 'done' : isCurrent ? 'current' : 'future'}`}>
+                              {isDone ? (
+                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                  <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                              ) : (
+                                <span className="ov-step-num">{idx + 1}</span>
+                              )}
+                            </div>
+                            {!isLast && (
+                              <div className={`ov-step-line ${isDone ? 'done' : ''}`} />
+                            )}
+                          </div>
+                          <div className="ov-step-label">{step.nom}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="ov-empty-msg">Aucune étape de workflow définie.</div>
+                )}
+              </div>
+
+              {/* Next deadline */}
+              <div className="ov-card ov-card-deadline">
+                <div className="ov-card-title">Prochaine échéance</div>
+                {nextDeadlineDate ? (
+                  <div className="ov-deadline-content">
+                    <div className="ov-deadline-date">
+                      <div className="ov-deadline-day">{dDay}</div>
+                      <div className="ov-deadline-month">{dMonth}</div>
+                    </div>
+                    <div className="ov-deadline-info">
+                      <div className="ov-deadline-title">
+                        {nextStep ? nextStep.nom : 'Échéance du projet'}
+                      </div>
+                      <div className="ov-deadline-sub">
+                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? 'Volet client' : 'Volet partenaire'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="ov-empty-msg">Aucune échéance renseignée.</div>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── Tab: ALL TASKS (Tâches) ────────────────────────────── */}
       {activeTab === 'tasks' && (

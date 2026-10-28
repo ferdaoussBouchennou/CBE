@@ -8,15 +8,17 @@
   min-width: 240px;
   max-width: 240px;
   height: 100vh;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  bottom: 0;
   background-color: #0b1b33;
   color: #f8fafc;
   display: flex;
   flex-direction: column;
   border-right: 1px solid rgba(255, 255, 255, 0.05);
   user-select: none;
-  z-index: 50;
+  z-index: 100;
 }
 
 /* ── Top Logo Block (White background, 64px height to match topbar) ── */
@@ -29,6 +31,7 @@
   display: flex;
   align-items: center;
   padding: 0 20px;
+  flex-shrink: 0;
 }
 
 /* ── Sidebar Navigation Body ── */
@@ -38,6 +41,19 @@
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+}
+
+.admin-sidebar-body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.admin-sidebar-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-sidebar-body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
 }
 
 .admin-sidebar-section-title {
@@ -97,6 +113,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .admin-sidebar-logout-btn {

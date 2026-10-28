@@ -12,15 +12,21 @@
 .prj-detail-breadcrumb {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 13px;
-  color: #64748b;
+  color: #94a3b8;
   margin-bottom: 20px;
 }
 
-.prj-detail-breadcrumb span:last-child {
-  color: #0f172a;
+.crumb-sep {
+  color: #94a3b8;
+  font-size: 16px;
+}
+
+.crumb-current {
+  color: #1e293b;
   font-weight: 600;
+  font-size: 13px;
 }
 
 .prj-detail-back-btn {
@@ -29,16 +35,27 @@
   gap: 6px;
   background: none;
   border: none;
-  color: #3b82f6;
+  color: #64748b;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   padding: 0;
-  margin-bottom: 16px;
 }
 
 .prj-detail-back-btn:hover {
-  text-decoration: underline;
+  color: #2563eb;
+}
+
+.prj-status-badge-header {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 2px 8px;
+  border-radius: 20px;
 }
 
 /* ── Project Header Card ────────────────────────────────────── */
@@ -859,3 +876,352 @@
   margin-top: 2px;
 }
 
+/* ════════════════════════════════════════════════════════════
+   OVERVIEW TAB  (ov-*)
+   ════════════════════════════════════════════════════════════ */
+
+.ov-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: fadeIn 0.25s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Rows ── */
+.ov-top-row {
+  display: grid;
+  grid-template-columns: 200px 1fr 1fr;
+  gap: 16px;
+}
+
+.ov-bottom-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+}
+
+/* ── Base card ── */
+.ov-card {
+  background: #fff;
+  border: 1px solid #e8edf3;
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.ov-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 16px;
+}
+
+/* ── Card 1: Circular progress ── */
+.ov-card-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  position: relative;
+  padding: 24px 16px;
+}
+
+.ov-progress-svg {
+  width: 130px;
+  height: 130px;
+}
+
+.ov-progress-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+}
+
+.ov-progress-pct {
+  font-size: 22px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1;
+}
+
+.ov-progress-lbl {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+/* ── Card 2: Info table ── */
+.ov-info-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ov-info-table tr + tr td {
+  border-top: 1px solid #f1f5f9;
+}
+
+.ov-info-label {
+  font-size: 12px;
+  color: #94a3b8;
+  padding: 8px 0;
+  width: 90px;
+  vertical-align: top;
+}
+
+.ov-info-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  padding: 8px 0 8px 8px;
+  text-align: right;
+}
+
+/* ── Card 3: Volets actifs ── */
+.ov-volets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ov-volet-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 8px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.ov-volet-row:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.ov-volet-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-volet-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ov-volet-icon.client {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.ov-volet-icon.partner {
+  background: #f0fdf4;
+  color: #16a34a;
+}
+
+.ov-volet-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ov-volet-name.client { color: #1d4ed8; }
+.ov-volet-name.partner { color: #15803d; }
+
+.ov-volet-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+.ov-volet-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ov-status-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.ov-status-pill.encours {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.ov-chevron {
+  font-size: 16px;
+  color: #94a3b8;
+}
+
+.ov-empty-msg {
+  font-size: 12.5px;
+  color: #94a3b8;
+  text-align: center;
+  padding: 12px 0;
+}
+
+/* ── Card Workflow stepper (horizontal) ── */
+.ov-card-workflow {
+  min-height: 140px;
+}
+
+.ov-stepper {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.ov-step-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 70px;
+}
+
+.ov-step-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  justify-content: center;
+  position: relative;
+}
+
+.ov-step-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+  transition: all 0.3s ease;
+}
+
+.ov-step-circle.done {
+  background: #22c55e;
+  color: #fff;
+  border: 2px solid #22c55e;
+}
+
+.ov-step-circle.current {
+  background: #2563eb;
+  color: #fff;
+  border: 2px solid #2563eb;
+  box-shadow: 0 0 0 4px rgba(37,99,235,0.15);
+}
+
+.ov-step-circle.future {
+  background: #fff;
+  color: #94a3b8;
+  border: 2px solid #cbd5e1;
+}
+
+.ov-step-num {
+  font-size: 11px;
+}
+
+.ov-step-line {
+  flex: 1;
+  height: 2px;
+  background: #e2e8f0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% - 32px);
+  transform: translateY(-50%);
+  z-index: 0;
+}
+
+.ov-step-line.done {
+  background: #22c55e;
+}
+
+.ov-step-label {
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 8px;
+  max-width: 80px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Card Deadline ── */
+.ov-card-deadline {
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ov-deadline-content {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.ov-deadline-date {
+  background: #2563eb;
+  color: #fff;
+  border-radius: 10px;
+  width: 52px;
+  padding: 6px 4px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ov-deadline-day {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ov-deadline-month {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+.ov-deadline-info {
+  flex: 1;
+}
+
+.ov-deadline-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.ov-deadline-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+}
