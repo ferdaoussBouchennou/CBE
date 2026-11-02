@@ -43,8 +43,7 @@ public class DocumentService {
     @Transactional
     public DocumentResponse upload(Utilisateur currentUser, Long projetId, Long voletId, Long tacheId,
                                    MultipartFile file) throws IOException {
-        Projet projet = projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        Projet projet = requireProjectAccess(currentUser, projetId);
 
         // Create upload directory
         Path uploadPath = Paths.get(uploadDir, String.valueOf(projetId));
@@ -80,9 +79,17 @@ public class DocumentService {
     }
 
     @Transactional(readOnly = true)
+    public List<DocumentResponse> listMine(Utilisateur currentUser) {
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            return documentRepository.findVisibleForClient(currentUser.getId())
+                    .stream().map(this::toResponse).collect(Collectors.toList());
+        }
+        throw new IllegalArgumentException("Cette liste est réservée à l'espace client.");
+    }
+
+    @Transactional(readOnly = true)
     public List<DocumentResponse> getByProjet(Utilisateur currentUser, Long projetId) {
-        projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        requireProjectAccess(currentUser, projetId);
 
         return documentRepository.findByProjetIdAndSupprimeOrderByCreatedAtDesc(projetId, false)
                 .stream().map(this::toResponse).collect(Collectors.toList());
@@ -90,8 +97,7 @@ public class DocumentService {
 
     @Transactional(readOnly = true)
     public List<DocumentResponse> getByProjetAndVolet(Utilisateur currentUser, Long projetId, Long voletId) {
-        projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        requireProjectAccess(currentUser, projetId);
 
         return documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, voletId, false)
                 .stream().map(this::toResponse).collect(Collectors.toList());
@@ -101,9 +107,7 @@ public class DocumentService {
     public Resource download(Utilisateur currentUser, Long documentId) throws MalformedURLException {
         Document doc = documentRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document introuvable."));
-        if (!doc.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
-            throw new IllegalStateException("Accès non autorisé.");
-        }
+        requireDocumentAccess(currentUser, doc);
 
         Path filePath = Paths.get(doc.getCheminStockage());
         Resource resource = new UrlResource(filePath.toUri());
@@ -117,9 +121,7 @@ public class DocumentService {
     public void softDelete(Utilisateur currentUser, Long documentId) {
         Document doc = documentRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document introuvable."));
-        if (!doc.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
-            throw new IllegalStateException("Accès non autorisé.");
-        }
+        requireDocumentAccess(currentUser, doc);
 
         doc.setSupprime(true);
         documentRepository.save(doc);
@@ -129,10 +131,36 @@ public class DocumentService {
                 "Document supprimé: " + doc.getNom(), null);
     }
 
+    private Projet requireProjectAccess(Utilisateur currentUser, Long projetId) {
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            return projetRepository.findById(projetId)
+                    .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        }
+        return projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+    }
+
+    private void requireDocumentAccess(Utilisateur currentUser, Document doc) {
+        Projet projet = doc.getProjet();
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            boolean owner = projet.getClient() != null && projet.getClient().getId().equals(currentUser.getId());
+            boolean clientVolet = doc.getVolet() == null || "CLIENT".equalsIgnoreCase(doc.getVolet().getType());
+            if (!owner || !clientVolet) {
+                throw new IllegalStateException("Accès non autorisé.");
+            }
+            return;
+        }
+        if (!projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
+            throw new IllegalStateException("Accès non autorisé.");
+        }
+    }
+
     private DocumentResponse toResponse(Document d) {
         return DocumentResponse.builder()
                 .id(d.getId())
                 .projetId(d.getProjet().getId())
+                .projetNom(d.getProjet().getNom())
                 .voletId(d.getVolet() != null ? d.getVolet().getId() : null)
                 .tacheId(d.getTache() != null ? d.getTache().getId() : null)
                 .nom(d.getNom())

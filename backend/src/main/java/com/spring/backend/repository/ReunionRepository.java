@@ -17,4 +17,7 @@ public interface ReunionRepository extends JpaRepository<Reunion, Long> {
 
     @Query("SELECT r FROM Reunion r WHERE r.projet.entreprise.id = :entrepriseId ORDER BY r.dateDebut ASC")
     List<Reunion> findByEntrepriseId(@Param("entrepriseId") Long entrepriseId);
+
+    @Query("SELECT DISTINCT r FROM Reunion r LEFT JOIN r.participants p WHERE r.projet.client.id = :clientId OR p.utilisateur.id = :clientId ORDER BY r.dateDebut ASC")
+    List<Reunion> findByClientIdOrParticipant(@Param("clientId") Long clientId);
 }

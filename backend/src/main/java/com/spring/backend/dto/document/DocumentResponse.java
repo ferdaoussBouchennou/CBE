@@ -13,6 +13,7 @@ public class DocumentResponse {
 
     private Long id;
     private Long projetId;
+    private String projetNom;
     private Long voletId;
     private Long tacheId;
     private String nom;

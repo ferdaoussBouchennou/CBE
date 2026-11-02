@@ -30,9 +30,16 @@ public class ReunionService {
 
     @Transactional
     public ReunionResponse createReunion(Utilisateur currentUser, CreateReunionRequest req) {
-        // Verify project belongs to user's company
-        Projet projet = projetRepository.findByIdAndEntrepriseId(req.getProjetId(), currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+        // Verify project belongs to user's company or user is the client of the project
+        Projet projet;
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            projet = projetRepository.findById(req.getProjetId())
+                    .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou vous n'êtes pas le client associé."));
+        } else {
+            projet = projetRepository.findByIdAndEntrepriseId(req.getProjetId(), currentUser.getEntreprise().getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+        }
 
         // Find CLIENT volet of the project
         Volet voletClient = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
@@ -60,19 +67,25 @@ public class ReunionService {
 
         final Reunion savedReunion = reunionRepository.save(reunion);
 
-        // Add participants
-        if (req.getParticipantIds() != null && !req.getParticipantIds().isEmpty()) {
-            for (Long userId : req.getParticipantIds()) {
-                utilisateurRepository.findById(userId).ifPresent(user -> {
-                    ReunionParticipant participant = ReunionParticipant.builder()
-                            .id(new ReunionParticipantId(savedReunion.getId(), user.getId()))
-                            .reunion(savedReunion)
-                            .utilisateur(user)
-                            .reponse("EN_ATTENTE")
-                            .build();
-                    reunionParticipantRepository.save(participant);
-                });
-            }
+        java.util.LinkedHashSet<Long> participantIds = new java.util.LinkedHashSet<>();
+        if (req.getParticipantIds() != null) {
+            participantIds.addAll(req.getParticipantIds());
+        }
+        if (projet.getClient() != null) {
+            participantIds.add(projet.getClient().getId());
+        }
+        participantIds.remove(currentUser.getId());
+
+        for (Long userId : participantIds) {
+            utilisateurRepository.findById(userId).ifPresent(user -> {
+                ReunionParticipant participant = ReunionParticipant.builder()
+                        .id(new ReunionParticipantId(savedReunion.getId(), user.getId()))
+                        .reunion(savedReunion)
+                        .utilisateur(user)
+                        .reponse("EN_ATTENTE")
+                        .build();
+                reunionParticipantRepository.save(participant);
+            });
         }
 
         // Log action
@@ -105,8 +118,16 @@ public class ReunionService {
         Reunion reunion = reunionRepository.findById(reunionId)
                 .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
 
-        // Verify access via company
-        if (!reunion.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
+        // Verify access via company or client
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            boolean isClientOfProject = reunion.getProjet().getClient() != null &&
+                    reunion.getProjet().getClient().getId().equals(currentUser.getId());
+            boolean isParticipant = reunion.getParticipants() != null &&
+                    reunion.getParticipants().stream().anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()));
+            if (!isClientOfProject && !isParticipant) {
+                throw new SecurityException("Accès non autorisé.");
+            }
+        } else if (!reunion.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
             throw new SecurityException("Accès non autorisé.");
         }
 
@@ -192,6 +213,11 @@ public class ReunionService {
 
     @Transactional(readOnly = true)
     public List<ReunionResponse> getReunionsEntreprise(Utilisateur currentUser) {
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+        if ("CLIENT".equals(role)) {
+            return reunionRepository.findByClientIdOrParticipant(currentUser.getId())
+                    .stream().map(this::toResponse).collect(Collectors.toList());
+        }
         return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }

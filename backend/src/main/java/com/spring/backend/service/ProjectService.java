@@ -184,7 +184,7 @@ public class ProjectService {
         Projet saved = projetRepository.save(projet);
         log.info("Projet créé avec succès: ID={}, Code={}", saved.getId(), saved.getCode());
 
-        return mapToDto(saved);
+        return mapToDto(saved, currentUser);
     }
 
     /**
@@ -206,7 +206,7 @@ public class ProjectService {
             list = projetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
         }
 
-        return list.stream().map(this::mapToDto).collect(Collectors.toList());
+        return list.stream().map(p -> mapToDto(p, currentUser)).collect(Collectors.toList());
     }
 
     /**
@@ -218,7 +218,7 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable avec l'ID: " + id));
 
         verifyAccess(projet, currentUser);
-        return mapToDto(projet);
+        return mapToDto(projet, currentUser);
     }
 
     /**
@@ -232,7 +232,7 @@ public class ProjectService {
         verifyAccess(projet, currentUser);
         projet.setStatut(newStatus);
         Projet saved = projetRepository.save(projet);
-        return mapToDto(saved);
+        return mapToDto(saved, currentUser);
     }
 
     /**
@@ -410,6 +410,10 @@ public class ProjectService {
     // ────────────────────── Helpers de Mapping ──────────────────────
 
     private ProjectResponseDto mapToDto(Projet projet) {
+        return mapToDto(projet, null);
+    }
+
+    private ProjectResponseDto mapToDto(Projet projet, Utilisateur currentUser) {
         Utilisateur client = projet.getClient();
         Utilisateur manager = projet.getManager();
 
@@ -447,6 +451,9 @@ public class ProjectService {
 
         if (projet.getVolets() != null) {
             for (Volet volet : projet.getVolets()) {
+                if (currentUser != null && "CLIENT".equalsIgnoreCase(currentUser.getRole()) && !"CLIENT".equalsIgnoreCase(volet.getType())) {
+                    continue;
+                }
                 VoletDto vDto = VoletDto.builder()
                         .id(volet.getId())
                         .type(volet.getType())
@@ -517,7 +524,7 @@ public class ProjectService {
                 .tachesCount(totalProjectTasks)
                 .messagesCount(0)
                 .volets(voletDtos)
-                .partenaires(partners)
+                .partenaires(currentUser != null && "CLIENT".equalsIgnoreCase(currentUser.getRole()) ? Collections.emptyList() : partners)
                 .createdAt(projet.getCreatedAt())
                 .updatedAt(projet.getUpdatedAt())
                 .build();
@@ -593,21 +600,25 @@ public class ProjectService {
     }
 
     private void verifyAccess(Projet projet, Utilisateur currentUser) {
+        if (currentUser == null) {
+            throw new SecurityException("Utilisateur non authentifié.");
+        }
         String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
 
         if ("CLIENT".equals(role)) {
-            if (!projet.getClient().getId().equals(currentUser.getId())) {
+            if (projet.getClient() == null || !projet.getClient().getId().equals(currentUser.getId())) {
                 throw new SecurityException("Accès non autorisé à ce projet.");
             }
         } else if ("PARTENAIRE".equals(role)) {
-            boolean isPartnerInProject = projet.getVolets().stream()
+            boolean isPartnerInProject = projet.getVolets() != null && projet.getVolets().stream()
                     .anyMatch(v -> v.getPartenaire() != null && v.getPartenaire().getId().equals(currentUser.getId()));
             if (!isPartnerInProject) {
                 throw new SecurityException("Accès non autorisé à ce projet.");
             }
         } else {
             // Entreprise
-            if (!projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
+            if (projet.getEntreprise() != null && currentUser.getEntreprise() != null
+                    && !projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
                 throw new SecurityException("Ce projet n'appartient pas à votre entreprise.");
             }
         }

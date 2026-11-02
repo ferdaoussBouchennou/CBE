@@ -2,6 +2,8 @@ package com.spring.backend.repository;
 
 import com.spring.backend.entity.Document;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -12,4 +14,13 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     List<Document> findByProjetIdAndSupprimeOrderByCreatedAtDesc(Long projetId, Boolean supprime);
 
     List<Document> findByProjetIdAndVoletIdAndSupprime(Long projetId, Long voletId, Boolean supprime);
+
+    @Query("""
+            SELECT d FROM Document d
+            WHERE d.supprime = false
+              AND d.projet.client.id = :clientId
+              AND (d.volet IS NULL OR d.volet.type = 'CLIENT')
+            ORDER BY d.createdAt DESC
+            """)
+    List<Document> findVisibleForClient(@Param("clientId") Long clientId);
 }

@@ -47,6 +47,21 @@ public class DocumentController {
         }
     }
 
+    @GetMapping
+    public ResponseEntity<?> listMine(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            return ResponseEntity.ok(documentService.listMine(user));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur: " + e.getMessage()));
+        }
+    }
+
     @GetMapping("/projet/{projetId}")
     public ResponseEntity<?> getByProjet(
             @AuthenticationPrincipal Utilisateur principal,
