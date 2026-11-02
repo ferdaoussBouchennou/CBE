@@ -1173,9 +1173,7 @@ export default function ProjectDetailPage({
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
             <h3 className="prj-detail-box-title">Historique du projet</h3>
-            <span style={{ fontSize: '12px', color: '#64748b' }}>
-              Traçabilité certifiée (RG-20)
-            </span>
+           
           </div>
           {loadingHistory ? (
             <div className="prj-empty-list">Chargement du journal d'audit...</div>
