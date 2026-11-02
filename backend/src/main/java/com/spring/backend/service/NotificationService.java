@@ -1,0 +1,110 @@
+package com.spring.backend.service;
+
+import com.spring.backend.dto.notification.NotificationResponse;
+import com.spring.backend.entity.DemandeProjet;
+import com.spring.backend.entity.Reunion;
+import com.spring.backend.entity.ReunionParticipant;
+import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.entity.WorkflowEtape;
+import com.spring.backend.repository.DemandeProjetRepository;
+import com.spring.backend.repository.ReunionParticipantRepository;
+import com.spring.backend.repository.ReunionRepository;
+import com.spring.backend.repository.WorkflowEtapeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class NotificationService {
+
+    private final DemandeProjetRepository demandeProjetRepository;
+    private final ReunionRepository reunionRepository;
+    private final ReunionParticipantRepository reunionParticipantRepository;
+    private final WorkflowEtapeRepository workflowEtapeRepository;
+
+    @Transactional(readOnly = true)
+    public List<NotificationResponse> listForUser(Utilisateur currentUser) {
+        List<NotificationResponse> items = new ArrayList<>();
+        if (currentUser == null) return items;
+
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            for (DemandeProjet d : demandeProjetRepository.findByClientIdOrderByCreatedAtDesc(currentUser.getId())) {
+                String statut = d.getStatut() != null ? d.getStatut().toUpperCase() : "EN_ATTENTE";
+                String message;
+                if ("ACCEPTEE".equals(statut)) {
+                    message = "Votre demande a été acceptée par l'équipe CBE.";
+                } else if ("REFUSEE".equals(statut)) {
+                    message = "Votre demande a été refusée. Consultez le commentaire de l'équipe CBE.";
+                } else {
+                    message = "Votre demande est en cours d'étude par l'équipe CBE.";
+                }
+                items.add(NotificationResponse.builder()
+                        .id("demande-" + d.getId())
+                        .type("DEMANDE")
+                        .titre(d.getTitre())
+                        .message(message)
+                        .date(d.getUpdatedAt() != null ? d.getUpdatedAt() : d.getCreatedAt())
+                        .demandeId(d.getId())
+                        .build());
+            }
+
+            for (Reunion r : reunionRepository.findByClientIdOrParticipant(currentUser.getId())) {
+                if ("ANNULEE".equalsIgnoreCase(r.getStatut())) continue;
+                ReunionParticipant me = reunionParticipantRepository
+                        .findByReunionIdAndUtilisateurId(r.getId(), currentUser.getId())
+                        .orElse(null);
+                String maReponse = me != null ? me.getReponse() : null;
+                if ("EN_ATTENTE".equalsIgnoreCase(maReponse)) {
+                    items.add(NotificationResponse.builder()
+                            .id("reunion-" + r.getId())
+                            .type("REUNION")
+                            .titre(r.getTitre())
+                            .message("Vous êtes invité à une réunion sur " + (r.getProjet() != null ? r.getProjet().getNom() : "votre projet") + ".")
+                            .date(r.getCreatedAt())
+                            .reunionId(r.getId())
+                            .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
+                            .build());
+                }
+            }
+
+            for (WorkflowEtape e : workflowEtapeRepository.findPendingClientSteps(currentUser.getId())) {
+                items.add(NotificationResponse.builder()
+                        .id("etape-" + e.getId())
+                        .type("ETAPE")
+                        .titre(e.getNom())
+                        .message("Une étape de workflow attend votre validation.")
+                        .date(e.getUpdatedAt() != null ? e.getUpdatedAt() : e.getCreatedAt())
+                        .projetId(e.getVolet() != null && e.getVolet().getProjet() != null ? e.getVolet().getProjet().getId() : null)
+                        .build());
+            }
+        } else if (currentUser.getEntreprise() != null) {
+            demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(currentUser.getEntreprise().getId())
+                    .stream()
+                    .filter(d -> "EN_ATTENTE".equalsIgnoreCase(d.getStatut()))
+                    .forEach(d -> {
+                        String clientNom = "Un client";
+                        if (d.getClient() != null) {
+                            clientNom = ((d.getClient().getPrenom() != null ? d.getClient().getPrenom() : "") + " "
+                                    + (d.getClient().getNom() != null ? d.getClient().getNom() : "")).trim();
+                            if (clientNom.isBlank()) clientNom = "Un client";
+                        }
+                        items.add(NotificationResponse.builder()
+                                .id("demande-" + d.getId())
+                                .type("DEMANDE")
+                                .titre(d.getTitre())
+                                .message(clientNom + " a transmis une nouvelle demande.")
+                                .date(d.getCreatedAt())
+                                .demandeId(d.getId())
+                                .build());
+                    });
+        }
+
+        items.sort(Comparator.comparing(NotificationResponse::getDate, Comparator.nullsLast(Comparator.reverseOrder())));
+        return items;
+    }
+}
