@@ -14,6 +14,8 @@ public class UserDto {
     private String prenom;
     private String role;
     private String profil;
+    private String telephone;
+    private String raisonSociale;
     private Long entrepriseId;
     private String nomEntreprise;
 }

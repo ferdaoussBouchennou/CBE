@@ -1,8 +1,10 @@
 package com.spring.backend.service;
 
 import com.spring.backend.dto.AuthResponse;
+import com.spring.backend.dto.ChangePasswordRequest;
 import com.spring.backend.dto.LoginRequest;
 import com.spring.backend.dto.RegisterRequest;
+import com.spring.backend.dto.UpdateProfileRequest;
 import com.spring.backend.dto.UserDto;
 import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Utilisateur;
@@ -114,6 +116,40 @@ public class AuthService {
     }
 
     public UserDto getCurrentUser(String token) {
+        return toUserDto(loadUserFromToken(token));
+    }
+
+    @Transactional
+    public UserDto updateProfile(String token, UpdateProfileRequest request) {
+        Utilisateur user = loadUserFromToken(token);
+        if (request.getPrenom() != null && !request.getPrenom().isBlank()) {
+            user.setPrenom(request.getPrenom().trim());
+        }
+        if (request.getNom() != null && !request.getNom().isBlank()) {
+            user.setNom(request.getNom().trim());
+        }
+        if (request.getTelephone() != null) {
+            user.setTelephone(request.getTelephone().trim());
+        }
+        return toUserDto(utilisateurRepository.save(user));
+    }
+
+    @Transactional
+    public void changePassword(String token, ChangePasswordRequest request) {
+        Utilisateur user = loadUserFromToken(token);
+        if (!passwordEncoder.matches(request.getMotDePasseActuel(), user.getMotDePasseHash())) {
+            throw new IllegalArgumentException("Mot de passe actuel incorrect.");
+        }
+        String nouveau = request.getNouveauMotDePasse() != null ? request.getNouveauMotDePasse() : "";
+        if (nouveau.length() < 8) {
+            throw new IllegalArgumentException("Le nouveau mot de passe doit contenir au moins 8 caractères.");
+        }
+        user.setMotDePasseHash(passwordEncoder.encode(nouveau));
+        user.setMustChangePassword(false);
+        utilisateurRepository.save(user);
+    }
+
+    private Utilisateur loadUserFromToken(String token) {
         if (token != null && token.startsWith("Bearer ")) {
             token = token.substring(7);
         }
@@ -121,9 +157,8 @@ public class AuthService {
             throw new IllegalArgumentException("Token invalide ou expiré.");
         }
         String email = jwtService.extractEmail(token);
-        Utilisateur user = utilisateurRepository.findByEmail(email)
+        return utilisateurRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé."));
-        return toUserDto(user);
     }
 
     private UserDto toUserDto(Utilisateur u) {
@@ -134,6 +169,8 @@ public class AuthService {
                 .prenom(u.getPrenom())
                 .role(u.getRole())
                 .profil(u.getProfil())
+                .telephone(u.getTelephone())
+                .raisonSociale(u.getRaisonSociale())
                 .entrepriseId(u.getEntreprise() != null ? u.getEntreprise().getId() : null)
                 .nomEntreprise(u.getEntreprise() != null ? u.getEntreprise().getNom() : null)
                 .build();
