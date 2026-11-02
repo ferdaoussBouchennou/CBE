@@ -23,14 +23,32 @@ public class ClientService {
     private final ProjetRepository projetRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final JournalAuditService journalAuditService;
 
     /**
      * Récupère la liste de tous les clients appartenant à l'entreprise de l'Admin connecté.
      */
     @Transactional(readOnly = true)
     public List<ClientResponseDto> getAllClients(Utilisateur currentUser) {
+        return getAllClients(currentUser, false);
+    }
+
+    /**
+     * @param assignable si true, le manager peut lire l'annuaire pour rattacher un client à un nouveau projet.
+     *                   La page Clients reste cloisonnée aux projets qui lui sont assignés.
+     */
+    @Transactional(readOnly = true)
+    public List<ClientResponseDto> getAllClients(Utilisateur currentUser, boolean assignable) {
         verifyEnterpriseAccess(currentUser);
         Long entrepriseId = currentUser.getEntreprise().getId();
+
+        if (isManager(currentUser) && !assignable) {
+            return projetRepository.findDistinctClientsByManagerId(currentUser.getId())
+                    .stream()
+                    .map(this::toResponseDto)
+                    .collect(Collectors.toList());
+        }
+
         return utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "CLIENT")
                 .stream()
                 .map(this::toResponseDto)
@@ -44,6 +62,7 @@ public class ClientService {
     public ClientResponseDto getClientById(Long clientId, Utilisateur currentUser) {
         verifyEnterpriseAccess(currentUser);
         Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
+        assertManagerCanSeeClient(currentUser, clientId);
         return toResponseDto(client);
     }
 
@@ -101,6 +120,9 @@ public class ClientService {
                 currentUser.getEntreprise().getNom()
         );
 
+        journalAuditService.logUserAction(currentUser, request.getProjetId(), null, "CLIENT_CREE", "CLIENT",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
+
         return toResponseDtoWithTempPassword(saved, rawPassword);
     }
 
@@ -129,6 +151,8 @@ public class ClientService {
         client.setRaisonSociale(request.getRaisonSociale().trim());
 
         Utilisateur updated = utilisateurRepository.save(client);
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_MODIFIE", "CLIENT",
+                updated.getId(), updated.getPrenom() + " " + updated.getNom() + " — " + updated.getEmail());
         return toResponseDto(updated);
     }
 
@@ -144,6 +168,9 @@ public class ClientService {
         client.setActif(newStatus);
 
         Utilisateur updated = utilisateurRepository.save(client);
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_STATUT", "CLIENT",
+                updated.getId(), updated.getPrenom() + " " + updated.getNom()
+                        + " → " + (Boolean.TRUE.equals(updated.getActif()) ? "actif" : "inactif"));
         return toResponseDto(updated);
     }
 
@@ -170,6 +197,9 @@ public class ClientService {
                 currentUser.getEntreprise().getNom()
         );
 
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_MDP_REINITIALISE", "CLIENT",
+                updated.getId(), updated.getPrenom() + " " + updated.getNom() + " — " + updated.getEmail());
+
         return toResponseDtoWithTempPassword(updated, newTempPassword);
     }
 
@@ -187,6 +217,17 @@ public class ClientService {
         }
         if (!"ENTREPRISE".equalsIgnoreCase(user.getRole())) {
             throw new SecurityException("Accès refusé : réservé aux membres de l'entreprise.");
+        }
+    }
+
+    private boolean isManager(Utilisateur user) {
+        return user != null && "MANAGER".equalsIgnoreCase(user.getProfil());
+    }
+
+    private void assertManagerCanSeeClient(Utilisateur user, Long clientId) {
+        if (!isManager(user)) return;
+        if (!projetRepository.existsByManagerIdAndClientId(user.getId(), clientId)) {
+            throw new SecurityException("Accès refusé : ce client n'est rattaché à aucun de vos projets.");
         }
     }
 

@@ -50,8 +50,8 @@ export default function ProjectsPage({ user, onLogout }) {
     const fetchDropdowns = async () => {
       try {
         const [cRes, pRes, mRes] = await Promise.allSettled([
-          api.get('/clients'),
-          api.get('/partners'),
+          api.get('/clients', { params: { assignable: true } }),
+          api.get('/partners', { params: { assignable: true } }),
           api.get('/projects/managers')
         ]);
         if (cRes.status === 'fulfilled' && Array.isArray(cRes.value.data)) {
@@ -190,8 +190,12 @@ export default function ProjectsPage({ user, onLogout }) {
         {/* Header section: Titles & New Project Button */}
         <div className="projects-header-section">
           <div className="projects-header-titles">
-            <h1>Projets</h1>
-            <p>Pilotez vos projets, leurs volets et leurs workflows</p>
+            <h1>{isManager ? 'Mes projets' : 'Projets'}</h1>
+            <p>
+              {isManager
+                ? 'Uniquement les projets qui vous sont assignés, avec leurs volets et workflows.'
+                : 'Pilotez l’ensemble des projets de l’entreprise, leurs volets et leurs workflows.'}
+            </p>
           </div>
 
           <button

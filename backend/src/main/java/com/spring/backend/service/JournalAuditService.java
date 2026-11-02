@@ -25,7 +25,7 @@ public class JournalAuditService {
 
     @Transactional(readOnly = true)
     public List<AuditResponse> getHistoriqueByProject(Utilisateur currentUser, Long projetId) {
-        // Verify project belongs to user's company
+        verifyAdmin(currentUser);
         projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
 
@@ -37,10 +37,20 @@ public class JournalAuditService {
 
     @Transactional(readOnly = true)
     public List<AuditResponse> getHistoriqueEntreprise(Utilisateur currentUser) {
+        verifyAdmin(currentUser);
         return journalAuditRepository.findByEntrepriseIdOrderByCreatedAtDesc(currentUser.getEntreprise().getId())
                 .stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public void logUserAction(Utilisateur user, Long projetId, Long voletId,
+                              String action, String entiteType, Long entiteId, String details) {
+        if (user == null || user.getEntreprise() == null) {
+            return;
+        }
+        logAction(user.getEntreprise().getId(), user.getId(), projetId, voletId, action, entiteType, entiteId, details, null);
     }
 
     @Transactional
@@ -60,13 +70,24 @@ public class JournalAuditService {
         journalAuditRepository.save(audit);
     }
 
-    private AuditResponse toResponse(JournalAudit audit) {
-        String utilisateurNom = null;
-        if (audit.getUtilisateurId() != null) {
-            utilisateurNom = utilisateurRepository.findById(audit.getUtilisateurId())
-                    .map(u -> u.getPrenom() + " " + u.getNom())
-                    .orElse(null);
+    private void verifyAdmin(Utilisateur user) {
+        if (user == null || user.getEntreprise() == null) {
+            throw new SecurityException("Authentification requise.");
         }
+        if (!"ADMIN".equalsIgnoreCase(user.getProfil())) {
+            throw new SecurityException("Le journal d'audit est réservé à l'administrateur.");
+        }
+    }
+
+    private AuditResponse toResponse(JournalAudit audit) {
+        Utilisateur actor = audit.getUtilisateurId() != null
+                ? utilisateurRepository.findById(audit.getUtilisateurId()).orElse(null)
+                : null;
+
+        String utilisateurNom = actor != null
+                ? ((actor.getPrenom() != null ? actor.getPrenom() : "") + " " + (actor.getNom() != null ? actor.getNom() : "")).trim()
+                : null;
+        String utilisateurEmail = actor != null ? actor.getEmail() : null;
 
         String projetNom = null;
         if (audit.getProjetId() != null) {
@@ -82,9 +103,68 @@ public class JournalAuditService {
                 .entiteId(audit.getEntiteId())
                 .details(audit.getDetails())
                 .utilisateurNom(utilisateurNom)
+                .utilisateurEmail(utilisateurEmail)
+                .utilisateurRoleLabel(roleLabel(actor))
+                .resume(buildResume(audit.getAction(), utilisateurNom, projetNom, audit.getDetails()))
                 .projetNom(projetNom)
                 .createdAt(audit.getCreatedAt())
                 .ip(audit.getIp())
                 .build();
+    }
+
+    private String roleLabel(Utilisateur u) {
+        if (u == null) return null;
+        if ("CLIENT".equalsIgnoreCase(u.getRole())) return "Client";
+        if ("PARTENAIRE".equalsIgnoreCase(u.getRole())) return "Partenaire";
+        if ("ADMIN".equalsIgnoreCase(u.getProfil())) return "Administrateur";
+        if ("MANAGER".equalsIgnoreCase(u.getProfil())) return "Manager";
+        return "Collaborateur";
+    }
+
+    private String buildResume(String action, String who, String projetNom, String details) {
+        String actor = (who != null && !who.isBlank()) ? who : "Un utilisateur";
+        String cible = (details != null && !details.isBlank()) ? details : null;
+        String projet = (projetNom != null && !projetNom.isBlank()) ? " (projet « " + projetNom + " »)" : "";
+
+        if (action == null) {
+            return actor + " a effectué une action.";
+        }
+
+        return switch (action) {
+            case "CONNEXION" -> actor + " s'est connecté(e).";
+            case "INSCRIPTION" -> actor + " a créé le compte entreprise" + (cible != null ? " « " + cible + " »" : "") + ".";
+            case "CLIENT_CREE" -> actor + " a créé le compte client" + suffix(cible) + ".";
+            case "CLIENT_MODIFIE" -> actor + " a modifié le compte client" + suffix(cible) + ".";
+            case "CLIENT_STATUT" -> actor + " a changé le statut du client" + suffix(cible) + ".";
+            case "CLIENT_MDP_REINITIALISE" -> actor + " a réinitialisé le mot de passe du client" + suffix(cible) + ".";
+            case "PARTENAIRE_CREE" -> actor + " a créé le compte partenaire" + suffix(cible) + ".";
+            case "PARTENAIRE_MODIFIE" -> actor + " a modifié le compte partenaire" + suffix(cible) + ".";
+            case "PARTENAIRE_STATUT" -> actor + " a changé le statut du partenaire" + suffix(cible) + ".";
+            case "PARTENAIRE_MDP_REINITIALISE" -> actor + " a réinitialisé le mot de passe du partenaire" + suffix(cible) + ".";
+            case "MANAGER_CREE" -> actor + " a créé le compte manager" + suffix(cible) + ".";
+            case "MANAGER_MODIFIE" -> actor + " a modifié le compte manager" + suffix(cible) + ".";
+            case "MANAGER_STATUT" -> actor + " a changé le statut du manager" + suffix(cible) + ".";
+            case "MANAGER_MDP_REINITIALISE" -> actor + " a réinitialisé le mot de passe du manager" + suffix(cible) + ".";
+            case "MANAGER_SUPPRIME" -> actor + " a supprimé ou désactivé le manager" + suffix(cible) + ".";
+            case "PROJET_CREE" -> actor + " a créé le projet" + suffix(cible) + ".";
+            case "PROJET_STATUT" -> actor + " a changé le statut du projet" + suffix(cible != null ? cible : projetNom) + ".";
+            case "WORKFLOW_DECISION" -> actor + " a pris une décision de workflow" + suffix(cible) + projet + ".";
+            case "WORKFLOW_MODELE_CREE" -> actor + " a créé le modèle de workflow" + suffix(cible) + ".";
+            case "WORKFLOW_MODELE_MODIFIE" -> actor + " a modifié le modèle de workflow" + suffix(cible) + ".";
+            case "WORKFLOW_MODELE_SUPPRIME" -> actor + " a supprimé le modèle de workflow" + suffix(cible) + ".";
+            case "WORKFLOW_APPLIQUE" -> actor + " a appliqué un modèle de workflow" + suffix(cible) + projet + ".";
+            case "TACHE_CREEE" -> actor + " a créé la tâche" + suffix(cible) + projet + ".";
+            case "TACHE_STATUT" -> actor + " a changé le statut de la tâche" + suffix(cible) + ".";
+            case "REUNION_CREEE" -> actor + " a créé la réunion" + suffix(cible) + projet + ".";
+            case "REUNION_MODIFIEE" -> actor + " a modifié la réunion" + suffix(cible) + projet + ".";
+            case "REUNION_REPONSE" -> actor + " a répondu à une invitation de réunion" + suffix(cible) + ".";
+            case "UPLOAD" -> actor + " a déposé un document" + suffix(cible) + projet + ".";
+            case "SUPPRESSION" -> actor + " a supprimé un document" + suffix(cible) + projet + ".";
+            default -> actor + " a effectué l'action « " + action + " »" + suffix(cible) + ".";
+        };
+    }
+
+    private String suffix(String cible) {
+        return cible != null ? " « " + cible + " »" : "";
     }
 }

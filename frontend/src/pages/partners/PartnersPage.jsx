@@ -202,7 +202,11 @@ export default function PartnersPage({ user, onLogout }) {
         <div className="projects-header-section">
           <div className="projects-header-titles">
             <h1>Partenaires</h1>
-            <p>Gérez vos prestataires et leurs volets de collaboration.</p>
+            <p>
+              {isManager
+                ? 'Partenaires rattachés uniquement aux volets de vos projets.'
+                : 'Gérez vos prestataires et leurs volets de collaboration.'}
+            </p>
           </div>
 
           {!isManager && (

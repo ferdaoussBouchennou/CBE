@@ -312,7 +312,11 @@ export default function WorkflowsPage({ user, onLogout }) {
         <div className="projects-header-section">
           <div className="projects-header-titles">
             <h1>Workflows</h1>
-            <p>Créez des modèles d'étapes adaptés à chaque volet</p>
+            <p>
+              {isAdmin
+                ? 'Créez des modèles d’étapes adaptés à chaque volet.'
+                : 'Consultez les modèles et appliquez-les aux volets de vos projets.'}
+            </p>
           </div>
 
           {isAdmin && (

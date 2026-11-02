@@ -101,17 +101,9 @@ public class ReunionService {
         }
 
         // Log action
-        journalAuditService.logAction(
-                currentUser.getEntreprise().getId(),
-                currentUser.getId(),
-                projet.getId(),
+        journalAuditService.logUserAction(currentUser, projet.getId(),
                 volet != null ? volet.getId() : null,
-                "REUNION_CREEE",
-                "REUNION",
-                savedReunion.getId(),
-                "{\"titre\":\"" + req.getTitre() + "\"}",
-                null
-        );
+                "REUNION_CREEE", "REUNION", savedReunion.getId(), req.getTitre());
 
         return toResponse(reunionRepository.findById(savedReunion.getId()).orElse(savedReunion));
     }
@@ -184,6 +176,8 @@ public class ReunionService {
         }
 
         Reunion saved = reunionRepository.save(reunion);
+        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
+                "REUNION_MODIFIEE", "REUNION", saved.getId(), saved.getTitre());
         return toResponse(saved);
     }
 
@@ -198,6 +192,8 @@ public class ReunionService {
 
         reunion.setStatut("ANNULEE");
         reunionRepository.save(reunion);
+        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
+                "REUNION_MODIFIEE", "REUNION", reunion.getId(), reunion.getTitre() + " → annulée");
     }
 
     @Transactional
@@ -211,6 +207,8 @@ public class ReunionService {
 
         participant.setReponse(reponse);
         reunionParticipantRepository.save(participant);
+        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
+                "REUNION_REPONSE", "REUNION", reunion.getId(), reunion.getTitre() + " → " + reponse);
 
         return toResponse(reunion);
     }

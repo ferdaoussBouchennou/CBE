@@ -1,6 +1,7 @@
 package com.spring.backend.repository;
 
 import com.spring.backend.entity.Projet;
+import com.spring.backend.entity.Utilisateur;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +22,17 @@ public interface ProjetRepository extends JpaRepository<Projet, Long> {
     List<Projet> findByManagerIdOrderByCreatedAtDesc(Long managerId);
 
     long countByManagerId(Long managerId);
+
+    boolean existsByManagerIdAndClientId(Long managerId, Long clientId);
+
+    @Query("SELECT DISTINCT p.client FROM Projet p WHERE p.manager.id = :managerId AND p.client IS NOT NULL")
+    List<Utilisateur> findDistinctClientsByManagerId(@Param("managerId") Long managerId);
+
+    @Query("SELECT DISTINCT v.partenaire FROM Volet v WHERE v.projet.manager.id = :managerId AND v.partenaire IS NOT NULL")
+    List<Utilisateur> findDistinctPartenairesByManagerId(@Param("managerId") Long managerId);
+
+    @Query("SELECT COUNT(v) FROM Volet v WHERE v.projet.manager.id = :managerId AND v.partenaire.id = :partenaireId")
+    long countPartenaireOnManagerProjects(@Param("managerId") Long managerId, @Param("partenaireId") Long partenaireId);
 
     long countByClientId(Long clientId);
 

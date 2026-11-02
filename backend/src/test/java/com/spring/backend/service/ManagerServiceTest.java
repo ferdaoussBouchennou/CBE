@@ -41,6 +41,9 @@ class ManagerServiceTest {
     @Mock
     private EmailService emailService;
 
+    @Mock
+    private JournalAuditService journalAuditService;
+
     @InjectMocks
     private ManagerService managerService;
 

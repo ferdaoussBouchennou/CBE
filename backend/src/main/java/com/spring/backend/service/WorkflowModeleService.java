@@ -22,17 +22,20 @@ public class WorkflowModeleService {
     private final VoletRepository voletRepository;
     private final WorkflowEtapeRepository workflowEtapeRepository;
     private final ProjetRepository projetRepository;
+    private final JournalAuditService journalAuditService;
     private final ObjectMapper objectMapper;
 
     @Autowired
     public WorkflowModeleService(WorkflowModeleRepository workflowModeleRepository,
                                  VoletRepository voletRepository,
                                  WorkflowEtapeRepository workflowEtapeRepository,
-                                 ProjetRepository projetRepository) {
+                                 ProjetRepository projetRepository,
+                                 JournalAuditService journalAuditService) {
         this.workflowModeleRepository = workflowModeleRepository;
         this.voletRepository = voletRepository;
         this.workflowEtapeRepository = workflowEtapeRepository;
         this.projetRepository = projetRepository;
+        this.journalAuditService = journalAuditService;
         this.objectMapper = new ObjectMapper();
     }
 
@@ -138,6 +141,8 @@ public class WorkflowModeleService {
 
         WorkflowModele saved = workflowModeleRepository.save(modele);
         log.info("Nouveau modèle de workflow créé : ID={}, Nom='{}'", saved.getId(), saved.getNom());
+        journalAuditService.logUserAction(currentUser, null, null, "WORKFLOW_MODELE_CREE", "WORKFLOW_MODELE",
+                saved.getId(), saved.getNom());
         return toResponse(saved);
     }
 
@@ -166,6 +171,8 @@ public class WorkflowModeleService {
 
         WorkflowModele updated = workflowModeleRepository.save(modele);
         log.info("Modèle de workflow mis à jour : ID={}", updated.getId());
+        journalAuditService.logUserAction(currentUser, null, null, "WORKFLOW_MODELE_MODIFIE", "WORKFLOW_MODELE",
+                updated.getId(), updated.getNom());
         return toResponse(updated);
     }
 
@@ -181,8 +188,11 @@ public class WorkflowModeleService {
                 .findByIdAndEntrepriseId(id, entrepriseId)
                 .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable (ID: " + id + ")."));
 
+        String nom = modele.getNom();
         workflowModeleRepository.delete(modele);
         log.info("Modèle de workflow supprimé : ID={}", id);
+        journalAuditService.logUserAction(currentUser, null, null, "WORKFLOW_MODELE_SUPPRIME", "WORKFLOW_MODELE",
+                id, nom);
     }
 
     /**
@@ -236,5 +246,7 @@ public class WorkflowModeleService {
 
         log.info("Modèle '{}' (ID={}) appliqué avec succès au volet ID={} par {}",
                 modele.getNom(), modeleId, voletId, currentUser.getEmail());
+        journalAuditService.logUserAction(currentUser, volet.getProjet().getId(), voletId, "WORKFLOW_APPLIQUE",
+                "WORKFLOW_MODELE", modele.getId(), modele.getNom());
     }
 }

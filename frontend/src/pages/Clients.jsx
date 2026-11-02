@@ -319,7 +319,11 @@ export default function Clients({ user, onLogout }) {
         <div className="clients-header-section">
           <div className="clients-header-titles">
             <h1>Clients</h1>
-            <p>Gérez les organisations clientes et leurs accès.</p>
+            <p>
+              {isManager
+                ? 'Clients rattachés uniquement aux projets qui vous sont assignés.'
+                : 'Gérez les organisations clientes et leurs accès.'}
+            </p>
           </div>
 
           {!isManager && (

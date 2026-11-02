@@ -44,6 +44,9 @@ class PartnerServiceTest {
     @Mock
     private VoletRepository voletRepository;
 
+    @Mock
+    private JournalAuditService journalAuditService;
+
     @InjectMocks
     private PartnerService partnerService;
 
@@ -148,7 +151,7 @@ class PartnerServiceTest {
                 .raisonSociale("Design Studio SARL")
                 .build();
 
-        assertThrows(IllegalStateException.class, () -> partnerService.createPartner(nonAdmin, request));
+        assertThrows(SecurityException.class, () -> partnerService.createPartner(nonAdmin, request));
     }
 
     @Test

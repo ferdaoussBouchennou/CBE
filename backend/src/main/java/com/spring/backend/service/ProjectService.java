@@ -26,6 +26,7 @@ public class ProjectService {
     private final UtilisateurRepository utilisateurRepository;
     private final TacheRepository tacheRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JournalAuditService journalAuditService;
 
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.FRENCH);
 
@@ -186,6 +187,8 @@ public class ProjectService {
         // 8. Sauvegarde en cascade
         Projet saved = projetRepository.save(projet);
         log.info("Projet créé avec succès: ID={}, Code={}", saved.getId(), saved.getCode());
+        journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_CREE", "PROJET",
+                saved.getId(), saved.getNom());
 
         return mapToDto(saved);
     }
@@ -239,6 +242,8 @@ public class ProjectService {
         verifyAccess(projet, currentUser);
         projet.setStatut(newStatus);
         Projet saved = projetRepository.save(projet);
+        journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_STATUT", "PROJET",
+                saved.getId(), saved.getNom() + " → " + newStatus);
         return mapToDto(saved, currentUser);
     }
 
@@ -278,6 +283,8 @@ public class ProjectService {
         }
 
         WorkflowEtape saved = workflowEtapeRepository.save(etape);
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "WORKFLOW_DECISION", "WORKFLOW_ETAPE",
+                saved.getId(), etape.getNom() + " → " + action);
         return mapStepToDto(saved);
     }
 
@@ -341,6 +348,8 @@ public class ProjectService {
                 .build();
 
         Utilisateur saved = utilisateurRepository.save(manager);
+        journalAuditService.logUserAction(currentUser, null, null, "MANAGER_CREE", "MANAGER",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
 
         Map<String, Object> map = new HashMap<>();
         map.put("id", saved.getId());
@@ -383,6 +392,8 @@ public class ProjectService {
                 .build();
 
         Tache saved = tacheRepository.save(tache);
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "TACHE_CREEE", "TACHE",
+                saved.getId(), saved.getTitre());
         return mapTaskToDto(saved);
     }
 
@@ -411,6 +422,9 @@ public class ProjectService {
 
         tache.setStatut(newStatus);
         Tache saved = tacheRepository.save(tache);
+        journalAuditService.logUserAction(currentUser,
+                tache.getProjet() != null ? tache.getProjet().getId() : null, null,
+                "TACHE_STATUT", "TACHE", saved.getId(), saved.getTitre() + " → " + newStatus);
         return mapTaskToDto(saved);
     }
 

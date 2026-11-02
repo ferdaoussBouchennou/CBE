@@ -29,6 +29,7 @@ public class PartnerService {
     private final VoletRepository voletRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final JournalAuditService journalAuditService;
 
     private static final String CHAR_LOWER = "abcdefghjkmnpqrstuvwxyz";
     private static final String CHAR_UPPER = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -97,6 +98,9 @@ public class PartnerService {
                 entreprise.getNom()
         );
 
+        journalAuditService.logUserAction(admin, request.getProjetId(), null, "PARTENAIRE_CREE", "PARTENAIRE",
+                partner.getId(), partner.getPrenom() + " " + partner.getNom() + " — " + partner.getEmail());
+
         PartnerResponse response = toPartnerResponse(partner);
         response.setTempPassword(rawPassword);
         return response;
@@ -107,10 +111,16 @@ public class PartnerService {
      */
     @Transactional(readOnly = true)
     public List<PartnerResponse> getAllPartners(Utilisateur admin, String search, Boolean actif) {
+        return getAllPartners(admin, search, actif, false);
+    }
+
+    public List<PartnerResponse> getAllPartners(Utilisateur admin, String search, Boolean actif, boolean assignable) {
         verifyEnterpriseAccess(admin);
         Long entrepriseId = admin.getEntreprise().getId();
 
-        List<Utilisateur> partners = utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "PARTENAIRE");
+        List<Utilisateur> partners = (isManager(admin) && !assignable)
+                ? projetRepository.findDistinctPartenairesByManagerId(admin.getId())
+                : utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "PARTENAIRE");
 
         return partners.stream()
                 .filter(p -> {
@@ -138,6 +148,7 @@ public class PartnerService {
     public PartnerResponse getPartnerById(Utilisateur admin, Long partnerId) {
         verifyEnterpriseAccess(admin);
         Utilisateur partner = findPartnerOrThrow(admin, partnerId);
+        assertManagerCanSeePartner(admin, partnerId);
         return toPartnerResponse(partner);
     }
 
@@ -168,6 +179,8 @@ public class PartnerService {
         partner.setRaisonSociale(request.getRaisonSociale().trim());
 
         Utilisateur saved = utilisateurRepository.save(partner);
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_MODIFIE", "PARTENAIRE",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
         return toPartnerResponse(saved);
     }
 
@@ -181,6 +194,9 @@ public class PartnerService {
 
         partner.setActif(actif);
         partner = utilisateurRepository.save(partner);
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_STATUT", "PARTENAIRE",
+                partner.getId(), partner.getPrenom() + " " + partner.getNom()
+                        + " → " + (actif ? "actif" : "inactif"));
         return toPartnerResponse(partner);
     }
 
@@ -207,6 +223,8 @@ public class PartnerService {
 
         PartnerResponse response = toPartnerResponse(partner);
         response.setTempPassword(newTempPassword);
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_MDP_REINITIALISE", "PARTENAIRE",
+                partner.getId(), partner.getPrenom() + " " + partner.getNom() + " — " + partner.getEmail());
         return response;
     }
 
@@ -225,6 +243,17 @@ public class PartnerService {
         }
         if (!"ENTREPRISE".equalsIgnoreCase(user.getRole())) {
             throw new SecurityException("Action réservée aux membres de l'entreprise.");
+        }
+    }
+
+    private boolean isManager(Utilisateur user) {
+        return user != null && "MANAGER".equalsIgnoreCase(user.getProfil());
+    }
+
+    private void assertManagerCanSeePartner(Utilisateur user, Long partnerId) {
+        if (!isManager(user)) return;
+        if (projetRepository.countPartenaireOnManagerProjects(user.getId(), partnerId) == 0) {
+            throw new SecurityException("Accès refusé : ce partenaire n'est rattaché à aucun de vos projets.");
         }
     }
 

@@ -8,9 +8,10 @@ import ManagersPage from '../managers/ManagersPage';
 import ReunionsPage from '../reunions/ReunionsPage';
 import WorkflowsPage from '../workflows/WorkflowsPage';
 import ManagerOverview from '../overview/ManagerOverview';
+import HistoriquePage from '../historique/HistoriquePage';
 import './AdminSpace.css';
 
-export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
+export default function AdminSpace({ user, onLogout, defaultTab = 'overview' }) {
   const [activeTab, setActiveTab] = useState(defaultTab);
 
   return (
@@ -73,6 +74,9 @@ export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
           />
+        )}
+        {activeTab === 'audit' && (
+          <HistoriquePage user={user} onLogout={onLogout} />
         )}
       </div>
     </div>

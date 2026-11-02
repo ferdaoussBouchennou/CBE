@@ -33,11 +33,12 @@ public class ClientController {
     @GetMapping
     public ResponseEntity<?> getAllClients(
             @AuthenticationPrincipal Utilisateur principalUser,
-            @RequestHeader(value = "Authorization", required = false) String authHeader
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(required = false, defaultValue = "false") boolean assignable
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<ClientResponseDto> clients = clientService.getAllClients(currentUser);
+            List<ClientResponseDto> clients = clientService.getAllClients(currentUser, assignable);
             return ResponseEntity.ok(clients);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));

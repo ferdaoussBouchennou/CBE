@@ -211,7 +211,11 @@ export default function ReunionsPage({ user, onLogout }) {
           <div className="projects-header-titles">
             <div className="reu-eyebrow">Calendrier</div>
             <h1>Réunions</h1>
-            <p>Planifiez et centralisez les échanges de chaque volet.</p>
+            <p>
+              { (user?.profil || '').toUpperCase() === 'MANAGER'
+                ? 'Réunions de vos projets assignés, avec clients et partenaires concernés.'
+                : 'Planifiez et centralisez les échanges de chaque volet.'}
+            </p>
           </div>
           <button type="button" className="projects-btn-new" onClick={handleOpenCreate}>
             <Icon name="plus" size={16} />

@@ -11,6 +11,7 @@ export default function ProjectDetailPage({
   onProjectUpdated,
   currentUser
 }) {
+  const isAdmin = (currentUser?.profil || '').toUpperCase() === 'ADMIN';
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
@@ -470,13 +471,15 @@ export default function ProjectDetailPage({
           Documents
         </button>
 
-        <button
-          type="button"
-          className={`prj-detail-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-          onClick={() => setActiveTab('history')}
-        >
-          Historique
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+          >
+            Historique
+          </button>
+        )}
       </nav>
 
       {/* ── Tab: VOLET CLIENT & VOLET PARTENAIRE ───────────────── */}
@@ -1183,12 +1186,12 @@ export default function ProjectDetailPage({
                     <div className="prj-history-time">{dateStr}</div>
                     <div className="prj-history-content">
                       <div className="prj-history-action">
-                        <span style={{ color: '#0284c7', marginRight: '6px' }}>[{item.action}]</span>
-                        {item.details || item.entiteType}
+                        {item.resume || item.details || item.action}
                       </div>
                       <div className="prj-history-desc">
-                        Effectué par : <strong>{item.utilisateurNom || 'Système'}</strong>
-                        {item.ip ? ` · IP: ${item.ip}` : ''}
+                        {item.utilisateurRoleLabel ? `${item.utilisateurRoleLabel} · ` : ''}
+                        <strong>{item.utilisateurNom || 'Système'}</strong>
+                        {item.utilisateurEmail ? ` (${item.utilisateurEmail})` : ''}
                       </div>
                     </div>
                   </div>

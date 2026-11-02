@@ -89,6 +89,17 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout, user })
             <Icon name="workflow" size={18} />
             <span>Workflows</span>
           </button>
+
+          {!isManager && (
+            <button
+              type="button"
+              className={`admin-sidebar-item ${activeTab === 'audit' ? 'active' : ''}`}
+              onClick={() => onSelectTab('audit')}
+            >
+              <Icon name="shield" size={18} />
+              <span>Journal d'audit</span>
+            </button>
+          )}
         </nav>
 
         {/* ── Bottom Section ── */}
