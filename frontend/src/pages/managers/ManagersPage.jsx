@@ -1,3 +1,4 @@
+import Navbar from '../../components/Navbar';
 // src/pages/managers/ManagersPage.jsx
 // Page de gestion des managers fidèle à la maquette Espace Entreprise CBE
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -265,65 +266,13 @@ export default function ManagersPage({ user, onLogout }) {
   return (
     <div className="mgr-page-container">
       {/* ── Top Header Bar ── */}
-      <header className="mgr-topbar">
-        <div className="mgr-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Managers</span>
-        </div>
-
-        <div className="mgr-topbar-actions">
-          {/* Global search */}
-          <div className="mgr-global-search">
-            <span className="search-icon">
-              <Icon name="search" size={16} />
-            </span>
-            <input
-              type="text"
-              placeholder="Rechercher dans CBE..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="shortcut-badge">⌘ K</span>
-          </div>
-
-          {/* Notifications bell */}
-          <button className="mgr-icon-btn-header" aria-label="Notifications">
-            <Icon name="bell" size={18} />
-            <span className="mgr-notification-dot" />
-          </button>
-
-          {/* User profile dropdown */}
-          <div className="mgr-user-profile" ref={userMenuRef} onClick={() => setUserMenuOpen(!userMenuOpen)}>
-            <div className="mgr-profile-avatar">{userInitials}</div>
-            <div className="mgr-profile-info">
-              <span className="mgr-profile-name">{userName}</span>
-              <span className="mgr-profile-role">Admin</span>
-            </div>
-            <Icon name="chevron" size={14} />
-
-            {userMenuOpen && (
-              <div className="mgr-user-dropdown" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  className="mgr-dropdown-logout-item"
-                  onClick={onLogout}
-                >
-                  <Icon name="logout" size={16} />
-                  <span>Se déconnecter</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+      <Navbar currentTitle="Managers" user={user} onLogout={onLogout} />
 
       {/* ── Main Content Body ── */}
       <main className="mgr-main-content">
         {/* Title and Add Button Section */}
         <div className="mgr-header-section">
           <div className="mgr-header-titles">
-            <div className="eyebrow-tag">RÉPERTOIRE</div>
             <h1>Managers</h1>
             <p>Administrez les collaborateurs et leurs accès à la plateforme.</p>
           </div>

@@ -6,22 +6,32 @@ import PartnersPage from '../partners/PartnersPage';
 import Clients from '../Clients';
 import ManagersPage from '../managers/ManagersPage';
 import ReunionsPage from '../reunions/ReunionsPage';
+import WorkflowsPage from '../workflows/WorkflowsPage';
+import ManagerOverview from '../overview/ManagerOverview';
 import './AdminSpace.css';
 
 export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
-  const [activeTab, setActiveTab] = useState(defaultTab); // 'projets' | 'reunions' | 'clients' | 'partenaires' | 'managers'
+  const [activeTab, setActiveTab] = useState(defaultTab);
 
   return (
     <div className="admin-space-layout">
-      {/* ── Sidebar gauche avec les axes développés (Projets, Clients, Partenaires, Managers) ── */}
+      {/* ── Sidebar gauche Espace Entreprise ── */}
       <AdminSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onLogout={onLogout}
+        user={user}
       />
 
       {/* ── Zone principale de contenu ── */}
       <div className="admin-space-content">
+        {activeTab === 'overview' && (
+          <ManagerOverview
+            user={user}
+            onLogout={onLogout}
+            onNavigateTab={setActiveTab}
+          />
+        )}
         {activeTab === 'projets' && (
           <ProjectsPage
             user={user}
@@ -52,6 +62,13 @@ export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
         )}
         {activeTab === 'managers' && (
           <ManagersPage
+            user={user}
+            onLogout={onLogout}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+        {activeTab === 'workflows' && (
+          <WorkflowsPage
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}

@@ -26,7 +26,7 @@ public class ClientService {
      */
     @Transactional(readOnly = true)
     public List<ClientResponseDto> getAllClients(Utilisateur currentUser) {
-        verifyAdminAccess(currentUser);
+        verifyEnterpriseAccess(currentUser);
         Long entrepriseId = currentUser.getEntreprise().getId();
         return utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "CLIENT")
                 .stream()
@@ -39,7 +39,7 @@ public class ClientService {
      */
     @Transactional(readOnly = true)
     public ClientResponseDto getClientById(Long clientId, Utilisateur currentUser) {
-        verifyAdminAccess(currentUser);
+        verifyEnterpriseAccess(currentUser);
         Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
         return toResponseDto(client);
     }
@@ -153,16 +153,22 @@ public class ClientService {
                 .orElseThrow(() -> new IllegalArgumentException("Client introuvable ou vous n'avez pas accès à ce compte."));
     }
 
-    private void verifyAdminAccess(Utilisateur user) {
+    private void verifyEnterpriseAccess(Utilisateur user) {
         if (user == null) {
             throw new IllegalStateException("Utilisateur non authentifié.");
         }
         if (user.getEntreprise() == null) {
             throw new IllegalStateException("Aucune entreprise associée à cet utilisateur.");
         }
+        if (!"ENTREPRISE".equalsIgnoreCase(user.getRole())) {
+            throw new SecurityException("Accès refusé : réservé aux membres de l'entreprise.");
+        }
+    }
+
+    private void verifyAdminAccess(Utilisateur user) {
+        verifyEnterpriseAccess(user);
         // RG-07 & RG-15 : Seul l'Admin gère les comptes clients
-        boolean isAdmin = "ENTREPRISE".equalsIgnoreCase(user.getRole())
-                && "ADMIN".equalsIgnoreCase(user.getProfil());
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getProfil());
         if (!isAdmin) {
             throw new SecurityException("Accès refusé : seul l'administrateur de l'entreprise peut gérer les clients.");
         }

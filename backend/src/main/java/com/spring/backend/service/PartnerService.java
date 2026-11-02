@@ -92,7 +92,7 @@ public class PartnerService {
      */
     @Transactional(readOnly = true)
     public List<PartnerResponse> getAllPartners(Utilisateur admin, String search, Boolean actif) {
-        verifyAdminAccess(admin);
+        verifyEnterpriseAccess(admin);
         Long entrepriseId = admin.getEntreprise().getId();
 
         List<Utilisateur> partners = utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "PARTENAIRE");
@@ -121,7 +121,7 @@ public class PartnerService {
      */
     @Transactional(readOnly = true)
     public PartnerResponse getPartnerById(Utilisateur admin, Long partnerId) {
-        verifyAdminAccess(admin);
+        verifyEnterpriseAccess(admin);
         Utilisateur partner = findPartnerOrThrow(admin, partnerId);
         return toPartnerResponse(partner);
     }
@@ -201,11 +201,21 @@ public class PartnerService {
                 .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable ou non autorisé (ID : " + partnerId + ")."));
     }
 
-    private void verifyAdminAccess(Utilisateur user) {
+    private void verifyEnterpriseAccess(Utilisateur user) {
         if (user == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
-        boolean isAdmin = "ENTREPRISE".equalsIgnoreCase(user.getRole()) && "ADMIN".equalsIgnoreCase(user.getProfil());
+        if (user.getEntreprise() == null) {
+            throw new IllegalStateException("L'utilisateur n'est rattaché à aucune entreprise.");
+        }
+        if (!"ENTREPRISE".equalsIgnoreCase(user.getRole())) {
+            throw new SecurityException("Action réservée aux membres de l'entreprise.");
+        }
+    }
+
+    private void verifyAdminAccess(Utilisateur user) {
+        verifyEnterpriseAccess(user);
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getProfil());
         if (!isAdmin) {
             throw new IllegalStateException("Action réservée aux administrateurs de l'entreprise.");
         }

@@ -3,12 +3,14 @@ import Logo from './Logo';
 import Icon from './Icon';
 import './AdminSidebar.css';
 
-export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
+export default function AdminSidebar({ activeTab, onSelectTab, onLogout, user }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
+
   return (
     <aside className="admin-sidebar">
       {/* ── Top Logo block with white background (aligned with topbar) ── */}
       <div className="admin-sidebar-logo-header">
-        <Logo height={32} />
+        <Logo height={80} />
       </div>
 
       {/* ── Sidebar Navigation Body ── */}
@@ -16,6 +18,17 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
         <div className="admin-sidebar-section-title">ESPACE ENTREPRISE</div>
 
         <nav className="admin-sidebar-nav">
+          {/* 1. Vue d'ensemble */}
+          <button
+            type="button"
+            className={`admin-sidebar-item ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => onSelectTab('overview')}
+          >
+            <Icon name="grid" size={18} />
+            <span>Vue d'ensemble</span>
+          </button>
+
+          {/* 2. Projets */}
           <button
             type="button"
             className={`admin-sidebar-item ${activeTab === 'projets' ? 'active' : ''}`}
@@ -25,6 +38,7 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
             <span>Projets</span>
           </button>
 
+          {/* 3. Réunions */}
           <button
             type="button"
             className={`admin-sidebar-item ${activeTab === 'reunions' ? 'active' : ''}`}
@@ -34,6 +48,7 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
             <span>Réunions</span>
           </button>
 
+          {/* 4. Clients */}
           <button
             type="button"
             className={`admin-sidebar-item ${activeTab === 'clients' ? 'active' : ''}`}
@@ -43,6 +58,7 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
             <span>Clients</span>
           </button>
 
+          {/* 5. Partenaires */}
           <button
             type="button"
             className={`admin-sidebar-item ${activeTab === 'partenaires' ? 'active' : ''}`}
@@ -52,13 +68,26 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout }) {
             <span>Partenaires</span>
           </button>
 
+          {/* 6. Managers (Admin Only) */}
+          {!isManager && (
+            <button
+              type="button"
+              className={`admin-sidebar-item ${activeTab === 'managers' ? 'active' : ''}`}
+              onClick={() => onSelectTab('managers')}
+            >
+              <Icon name="manager" size={18} />
+              <span>Managers</span>
+            </button>
+          )}
+
+          {/* 7. Workflows */}
           <button
             type="button"
-            className={`admin-sidebar-item ${activeTab === 'managers' ? 'active' : ''}`}
-            onClick={() => onSelectTab('managers')}
+            className={`admin-sidebar-item ${activeTab === 'workflows' ? 'active' : ''}`}
+            onClick={() => onSelectTab('workflows')}
           >
-            <Icon name="manager" size={18} />
-            <span>Managers</span>
+            <Icon name="workflow" size={18} />
+            <span>Workflows</span>
           </button>
         </nav>
 

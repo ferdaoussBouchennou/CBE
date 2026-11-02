@@ -1,0 +1,19 @@
+/* ============================================================
+   CBE – Vue d'ensemble (Page blanche prête pour développement)
+   ============================================================ */
+
+.overview-page-container {
+  min-height: 100vh;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.overview-blank-canvas {
+  flex: 1;
+  background-color: #ffffff;
+  padding: 32px;
+  min-height: calc(100vh - 64px);
+  box-sizing: border-box;
+}

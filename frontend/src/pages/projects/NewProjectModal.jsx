@@ -31,8 +31,10 @@ export default function NewProjectModal({
   clients = [],
   partners = [],
   availableManagers = [],
-  nextCode = 'PRJ-025'
+  nextCode = 'PRJ-025',
+  currentUser = null
 }) {
+  const isManager = (currentUser?.profil || '').toUpperCase() === 'MANAGER';
   const [step, setStep] = useState(1);
   const [error, setError] = useState('');
   const [managersList, setManagersList] = useState([]);
@@ -274,7 +276,9 @@ export default function NewProjectModal({
 
         // Résolution du manager
         let chosenManagerId = null;
-        if (formData.selectedManagers && formData.selectedManagers.length > 0) {
+        if (isManager && currentUser?.id) {
+          chosenManagerId = currentUser.id;
+        } else if (formData.selectedManagers && formData.selectedManagers.length > 0) {
           const mgr = displayManagers.find((m) => m.nom === formData.selectedManagers[0]);
           if (mgr && mgr.id) chosenManagerId = mgr.id;
         }

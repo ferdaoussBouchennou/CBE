@@ -35,7 +35,7 @@ public class ProjectService {
     @Transactional
     public ProjectResponseDto createProject(ProjectCreateRequest request, Utilisateur currentUser) {
         if (!"ENTREPRISE".equalsIgnoreCase(currentUser.getRole())) {
-            throw new SecurityException("Seuls les collaborateurs de l'entreprise peuvent créer un projet.");
+            throw new SecurityException("Seuls les collaborateurs de l'entreprise (Admin ou Manager) peuvent créer un projet.");
         }
 
         Entreprise entreprise = currentUser.getEntreprise();
@@ -50,7 +50,10 @@ public class ProjectService {
 
         // 2. Validation du Manager
         Utilisateur manager = null;
-        if (request.getManagerId() != null) {
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+            // Par défaut, le Manager créateur est assigné à son projet
+            manager = currentUser;
+        } else if (request.getManagerId() != null) {
             manager = utilisateurRepository.findByIdAndEntrepriseId(request.getManagerId(), entreprise.getId())
                     .orElse(null);
         }
@@ -203,7 +206,11 @@ public class ProjectService {
             // Entreprise (Admin ou Manager)
             Long entrepriseId = currentUser.getEntreprise() != null ? currentUser.getEntreprise().getId() : null;
             if (entrepriseId == null) return Collections.emptyList();
-            list = projetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
+            if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+                list = projetRepository.findByManagerIdOrderByCreatedAtDesc(currentUser.getId());
+            } else {
+                list = projetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
+            }
         }
 
         return list.stream().map(p -> mapToDto(p, currentUser)).collect(Collectors.toList());
@@ -626,6 +633,11 @@ public class ProjectService {
             // Entreprise
             if (!projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
                 throw new SecurityException("Ce projet n'appartient pas à votre entreprise.");
+            }
+            if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+                if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+                    throw new SecurityException("Accès non autorisé à ce projet (vous n'êtes pas assigné).");
+                }
             }
         }
     }

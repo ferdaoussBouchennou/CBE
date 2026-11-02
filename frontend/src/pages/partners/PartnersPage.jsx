@@ -1,3 +1,4 @@
+import Navbar from '../../components/Navbar';
 // src/pages/partners/PartnersPage.jsx
 // Page de gestion des partenaires fidèle à la maquette Espace Entreprise CBE
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -93,6 +94,7 @@ function ConfirmToggleModal({ partner, onClose, onConfirm, loading }) {
 
 /* ─── Main Component ─── */
 export default function PartnersPage({ user, onLogout }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -206,87 +208,27 @@ export default function PartnersPage({ user, onLogout }) {
   return (
     <div className="part-page-container">
       {/* ── Top Header Bar (Faithful to Mockup) ────────────────── */}
-      <header className="part-topbar">
-        {/* Breadcrumb */}
-        <div className="part-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Partenaires</span>
-        </div>
-
-        {/* Right side actions */}
-        <div className="part-topbar-actions">
-          {/* Global Search Bar with ⌘ K */}
-          <div className="part-global-search">
-            <span className="search-icon">
-              <Icon name="search" size={15} />
-            </span>
-            <input
-              type="text"
-              placeholder="Rechercher dans CBE..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="shortcut-badge">⌘ K</span>
-          </div>
-
-          {/* Notifications button */}
-          <button className="part-icon-btn-header" title="Notifications" aria-label="Notifications">
-            <Icon name="bell" size={17} />
-            <span className="part-notification-dot" />
-          </button>
-
-          {/* User Profile dropdown */}
-          <div
-            ref={userMenuRef}
-            className="part-user-profile"
-            onClick={() => setUserMenuOpen(!userMenuOpen)}
-            title="Profil administrateur"
-          >
-            <div className="part-profile-avatar">{adminInitials}</div>
-            <div className="part-profile-info">
-              <span className="part-profile-name">{adminName}</span>
-              <span className="part-profile-role">Admin</span>
-            </div>
-            <Icon name="chevron" size={14} />
-
-            {userMenuOpen && (
-              <div className="part-user-dropdown" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  className="part-dropdown-logout-item"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    onLogout();
-                  }}
-                >
-                  <Icon name="logout" size={15} />
-                  <span>Se déconnecter</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+      <Navbar currentTitle="Partenaires" user={user} onLogout={onLogout} />
 
       {/* ── Main Content Area ─────────────────────────────────── */}
       <main className="part-main-content">
         {/* Page Title & Add Button Section */}
         <div className="part-header-section">
           <div className="part-header-titles">
-            <div className="eyebrow-tag">RÉPERTOIRE</div>
             <h1>Partenaires</h1>
             <p>Gérez vos prestataires et leurs volets de collaboration.</p>
           </div>
 
-          <button
-            type="button"
-            className="part-btn-primary-add"
-            onClick={() => setModalCreate(true)}
-          >
-            <Icon name="plus" size={16} />
-            <span>Ajouter un partenaire</span>
-          </button>
+          {!isManager && (
+            <button
+              type="button"
+              className="part-btn-primary-add"
+              onClick={() => setModalCreate(true)}
+            >
+              <Icon name="plus" size={16} />
+              <span>Ajouter un partenaire</span>
+            </button>
+          )}
         </div>
 
         {/* Toolbar: Search, Filters, Export */}
@@ -448,19 +390,22 @@ export default function PartnersPage({ user, onLogout }) {
 
                       {/* Actions Menu */}
                       <td>
-                        <div
-                          className="part-row-actions-wrap"
-                          ref={isMenuOpen ? menuRef : null}
-                        >
-                          <button
-                            type="button"
-                            className="part-action-dots-btn"
-                            onClick={() => setActiveMenuId(isMenuOpen ? null : p.id)}
-                            title="Options"
-                            aria-label="Options"
+                        {isManager ? (
+                          <span style={{ color: '#94a3b8', fontSize: 13 }}>—</span>
+                        ) : (
+                          <div
+                            className="part-row-actions-wrap"
+                            ref={isMenuOpen ? menuRef : null}
                           >
-                            <Icon name="more" size={16} />
-                          </button>
+                            <button
+                              type="button"
+                              className="part-action-dots-btn"
+                              onClick={() => setActiveMenuId(isMenuOpen ? null : p.id)}
+                              title="Options"
+                              aria-label="Options"
+                            >
+                              <Icon name="more" size={16} />
+                            </button>
 
                           {isMenuOpen && (
                             <div className="part-actions-dropdown">
@@ -503,7 +448,8 @@ export default function PartnersPage({ user, onLogout }) {
                               </button>
                             </div>
                           )}
-                        </div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

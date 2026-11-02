@@ -1,5 +1,5 @@
 /* ============================================================
-   CBE – Admin Sidebar
+   CBE – Admin & Manager Sidebar
    Dark Navy Sidebar (#0B1B33) aligned with Enterprise Dashboard
    ============================================================ */
 
@@ -79,7 +79,7 @@
   gap: 12px;
   padding: 10px 14px;
   background: transparent;
-  border: none;
+  border: 1.5px solid transparent;
   border-radius: 8px;
   color: #94a3b8;
   font-size: 13.5px;
@@ -87,6 +87,7 @@
   cursor: pointer;
   text-align: left;
   transition: all 0.15s ease;
+  box-sizing: border-box;
 }
 
 .admin-sidebar-item:hover {
@@ -95,10 +96,11 @@
 }
 
 .admin-sidebar-item.active {
-  background-color: #163a6e;
+  background-color: #102a4e;
+  border: 1.5px solid #1e88e5;
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 10px rgba(30, 136, 229, 0.25);
 }
 
 .admin-sidebar-item svg {
@@ -113,7 +115,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  flex-shrink: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .admin-sidebar-logout-btn {
@@ -121,7 +123,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 14px;
+  padding: 10px 14px;
   background: transparent;
   border: none;
   border-radius: 8px;
@@ -136,4 +138,9 @@
 .admin-sidebar-logout-btn:hover {
   background-color: rgba(239, 68, 68, 0.12);
   color: #f87171;
+}
+
+.admin-sidebar-logout-btn svg {
+  flex-shrink: 0;
+  color: inherit;
 }

@@ -1,3 +1,4 @@
+import Navbar from '../../components/Navbar';
 // src/pages/reunions/ReunionsPage.jsx
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../api/axios';
@@ -151,33 +152,19 @@ export default function ReunionsPage({ user, onLogout, onNavigateTab }) {
   return (
     <div className="reu-page-container">
       {/* ── Top Bar ── */}
-      <div className="reu-topbar">
-        <div className="reu-breadcrumb">
-          <span className="crumb-root">Accueil</span>
-          <span className="crumb-separator">/</span>
-          <span className="crumb-current">Réunions</span>
-        </div>
-        <div>
-          <button type="button" className="reu-btn-primary" onClick={() => setIsModalOpen(true)}>
-            <Icon name="plus" size={14} />
-            <span>Planifier une réunion</span>
-          </button>
-        </div>
-      </div>
+      <Navbar currentTitle="Réunions" user={user} onLogout={onLogout} />
 
       {/* ── Main Content ── */}
       <div className="reu-main-content">
-        {/* Header Card */}
-        <div className="reu-header-card">
-          <div>
-            <h1 className="reu-header-title">Réunions & Calendrier</h1>
-            <p className="reu-header-desc">
-              Coordination globale de l'entreprise. Visualisez et organisez les points d'étape avec les clients et partenaires.
-            </p>
+        {/* Header section (Harmonisé avec Projets) */}
+        <div className="reu-header-section">
+          <div className="reu-header-titles">
+            <h1>Réunions</h1>
+            <p>Planifiez et suivez vos échanges avec les clients et partenaires</p>
           </div>
-          <button type="button" className="reu-btn-primary" onClick={() => setIsModalOpen(true)}>
-            <Icon name="calendar" size={16} />
-            <span>+ Nouvelle réunion</span>
+          <button type="button" className="reu-btn-primary-add" onClick={() => setIsModalOpen(true)}>
+            <Icon name="plus" size={16} />
+            <span>Nouvelle réunion</span>
           </button>
         </div>
 

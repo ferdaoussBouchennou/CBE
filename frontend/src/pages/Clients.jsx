@@ -1,3 +1,4 @@
+import Navbar from '../components/Navbar';
 // src/pages/Clients.jsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import api from '../api/axios';
@@ -5,6 +6,7 @@ import Icon from '../components/Icon';
 import './Clients.css';
 
 export default function Clients({ user, onLogout }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   // ── States ──────────────────────────────────────────────────
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -301,58 +303,23 @@ export default function Clients({ user, onLogout }) {
   return (
     <div className="clients-page-container">
       {/* ── Topbar (No sidebar) ────────────────────────────────── */}
-      <header className="clients-topbar">
-        <div className="clients-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Clients</span>
-        </div>
-
-        <div className="clients-topbar-actions">
-          {/* Global Search Bar */}
-          <div className="clients-global-search">
-            <span className="search-icon"><Icon name="search" size={15} /></span>
-            <input
-              type="text"
-              placeholder="Rechercher dans CBE..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <span className="shortcut-badge">⌘ K</span>
-          </div>
-
-          {/* Notifications */}
-          <button className="clients-icon-btn" title="Notifications" aria-label="Notifications">
-            <Icon name="bell" size={17} />
-            <span className="notification-dot" />
-          </button>
-
-          {/* User Profile */}
-          <div className="clients-user-profile" onClick={onLogout} title="Cliquer pour se déconnecter">
-            <div className="profile-avatar">{adminInitials}</div>
-            <div className="profile-info">
-              <span className="profile-name">{adminName}</span>
-              <span className="profile-role">Admin</span>
-            </div>
-            <Icon name="chevron" size={14} />
-          </div>
-        </div>
-      </header>
+      <Navbar currentTitle="Clients" user={user} onLogout={onLogout} />
 
       {/* ── Main Content ──────────────────────────────────────── */}
       <main className="clients-main">
         {/* Page Header */}
         <div className="clients-header-section">
           <div className="clients-header-titles">
-            <div className="eyebrow-tag">RÉPERTOIRE</div>
             <h1>Clients</h1>
             <p>Gérez les organisations clientes et leurs accès.</p>
           </div>
 
-          <button className="btn-primary-add" onClick={handleOpenCreate}>
-            <Icon name="plus" size={16} />
-            <span>Ajouter un client</span>
-          </button>
+          {!isManager && (
+            <button className="btn-primary-add" onClick={handleOpenCreate}>
+              <Icon name="plus" size={16} />
+              <span>Ajouter un client</span>
+            </button>
+          )}
         </div>
 
         {/* Toolbar: Search, Filters, Export */}
@@ -441,7 +408,7 @@ export default function Clients({ user, onLogout }) {
                   ? 'Aucun résultat ne correspond à vos filtres de recherche.'
                   : "Vous n'avez pas encore enregistré de client."}
               </p>
-              {!searchQuery && statusFilter === 'ALL' && (
+              {!searchQuery && statusFilter === 'ALL' && !isManager && (
                 <button className="btn-primary-add" onClick={handleOpenCreate}>
                   <Icon name="plus" size={15} />
                   <span>Ajouter votre premier client</span>
@@ -505,16 +472,18 @@ export default function Clients({ user, onLogout }) {
 
                       {/* Menu Actions (•••) */}
                       <td className="actions-cell">
-                        <button
-                          className="btn-dots-menu"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMenuId(isMenuOpen ? null : client.id);
-                          }}
-                          aria-label="Actions"
-                        >
-                          •••
-                        </button>
+                        {!isManager ? (
+                          <button
+                            className="btn-dots-menu"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId(isMenuOpen ? null : client.id);
+                            }}
+                            aria-label="Actions"
+                          >
+                            •••
+                          </button>
+                        ) : null}
 
                         {isMenuOpen && (
                           <div className="dropdown-menu" ref={menuRef}>

@@ -34,6 +34,12 @@ public class ReunionService {
         Projet projet = projetRepository.findByIdAndEntrepriseId(req.getProjetId(), currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
 
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+            if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné à ce projet.");
+            }
+        }
+
         // Find CLIENT volet of the project
         Volet voletClient = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
                 .orElse(null);
@@ -192,6 +198,15 @@ public class ReunionService {
 
     @Transactional(readOnly = true)
     public List<ReunionResponse> getReunionsEntreprise(Utilisateur currentUser) {
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+            return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
+                    .stream()
+                    .filter(reunion -> (reunion.getProjet() != null && reunion.getProjet().getManager() != null && reunion.getProjet().getManager().getId().equals(currentUser.getId()))
+                            || (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId()))
+                            || (reunion.getParticipants() != null && reunion.getParticipants().stream().anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()))))
+                    .map(this::toResponse)
+                    .collect(Collectors.toList());
+        }
         return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
