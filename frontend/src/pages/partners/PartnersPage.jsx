@@ -1,11 +1,10 @@
 import Navbar from '../../components/Navbar';
-// src/pages/partners/PartnersPage.jsx
-// Page de gestion des partenaires fidèle à la maquette Espace Entreprise CBE
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchPartners, togglePartnerStatus } from '../../api/partners';
 import PartnerModal from './PartnerModal';
 import ResetPasswordModal from './ResetPasswordModal';
 import Icon from '../../components/Icon';
+import '../projects/projects.css';
 import './partners.css';
 
 /* ─── Initials Generator ─── */
@@ -101,7 +100,6 @@ export default function PartnersPage({ user, onLogout }) {
   const [filterActif, setFilterActif] = useState(null); // null = Tous, true, false
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState(null);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Modals
   const [modalCreate, setModalCreate] = useState(false);
@@ -112,7 +110,6 @@ export default function PartnersPage({ user, onLogout }) {
 
   const menuRef = useRef(null);
   const filterRef = useRef(null);
-  const userMenuRef = useRef(null);
 
   /* ─── Data Fetching ─── */
   const loadPartners = useCallback(async () => {
@@ -140,9 +137,6 @@ export default function PartnersPage({ user, onLogout }) {
       }
       if (filterRef.current && !filterRef.current.contains(e.target)) {
         setShowFilterMenu(false);
-      }
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
-        setUserMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -194,11 +188,6 @@ export default function PartnersPage({ user, onLogout }) {
     document.body.removeChild(link);
   };
 
-  // Profile data
-  const adminName = user ? `${user.prenom || ''} ${user.nom || ''}`.trim() : 'Nadia El Mansouri';
-  const adminInitials = user ? `${(user.prenom || 'N')[0]}${(user.nom || 'E')[0]}`.toUpperCase() : 'NE';
-
-  // Filter label
   const filterLabel = useMemo(() => {
     if (filterActif === true) return 'Filtre : Actifs';
     if (filterActif === false) return 'Filtre : Inactifs';
@@ -206,15 +195,12 @@ export default function PartnersPage({ user, onLogout }) {
   }, [filterActif]);
 
   return (
-    <div className="part-page-container">
-      {/* ── Top Header Bar (Faithful to Mockup) ────────────────── */}
+    <div className="projects-page-container">
       <Navbar currentTitle="Partenaires" user={user} onLogout={onLogout} />
 
-      {/* ── Main Content Area ─────────────────────────────────── */}
-      <main className="part-main-content">
-        {/* Page Title & Add Button Section */}
-        <div className="part-header-section">
-          <div className="part-header-titles">
+      <main className="projects-main-content">
+        <div className="projects-header-section">
+          <div className="projects-header-titles">
             <h1>Partenaires</h1>
             <p>Gérez vos prestataires et leurs volets de collaboration.</p>
           </div>
@@ -222,7 +208,7 @@ export default function PartnersPage({ user, onLogout }) {
           {!isManager && (
             <button
               type="button"
-              className="part-btn-primary-add"
+              className="projects-btn-new"
               onClick={() => setModalCreate(true)}
             >
               <Icon name="plus" size={16} />
@@ -231,9 +217,8 @@ export default function PartnersPage({ user, onLogout }) {
           )}
         </div>
 
-        {/* Toolbar: Search, Filters, Export */}
-        <div className="part-toolbar-row">
-          <div className="part-filter-search">
+        <div className="projects-toolbar">
+          <div className="projects-search-box">
             <span className="search-icon">
               <Icon name="search" size={15} />
             </span>
@@ -243,24 +228,13 @@ export default function PartnersPage({ user, onLogout }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            {search && (
-              <button
-                type="button"
-                className="part-clear-search"
-                onClick={() => setSearch('')}
-                aria-label="Effacer recherche"
-              >
-                ×
-              </button>
-            )}
           </div>
 
-          <div className="part-toolbar-actions">
-            {/* Filter Dropdown */}
-            <div ref={filterRef} style={{ position: 'relative' }}>
+          <div className="projects-toolbar-right">
+            <div ref={filterRef} className="projects-filter-wrapper">
               <button
                 type="button"
-                className="part-btn-secondary-action"
+                className="projects-btn-secondary"
                 onClick={() => setShowFilterMenu(!showFilterMenu)}
               >
                 <Icon name="filter" size={15} />
@@ -268,10 +242,10 @@ export default function PartnersPage({ user, onLogout }) {
               </button>
 
               {showFilterMenu && (
-                <div className="part-filter-dropdown-menu">
+                <div className="projects-filter-menu">
                   <button
                     type="button"
-                    className={`part-filter-dropdown-item ${filterActif === null ? 'active' : ''}`}
+                    className={`projects-filter-item ${filterActif === null ? 'active' : ''}`}
                     onClick={() => {
                       setFilterActif(null);
                       setShowFilterMenu(false);
@@ -281,7 +255,7 @@ export default function PartnersPage({ user, onLogout }) {
                   </button>
                   <button
                     type="button"
-                    className={`part-filter-dropdown-item ${filterActif === true ? 'active' : ''}`}
+                    className={`projects-filter-item ${filterActif === true ? 'active' : ''}`}
                     onClick={() => {
                       setFilterActif(true);
                       setShowFilterMenu(false);
@@ -291,7 +265,7 @@ export default function PartnersPage({ user, onLogout }) {
                   </button>
                   <button
                     type="button"
-                    className={`part-filter-dropdown-item ${filterActif === false ? 'active' : ''}`}
+                    className={`projects-filter-item ${filterActif === false ? 'active' : ''}`}
                     onClick={() => {
                       setFilterActif(false);
                       setShowFilterMenu(false);
@@ -303,10 +277,9 @@ export default function PartnersPage({ user, onLogout }) {
               )}
             </div>
 
-            {/* Export CSV Button */}
             <button
               type="button"
-              className="part-btn-secondary-action"
+              className="projects-btn-secondary"
               onClick={handleExportCSV}
             >
               <Icon name="download" size={15} />
@@ -323,14 +296,27 @@ export default function PartnersPage({ user, onLogout }) {
               <span>Chargement des partenaires...</span>
             </div>
           ) : partners.length === 0 ? (
-            <div className="part-empty-state">
-              <Icon name="partner" size={40} />
+            <div className="projects-empty-state" style={{ marginTop: 0, border: 'none' }}>
+              <div className="projects-empty-icon">
+                <Icon name="partner" size={28} />
+              </div>
               <h3>{search ? 'Aucun résultat trouvé' : 'Aucun partenaire enregistré'}</h3>
               <p>
                 {search
-                  ? `Aucun partenaire ne correspond à "${search}".`
-                  : 'Cliquez sur "Ajouter un partenaire" pour créer le premier prestataire.'}
+                  ? `Aucun partenaire ne correspond à « ${search} ».`
+                  : "Vous n'avez pas encore enregistré de partenaire."}
               </p>
+              {!search && !isManager && (
+                <button
+                  type="button"
+                  className="projects-btn-new"
+                  style={{ margin: '0 auto' }}
+                  onClick={() => setModalCreate(true)}
+                >
+                  <Icon name="plus" size={16} />
+                  <span>Ajouter un partenaire</span>
+                </button>
+              )}
             </div>
           ) : (
             <table className="part-data-table">
@@ -376,7 +362,7 @@ export default function PartnersPage({ user, onLogout }) {
                       {/* Portefeuille / Téléphone */}
                       <td>
                         <div className="part-portefeuille-cell">
-                          {p.telephone || '—'}
+                          {`${p.nbProjets ?? 0} projet${(p.nbProjets ?? 0) > 1 ? 's' : ''}`}
                         </div>
                       </td>
 

@@ -375,8 +375,8 @@ export default function ManagersPage({ user, onLogout }) {
               <p>Commencez par ajouter votre premier manager ou modifiez vos critères de recherche.</p>
               <button
                 type="button"
-                className="mgr-btn-primary-add"
-                style={{ marginTop: 16 }}
+                className="projects-btn-new"
+                style={{ marginTop: 16, margin: '16px auto 0' }}
                 onClick={() => setModalCreate(true)}
               >
                 <Icon name="plus" size={16} />

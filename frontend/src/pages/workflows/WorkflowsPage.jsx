@@ -374,7 +374,7 @@ export default function WorkflowsPage({ user, onLogout }) {
               <button
                 type="button"
                 className="projects-btn-new"
-                style={{ marginTop: 12 }}
+                style={{ marginTop: 12, margin: '12px auto 0' }}
                 onClick={handleOpenCreate}
               >
                 <Icon name="plus" size={16} />

@@ -1206,19 +1206,19 @@ export default function ProjectDetailPage({
       {/* ── Modal: Planifier une réunion ─────────────────────── */}
       {isMeetingModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>Planifier une réunion sur ce projet</h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsMeetingModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateMeeting}>
-              <div className="prj-modal-body-pad">
+              <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Intitulé de la réunion *</label>
                   <input
@@ -1279,7 +1279,7 @@ export default function ProjectDetailPage({
                   />
                 </div>
               </div>
-              <div className="prj-modal-footer">
+              <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
@@ -1303,19 +1303,19 @@ export default function ProjectDetailPage({
       {/* ── Modal: Déposer un document ─────────────────────────── */}
       {isDocModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsDocModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>Déposer un document</h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsDocModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleUploadDoc}>
-              <div className="prj-modal-body-pad">
+              <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Fichier à téléverser *</label>
                   <input
@@ -1339,7 +1339,7 @@ export default function ProjectDetailPage({
                   </select>
                 </div>
               </div>
-              <div className="prj-modal-footer">
+              <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
@@ -1363,19 +1363,19 @@ export default function ProjectDetailPage({
       {/* ── Modal: Create Task ─────────────────────────────────── */}
       {isTaskModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsTaskModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>Nouvelle tâche</h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsTaskModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateTask}>
-              <div className="prj-modal-body-pad">
+              <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Titre de la tâche *</label>
                   <input
@@ -1418,7 +1418,7 @@ export default function ProjectDetailPage({
                   </div>
                 </div>
               </div>
-              <div className="prj-modal-footer">
+              <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
@@ -1442,20 +1442,20 @@ export default function ProjectDetailPage({
       {/* ── Modal: Step Decision (Validate / Reject) ────────────── */}
       {isDecisionModalOpen && selectedStepForDecision && (
         <div className="prj-modal-backdrop" onClick={() => setIsDecisionModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>
                 {decisionAction === 'APPROUVER' ? 'Validation de l’étape' : 'Rejet de l’étape'}
               </h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsDecisionModalOpen(false)}
               >
                 ✕
               </button>
             </div>
-            <div className="prj-modal-body-pad">
+            <div className="prj-detail-modal-body-pad">
               <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
                 Vous vous apprêtez à {decisionAction === 'APPROUVER' ? 'valider' : 'rejeter'} l'étape{' '}
                 <strong>« {selectedStepForDecision.nom} »</strong>.
@@ -1475,7 +1475,7 @@ export default function ProjectDetailPage({
                 />
               </div>
             </div>
-            <div className="prj-modal-footer">
+            <div className="prj-detail-modal-footer">
               <button
                 type="button"
                 className="prj-btn-outline"

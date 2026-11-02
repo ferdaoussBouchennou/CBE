@@ -67,21 +67,12 @@ public class ManagerService {
             prenom = "Collaborateur";
         }
 
-        // 2. Résolution Email
         String email = request.getEmail() != null ? request.getEmail().trim().toLowerCase() : "";
         if (email.isBlank()) {
-            String safePrefix = (prenom + "." + nom).toLowerCase().replaceAll("[^a-z0-9]", "");
-            String entDomain = entreprise.getNom().toLowerCase().replaceAll("[^a-z0-9]", "");
-            email = safePrefix + "@" + (entDomain.isBlank() ? "cbe" : entDomain) + ".ma";
-            int counter = 1;
-            while (utilisateurRepository.existsByEmail(email)) {
-                email = safePrefix + counter + "@" + entDomain + ".ma";
-                counter++;
-            }
-        } else {
-            if (utilisateurRepository.existsByEmail(email)) {
-                throw new IllegalArgumentException("Cet email est déjà utilisé par un autre compte.");
-            }
+            throw new IllegalArgumentException("L'adresse email est obligatoire.");
+        }
+        if (utilisateurRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("Cet email est déjà utilisé par un autre compte.");
         }
 
         // 3. Génération du mot de passe temporaire sécurisé
@@ -126,10 +117,6 @@ public class ManagerService {
 
         ManagerResponse response = toManagerResponse(manager);
         response.setTempPassword(rawPassword);
-        response.setDescription(request.getDescription());
-        response.setDateEcheance(request.getDateEcheance());
-        response.setPriorite(request.getPriorite());
-        response.setResponsable(request.getResponsable());
         return response;
     }
 
@@ -215,12 +202,7 @@ public class ManagerService {
         }
 
         Utilisateur saved = utilisateurRepository.save(manager);
-        ManagerResponse res = toManagerResponse(saved);
-        res.setDescription(request.getDescription());
-        res.setDateEcheance(request.getDateEcheance());
-        res.setPriorite(request.getPriorite());
-        res.setResponsable(request.getResponsable());
-        return res;
+        return toManagerResponse(saved);
     }
 
     /**

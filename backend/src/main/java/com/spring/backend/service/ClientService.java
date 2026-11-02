@@ -3,6 +3,7 @@ package com.spring.backend.service;
 import com.spring.backend.dto.ClientRequestDto;
 import com.spring.backend.dto.ClientResponseDto;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,7 +20,9 @@ import java.util.stream.Collectors;
 public class ClientService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final ProjetRepository projetRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
 
     /**
      * Récupère la liste de tous les clients appartenant à l'entreprise de l'Admin connecté.
@@ -83,7 +86,21 @@ public class ClientService {
 
         Utilisateur saved = utilisateurRepository.save(client);
 
-        // On renvoie le mot de passe temporaire en clair à l'Admin pour communication par email (RG-07)
+        if (request.getProjetId() != null) {
+            projetRepository.findByIdAndEntrepriseId(request.getProjetId(), currentUser.getEntreprise().getId())
+                    .ifPresent(projet -> {
+                        projet.setClient(saved);
+                        projetRepository.save(projet);
+                    });
+        }
+
+        emailService.sendClientCredentials(
+                saved.getEmail(),
+                saved.getPrenom() + " " + saved.getNom(),
+                rawPassword,
+                currentUser.getEntreprise().getNom()
+        );
+
         return toResponseDtoWithTempPassword(saved, rawPassword);
     }
 
@@ -145,6 +162,14 @@ public class ClientService {
         client.setMdpTempExpireAt(LocalDateTime.now().plusDays(7));
 
         Utilisateur updated = utilisateurRepository.save(client);
+
+        emailService.sendClientCredentials(
+                updated.getEmail(),
+                updated.getPrenom() + " " + updated.getNom(),
+                newTempPassword,
+                currentUser.getEntreprise().getNom()
+        );
+
         return toResponseDtoWithTempPassword(updated, newTempPassword);
     }
 
@@ -194,6 +219,7 @@ public class ClientService {
                 .mdpTempExpireAt(u.getMdpTempExpireAt())
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())
+                .nbProjets((int) projetRepository.countByClientId(u.getId()))
                 .tempPassword(tempPassword)
                 .build();
     }

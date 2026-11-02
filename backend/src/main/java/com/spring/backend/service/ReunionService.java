@@ -40,9 +40,18 @@ public class ReunionService {
             }
         }
 
-        // Find CLIENT volet of the project
-        Volet voletClient = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
-                .orElse(null);
+        Volet volet = null;
+        if (req.getVoletId() != null) {
+            volet = voletRepository.findById(req.getVoletId()).orElse(null);
+            if (volet != null && (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId()))) {
+                throw new IllegalArgumentException("Le volet sélectionné n'appartient pas à ce projet.");
+            }
+        }
+        if (volet == null) {
+            String voletType = "PARTENAIRE".equalsIgnoreCase(req.getVoletType()) ? "PARTENAIRE" : "CLIENT";
+            volet = voletRepository.findByProjetIdAndType(projet.getId(), voletType)
+                    .orElse(voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT").orElse(null));
+        }
 
         // Calculate dateFin if not provided
         LocalDateTime dateFin = req.getDateFin();
@@ -52,7 +61,7 @@ public class ReunionService {
 
         Reunion reunion = Reunion.builder()
                 .projet(projet)
-                .volet(voletClient)
+                .volet(volet)
                 .titre(req.getTitre())
                 .description(req.getDescription())
                 .dateDebut(req.getDateDebut())
@@ -65,20 +74,30 @@ public class ReunionService {
                 .build();
 
         final Reunion savedReunion = reunionRepository.save(reunion);
+        final Volet savedVolet = volet;
 
-        // Add participants
-        if (req.getParticipantIds() != null && !req.getParticipantIds().isEmpty()) {
-            for (Long userId : req.getParticipantIds()) {
-                utilisateurRepository.findById(userId).ifPresent(user -> {
-                    ReunionParticipant participant = ReunionParticipant.builder()
-                            .id(new ReunionParticipantId(savedReunion.getId(), user.getId()))
-                            .reunion(savedReunion)
-                            .utilisateur(user)
-                            .reponse("EN_ATTENTE")
-                            .build();
-                    reunionParticipantRepository.save(participant);
-                });
-            }
+        java.util.LinkedHashSet<Long> inviteIds = new java.util.LinkedHashSet<>();
+        if (req.getParticipantIds() != null) {
+            inviteIds.addAll(req.getParticipantIds());
+        }
+        if (projet.getClient() != null) {
+            inviteIds.add(projet.getClient().getId());
+        }
+        if (savedVolet != null && savedVolet.getPartenaire() != null) {
+            inviteIds.add(savedVolet.getPartenaire().getId());
+        }
+        inviteIds.remove(currentUser.getId());
+
+        for (Long userId : inviteIds) {
+            utilisateurRepository.findById(userId).ifPresent(user -> {
+                ReunionParticipant participant = ReunionParticipant.builder()
+                        .id(new ReunionParticipantId(savedReunion.getId(), user.getId()))
+                        .reunion(savedReunion)
+                        .utilisateur(user)
+                        .reponse("EN_ATTENTE")
+                        .build();
+                reunionParticipantRepository.save(participant);
+            });
         }
 
         // Log action
@@ -86,7 +105,7 @@ public class ReunionService {
                 currentUser.getEntreprise().getId(),
                 currentUser.getId(),
                 projet.getId(),
-                voletClient != null ? voletClient.getId() : null,
+                volet != null ? volet.getId() : null,
                 "REUNION_CREEE",
                 "REUNION",
                 savedReunion.getId(),
@@ -224,11 +243,31 @@ public class ReunionService {
                         .build())
                 .collect(Collectors.toList());
 
+        Volet volet = reunion.getVolet();
+        String voletType = volet != null && volet.getType() != null ? volet.getType() : "CLIENT";
+        String voletNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? "Volet partenaire" : "Volet client";
+        String clientNom = reunion.getProjet().getClient() != null
+                ? (reunion.getProjet().getClient().getRaisonSociale() != null
+                    ? reunion.getProjet().getClient().getRaisonSociale()
+                    : (reunion.getProjet().getClient().getPrenom() + " " + reunion.getProjet().getClient().getNom()).trim())
+                : null;
+        String partenaireNom = (volet != null && volet.getPartenaire() != null)
+                ? (volet.getPartenaire().getRaisonSociale() != null
+                    ? volet.getPartenaire().getRaisonSociale()
+                    : (volet.getPartenaire().getPrenom() + " " + volet.getPartenaire().getNom()).trim())
+                : null;
+        String avecNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? partenaireNom : clientNom;
+
         return ReunionResponse.builder()
                 .id(reunion.getId())
                 .projetId(reunion.getProjet().getId())
                 .projetNom(reunion.getProjet().getNom())
-                .voletId(reunion.getVolet() != null ? reunion.getVolet().getId() : null)
+                .voletId(volet != null ? volet.getId() : null)
+                .voletType(voletType)
+                .voletNom(voletNom)
+                .avecNom(avecNom)
+                .clientNom(clientNom)
+                .partenaireNom(partenaireNom)
                 .titre(reunion.getTitre())
                 .description(reunion.getDescription())
                 .dateDebut(reunion.getDateDebut())

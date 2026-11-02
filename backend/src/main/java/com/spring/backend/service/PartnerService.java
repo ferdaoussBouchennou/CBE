@@ -5,7 +5,9 @@ import com.spring.backend.dto.partner.PartnerResponse;
 import com.spring.backend.dto.partner.UpdatePartnerRequest;
 import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
+import com.spring.backend.repository.VoletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,6 +25,8 @@ import java.util.stream.Collectors;
 public class PartnerService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final ProjetRepository projetRepository;
+    private final VoletRepository voletRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
 
@@ -74,7 +78,18 @@ public class PartnerService {
 
         partner = utilisateurRepository.save(partner);
 
-        // Envoi des identifiants par email CBE
+        if (request.getProjetId() != null) {
+            final Utilisateur savedPartner = partner;
+            voletRepository.findByProjetIdAndType(request.getProjetId(), "PARTENAIRE").ifPresent(volet -> {
+                if (volet.getProjet() != null
+                        && volet.getProjet().getEntreprise() != null
+                        && volet.getProjet().getEntreprise().getId().equals(entreprise.getId())) {
+                    volet.setPartenaire(savedPartner);
+                    voletRepository.save(volet);
+                }
+            });
+        }
+
         emailService.sendPartnerCredentials(
                 partner.getEmail(),
                 partner.getPrenom() + " " + partner.getNom(),
@@ -261,6 +276,7 @@ public class PartnerService {
                 .derniereConnexion(u.getDerniereConnexion())
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())
+                .nbProjets((int) projetRepository.countByPartenaireId(u.getId()))
                 .build();
     }
 }

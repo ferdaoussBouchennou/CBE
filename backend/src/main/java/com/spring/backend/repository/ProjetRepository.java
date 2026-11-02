@@ -22,6 +22,11 @@ public interface ProjetRepository extends JpaRepository<Projet, Long> {
 
     long countByManagerId(Long managerId);
 
+    long countByClientId(Long clientId);
+
+    @Query("SELECT COUNT(DISTINCT p) FROM Projet p JOIN p.volets v WHERE v.partenaire.id = :partenaireId")
+    long countByPartenaireId(@Param("partenaireId") Long partenaireId);
+
     @Query("SELECT DISTINCT p FROM Projet p JOIN p.volets v WHERE v.partenaire.id = :partenaireId ORDER BY p.createdAt DESC")
     List<Projet> findByPartenaireId(@Param("partenaireId") Long partenaireId);
 

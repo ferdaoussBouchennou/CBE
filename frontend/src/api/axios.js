@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const api = axios.create({
-    baseURL: "http://localhost:8082/api",
+    baseURL: "http://localhost:8083/api",
 });
 
 // Ajoute automatiquement le JWT à chaque requête
@@ -21,8 +21,23 @@ api.interceptors.response.use(
     (error) => {
         const url = error.config?.url || "";
         const isAuthRoute = url.includes("/auth/");
-        if (error.response?.status === 401 && !isAuthRoute) {
+        const status = error.response?.status;
+        const errMsg = String(error.response?.data?.error || error.response?.data?.message || "");
+
+        // Si non authentifié (401) ou 403 lié à un token expiré/manquant/invalide
+        const isAuthFailure =
+            status === 401 ||
+            (status === 403 && (
+                !localStorage.getItem("token") ||
+                errMsg.toLowerCase().includes("authentifi") ||
+                errMsg.toLowerCase().includes("token") ||
+                errMsg.toLowerCase().includes("access denied") ||
+                errMsg.toLowerCase().includes("forbidden")
+            ));
+
+        if (isAuthFailure && !isAuthRoute) {
             localStorage.removeItem("token");
+            localStorage.removeItem("user");
             window.location.href = "/login";
         }
         return Promise.reject(error);

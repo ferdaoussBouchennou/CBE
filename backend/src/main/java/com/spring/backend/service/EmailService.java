@@ -1,45 +1,43 @@
 package com.spring.backend.service;
 
+import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 @Slf4j
 public class EmailService {
 
-    @Autowired(required = false)
-    private JavaMailSender mailSender;
+    private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.username:noreply@cbe.ma}")
-    private String fromEmail;
+    @Value("${spring.mail.username:}")
+    private String smtpUsername;
+
+    public EmailService(JavaMailSender mailSender) {
+        this.mailSender = mailSender;
+    }
+
+    public void sendClientCredentials(String toEmail, String clientName, String tempPassword, String companyName) {
+        sendAccountCredentials(toEmail, clientName, tempPassword, companyName, "client");
+    }
 
     public void sendPartnerCredentials(String toEmail, String partnerName, String tempPassword, String companyName) {
-        String subject = "Vos identifiants d'accès à la plateforme CBE (" + companyName + ")";
-        String body = String.format(
-                "Bonjour %s,\n\n" +
-                "L'entreprise %s vous a créé un compte partenaire sur la plateforme CBE.\n\n" +
-                "Vos identifiants de connexion :\n" +
-                "- Identifiant / Email : %s\n" +
-                "- Mot de passe temporaire : %s\n\n" +
-                "Veuillez vous connecter à l'adresse suivante : http://localhost:5173/login\n" +
-                "Il vous sera demandé de modifier votre mot de passe lors de votre première connexion.\n\n" +
-                "Cordialement,\n" +
-                "L'équipe %s",
-                partnerName, companyName, toEmail, tempPassword, companyName
-        );
-
-        sendEmail(toEmail, subject, body);
+        sendAccountCredentials(toEmail, partnerName, tempPassword, companyName, "partenaire");
     }
 
     public void sendManagerCredentials(String toEmail, String managerName, String tempPassword, String companyName) {
-        String subject = "Vos identifiants Manager sur la plateforme CBE (" + companyName + ")";
+        sendAccountCredentials(toEmail, managerName, tempPassword, companyName, "manager");
+    }
+
+    private void sendAccountCredentials(String toEmail, String personName, String tempPassword, String companyName, String roleLabel) {
+        String subject = "Vos identifiants " + roleLabel + " sur la plateforme CBE (" + companyName + ")";
         String body = String.format(
                 "Bonjour %s,\n\n" +
-                "Vous avez été ajouté en tant que collaborateur / Manager pour l'entreprise %s sur la plateforme CBE.\n\n" +
+                "L'entreprise %s vous a créé un compte %s sur la plateforme CBE.\n\n" +
                 "Vos identifiants de connexion :\n" +
                 "- Identifiant / Email : %s\n" +
                 "- Mot de passe temporaire : %s\n\n" +
@@ -47,28 +45,30 @@ public class EmailService {
                 "Il vous sera demandé de modifier votre mot de passe lors de votre première connexion.\n\n" +
                 "Cordialement,\n" +
                 "L'équipe %s",
-                managerName, companyName, toEmail, tempPassword, companyName
+                personName, companyName, roleLabel, toEmail, tempPassword, companyName
         );
-
         sendEmail(toEmail, subject, body);
     }
 
     private void sendEmail(String toEmail, String subject, String body) {
-        if (mailSender == null) {
-            log.info("[MOCK MAIL] Simulation envoi email à {} : \n{}", toEmail, body);
-            return;
+        if (!StringUtils.hasText(smtpUsername)) {
+            throw new IllegalStateException(
+                    "SMTP non configuré. Définissez MAIL_USERNAME et MAIL_PASSWORD (mot de passe d'application Gmail) avant d'envoyer un e-mail."
+            );
         }
 
         try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setFrom(fromEmail);
-            message.setTo(toEmail);
-            message.setSubject(subject);
-            message.setText(body);
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
+            helper.setFrom(smtpUsername);
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
+            helper.setText(body, false);
             mailSender.send(message);
-            log.info("Email d'identifiants envoyé avec succès à {}", toEmail);
+            log.info("Email SMTP envoyé à {}", toEmail);
         } catch (Exception e) {
-            log.warn("Impossible d'envoyer l'email réel à {} (serveur SMTP non configuré ou indisponible). Message loggé localement. Erreur : {}", toEmail, e.getMessage());
+            log.error("Échec d'envoi SMTP vers {} : {}", toEmail, e.getMessage());
+            throw new IllegalStateException("Impossible d'envoyer l'e-mail via SMTP : " + e.getMessage(), e);
         }
     }
 }

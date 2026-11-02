@@ -16,6 +16,11 @@ public class ReunionResponse {
     private Long projetId;
     private String projetNom;
     private Long voletId;
+    private String voletType;
+    private String voletNom;
+    private String avecNom;
+    private String clientNom;
+    private String partenaireNom;
     private String titre;
     private String description;
     private LocalDateTime dateDebut;
