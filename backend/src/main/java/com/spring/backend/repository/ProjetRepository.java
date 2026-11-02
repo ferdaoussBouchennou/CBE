@@ -44,6 +44,11 @@ public interface ProjetRepository extends JpaRepository<Projet, Long> {
 
     long countByEntrepriseId(Long entrepriseId);
 
+    boolean existsByEntrepriseIdAndCode(Long entrepriseId, String code);
+
+    @Query("SELECT p.code FROM Projet p WHERE p.entreprise.id = :entrepriseId AND p.code IS NOT NULL")
+    List<String> findCodesByEntrepriseId(@Param("entrepriseId") Long entrepriseId);
+
     @Query("SELECT COUNT(p) FROM Projet p WHERE p.modeleId = :modeleId")
     long countByModeleId(@Param("modeleId") Long modeleId);
 }

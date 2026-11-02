@@ -348,7 +348,9 @@ export default function PartnersPage({ user, onLogout }) {
                           <div className="part-org-avatar">{initials}</div>
                           <div className="part-org-details">
                             <span className="part-org-name">{orgName}</span>
-                            <span className="part-org-code">{partnerCode}</span>
+                            <span className="part-org-code">
+                              {partnerCode} • {p.prenom} {p.nom}
+                            </span>
                           </div>
                         </div>
                       </td>
@@ -356,10 +358,10 @@ export default function PartnersPage({ user, onLogout }) {
                       {/* Contact / Spécialité */}
                       <td>
                         <div className="part-contact-cell">
-                          <span className="part-contact-name">
-                            {p.prenom} {p.nom}
-                          </span>
-                          <span className="part-contact-sub">{p.email}</span>
+                          <span className="part-contact-name">{p.email}</span>
+                          {p.telephone && (
+                            <span className="part-contact-sub">{p.telephone}</span>
+                          )}
                         </div>
                       </td>
 

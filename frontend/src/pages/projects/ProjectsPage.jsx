@@ -95,8 +95,12 @@ export default function ProjectsPage({ user, onLogout }) {
 
   // Next code generation
   const nextProjectCode = useMemo(() => {
-    const num = projects.length + 26;
-    return `PRJ-0${num}`;
+    let max = 0;
+    (projects || []).forEach((p) => {
+      const match = String(p.code || '').match(/^PRJ-(\d+)$/i);
+      if (match) max = Math.max(max, parseInt(match[1], 10));
+    });
+    return `PRJ-${String(max + 1).padStart(3, '0')}`;
   }, [projects]);
 
   // Filtered projects

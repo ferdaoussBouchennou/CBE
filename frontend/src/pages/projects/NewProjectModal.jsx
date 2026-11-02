@@ -13,7 +13,7 @@ const INITIAL_PARTNER_WORKFLOW = [
   { id: 1, nom: 'Brief', validateur: 'Entreprise' },
   { id: 2, nom: 'Préparation', validateur: 'Entreprise' },
   { id: 3, nom: 'Livraison', validateur: 'Entreprise' },
-  { id: 4, nom: 'Approbation', validateur: 'Entreprise' }
+  { id: 4, nom: 'Approbation', validateur: 'Partenaire' }
 ];
 
 const FALLBACK_MANAGERS = [
@@ -22,7 +22,17 @@ const FALLBACK_MANAGERS = [
   { id: 3, nom: 'Mehdi Larbi', email: 'm.larbi@cbe.ma' }
 ];
 
-const VALIDATOR_OPTIONS = ['Entreprise', 'Client', 'Double validation'];
+const CLIENT_VALIDATOR_OPTIONS = [
+  { value: 'Entreprise', label: 'Entreprise' },
+  { value: 'Client', label: 'Validation client' },
+  { value: 'Double validation', label: 'Double validation' }
+];
+
+const PARTNER_VALIDATOR_OPTIONS = [
+  { value: 'Entreprise', label: 'Entreprise' },
+  { value: 'Partenaire', label: 'Validation partenaire' },
+  { value: 'Double validation', label: 'Double validation' }
+];
 
 export default function NewProjectModal({
   isOpen,
@@ -54,6 +64,22 @@ export default function NewProjectModal({
       setManagersList(FALLBACK_MANAGERS);
     }
   }, [availableManagers]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    api.get('/projects/next-code')
+      .then((res) => {
+        const suggested = res.data?.code;
+        if (suggested) {
+          setFormData((prev) => ({ ...prev, code: suggested }));
+        }
+      })
+      .catch(() => {
+        if (nextCode) {
+          setFormData((prev) => ({ ...prev, code: prev.code || nextCode }));
+        }
+      });
+  }, [isOpen, nextCode]);
 
   const displayManagers = managersList.length > 0 ? managersList : FALLBACK_MANAGERS;
 
@@ -737,9 +763,9 @@ export default function NewProjectModal({
                           value={st.validateur || 'Entreprise'}
                           onChange={(e) => updateClientStep(idx, 'validateur', e.target.value)}
                         >
-                          {VALIDATOR_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
+                          {CLIENT_VALIDATOR_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
                             </option>
                           ))}
                         </select>
@@ -811,9 +837,9 @@ export default function NewProjectModal({
                               value={st.validateur || 'Entreprise'}
                               onChange={(e) => updatePartnerStep(p.id, idx, 'validateur', e.target.value)}
                             >
-                              {VALIDATOR_OPTIONS.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
+                              {PARTNER_VALIDATOR_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
                                 </option>
                               ))}
                             </select>

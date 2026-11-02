@@ -25,9 +25,20 @@ public class JournalAuditService {
 
     @Transactional(readOnly = true)
     public List<AuditResponse> getHistoriqueByProject(Utilisateur currentUser, Long projetId) {
-        verifyAdmin(currentUser);
-        projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
+        if (currentUser == null || currentUser.getEntreprise() == null) {
+            throw new SecurityException("Authentification requise.");
+        }
+        if (!"ENTREPRISE".equalsIgnoreCase(currentUser.getRole())) {
+            throw new SecurityException("L'historique du projet est réservé à l'équipe entreprise.");
+        }
+
+        var projet = projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())
+                && (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId()))) {
+            throw new SecurityException("Accès refusé : ce projet ne vous est pas assigné.");
+        }
 
         return journalAuditRepository.findByProjetIdOrderByCreatedAtDesc(projetId)
                 .stream()

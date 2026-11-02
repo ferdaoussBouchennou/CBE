@@ -11,7 +11,9 @@ export default function ProjectDetailPage({
   onProjectUpdated,
   currentUser
 }) {
-  const isAdmin = (currentUser?.profil || '').toUpperCase() === 'ADMIN';
+  const canSeeProjectHistory = ['ADMIN', 'MANAGER'].includes(
+    (currentUser?.profil || '').toUpperCase()
+  );
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
@@ -471,7 +473,7 @@ export default function ProjectDetailPage({
           Documents
         </button>
 
-        {isAdmin && (
+        {canSeeProjectHistory && (
           <button
             type="button"
             className={`prj-detail-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
@@ -1167,10 +1169,10 @@ export default function ProjectDetailPage({
       )}
 
       {/* ── Tab: HISTORY (Historique) ──────────────────────────── */}
-      {activeTab === 'history' && (
+      {activeTab === 'history' && canSeeProjectHistory && (
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Journal d'audit et historique du projet</h3>
+            <h3 className="prj-detail-box-title">Historique du projet</h3>
             <span style={{ fontSize: '12px', color: '#64748b' }}>
               Traçabilité certifiée (RG-20)
             </span>

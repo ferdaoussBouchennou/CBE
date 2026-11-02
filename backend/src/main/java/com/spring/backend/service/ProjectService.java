@@ -13,6 +13,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -67,12 +69,7 @@ public class ProjectService {
             }
         }
 
-        // 3. Génération du Code projet
-        String code = request.getCode();
-        if (code == null || code.isBlank()) {
-            long count = projetRepository.countByEntrepriseId(entreprise.getId());
-            code = String.format("PRJ-%03d", count + 1);
-        }
+        String code = resolveUniqueProjectCode(entreprise.getId(), request.getCode());
 
         // 4. Dates
         LocalDate dateDebut = request.getDateDebut() != null ? request.getDateDebut() : LocalDate.now();
@@ -618,11 +615,53 @@ public class ProjectService {
                 .build();
     }
 
+    public String suggestNextCode(Utilisateur currentUser) {
+        if (currentUser == null || currentUser.getEntreprise() == null) {
+            throw new IllegalStateException("Entreprise introuvable pour l'utilisateur courant.");
+        }
+        return generateNextCode(currentUser.getEntreprise().getId());
+    }
+
+    private String resolveUniqueProjectCode(Long entrepriseId, String requested) {
+        if (requested != null && !requested.isBlank()) {
+            String code = requested.trim();
+            if (projetRepository.existsByEntrepriseIdAndCode(entrepriseId, code)) {
+                throw new IllegalArgumentException("Ce code projet est déjà utilisé : " + code);
+            }
+            return code;
+        }
+        return generateNextCode(entrepriseId);
+    }
+
+    private String generateNextCode(Long entrepriseId) {
+        List<String> codes = projetRepository.findCodesByEntrepriseId(entrepriseId);
+        int max = 0;
+        Pattern pattern = Pattern.compile("(?i)^PRJ-(\\d+)$");
+        for (String existing : codes) {
+            if (existing == null) continue;
+            Matcher matcher = pattern.matcher(existing.trim());
+            if (matcher.matches()) {
+                try {
+                    max = Math.max(max, Integer.parseInt(matcher.group(1)));
+                } catch (NumberFormatException ignored) {
+                    // ignore codes that are not numeric suffixes
+                }
+            }
+        }
+        int next = max + 1;
+        String candidate;
+        do {
+            candidate = String.format("PRJ-%03d", next++);
+        } while (projetRepository.existsByEntrepriseIdAndCode(entrepriseId, candidate));
+        return candidate;
+    }
+
     private String normalizeRole(String validateur, String roleAutorise, String defaultRole) {
         if (validateur != null && !validateur.isBlank()) {
-            if ("Client".equalsIgnoreCase(validateur)) return "CLIENT";
-            if ("Partenaire".equalsIgnoreCase(validateur)) return "PARTENAIRE";
-            if ("Entreprise".equalsIgnoreCase(validateur)) return "ENTREPRISE";
+            String v = validateur.trim();
+            if (v.equalsIgnoreCase("Client") || v.equalsIgnoreCase("Validation client")) return "CLIENT";
+            if (v.equalsIgnoreCase("Partenaire") || v.toLowerCase().contains("partenaire")) return "PARTENAIRE";
+            if (v.equalsIgnoreCase("Entreprise")) return "ENTREPRISE";
         }
         if (roleAutorise != null && !roleAutorise.isBlank()) {
             return roleAutorise.toUpperCase();
