@@ -14,7 +14,8 @@ export default function ProjectDetailPage({
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('volet-client'); // 'overview' | 'volet-client' | 'volet-{id}' | 'tasks' | 'meetings' | 'documents' | 'history'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'volet-client' | 'volet-{id}' | 'tasks' | 'meetings' | 'documents' | 'history'
+  const isClient = currentUser?.role?.toUpperCase() === 'CLIENT';
 
   // Modals state
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -69,17 +70,14 @@ export default function ProjectDetailPage({
       const res = await api.get(`/projects/${effectiveProjectId}`);
       if (res.data) {
         setProject(res.data);
-        if (onProjectUpdated) {
-          onProjectUpdated(res.data);
-        }
       }
     } catch (err) {
       console.error('Erreur chargement détails du projet:', err);
-      setError('Impossible de charger les détails du projet.');
+      if (!initialProject) { setError(err.response?.data?.error || 'Impossible de charger les détails du projet.'); }
     } finally {
       setLoading(false);
     }
-  }, [effectiveProjectId, onProjectUpdated]);
+  }, [effectiveProjectId]);
 
   useEffect(() => {
     fetchProjectDetails();
@@ -340,7 +338,7 @@ export default function ProjectDetailPage({
     );
   }
 
-  if (error || !project) {
+  if ((error && !project) || (!loading && !project)) {
     return (
       <div className="prj-detail-page">
         <button type="button" className="prj-detail-back-btn" onClick={onBack}>
@@ -390,17 +388,33 @@ export default function ProjectDetailPage({
         </div>
 
         <div className="prj-detail-header-actions">
-          <button type="button" className="prj-btn-outline" onClick={() => setActiveTab('overview')}>
-            Vue globale
-          </button>
-          <button
-            type="button"
-            className="prj-btn-primary-action"
-            onClick={() => setIsTaskModalOpen(true)}
-          >
-            <Icon name="plus" size={15} />
-            <span>+ Ajouter une tâche</span>
-          </button>
+          {!isClient && (
+            <button type="button" className="prj-btn-outline" onClick={() => setActiveTab('overview')}>
+              Modifier
+            </button>
+          )}
+          {isClient ? (
+            <button
+              type="button"
+              className="prj-btn-primary-action"
+              onClick={() => {
+                setActiveTab('meetings');
+                setIsMeetingModalOpen(true);
+              }}
+            >
+              <Icon name="calendar" size={15} />
+              <span>+ Planifier un échange</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="prj-btn-primary-action"
+              onClick={() => setIsTaskModalOpen(true)}
+            >
+              <Icon name="plus" size={15} />
+              <span>+ Nouvelle action</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -422,7 +436,7 @@ export default function ProjectDetailPage({
           Volet client {activeTab === 'volet-client' && '(actif)'}
         </button>
 
-        {voletsPartenaire.map((vp) => (
+        {!isClient && voletsPartenaire.map((vp) => (
           <button
             key={vp.id}
             type="button"
@@ -713,62 +727,258 @@ export default function ProjectDetailPage({
 
       {/* ── Tab: OVERVIEW (Vue d'ensemble) ─────────────────────── */}
       {activeTab === 'overview' && (
-        <div className="prj-overview-grid">
-          <div className="prj-detail-box">
-            <div className="prj-detail-box-header">
-              <h3 className="prj-detail-box-title">Détails généraux du projet</h3>
-            </div>
-            <table className="prj-info-table">
-              <tbody>
-                <tr>
-                  <td>Code projet</td>
-                  <td>{project.code || `PRJ-0${project.id}`}</td>
-                </tr>
-                <tr>
-                  <td>Client titulaire</td>
-                  <td>{clientName}</td>
-                </tr>
-                <tr>
-                  <td>Manager en charge</td>
-                  <td>{managerName} (CBE)</td>
-                </tr>
-                <tr>
-                  <td>Statut actuel</td>
-                  <td>
-                    <span style={{ color: '#0284c7', fontWeight: 600 }}>{project.statut}</span>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Date de début</td>
-                  <td>{project.dateDebut || 'Non renseignée'}</td>
-                </tr>
-                <tr>
-                  <td>Date d'échéance</td>
-                  <td>{project.dateEcheance || 'Non renseignée'}</td>
-                </tr>
-                <tr>
-                  <td>Description</td>
-                  <td>{project.description || 'Aucune description disponible pour ce projet.'}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div className="prj-detail-box">
-            <div className="prj-detail-box-header">
-              <h3 className="prj-detail-box-title">Volets configurés ({project.volets?.length || 1})</h3>
-            </div>
-            {project.volets?.map((v) => (
-              <div key={v.id} className="prj-volet-summary-card">
-                <div className="prj-volet-summary-header">
-                  <h4>{v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire : ${v.partenaireNom || v.partenaireId}`}</h4>
-                  <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>{v.statut}</span>
-                </div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>
-                  {v.taches?.length || 0} tâches · {v.etapes?.length || 0} étapes de workflow
+        <div className="prj-overview-figma-grid">
+          {/* ── Top Row: 3 Boxes (Gauge, Infos, Volets) ── */}
+          <div className="prj-overview-top-row">
+            {/* Box 1: Gauge */}
+            <div className="prj-gauge-card">
+              <div className="prj-gauge-circle-wrap">
+                <svg width="130" height="130" viewBox="0 0 130 130">
+                  <circle
+                    cx="65"
+                    cy="65"
+                    r="52"
+                    fill="none"
+                    stroke="#e2e8f0"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="65"
+                    cy="65"
+                    r="52"
+                    fill="none"
+                    stroke="#0284c7"
+                    strokeWidth="10"
+                    strokeDasharray={2 * Math.PI * 52}
+                    strokeDashoffset={2 * Math.PI * 52 * (1 - (project.avancement || 0) / 100)}
+                    strokeLinecap="round"
+                    transform="rotate(-90 65 65)"
+                  />
+                </svg>
+                <div className="prj-gauge-center-content">
+                  <span className="prj-gauge-value">{project.avancement || 0}%</span>
+                  <span className="prj-gauge-subtext">Avancement global</span>
                 </div>
               </div>
-            ))}
+            </div>
+
+            {/* Box 2: Informations */}
+            <div className="prj-info-box-card">
+              <h3 className="prj-info-box-title">Informations</h3>
+              <div className="prj-info-box-rows">
+                <div className="prj-info-box-row">
+                  <span className="prj-info-box-label">Client</span>
+                  <span className="prj-info-box-val">{clientName || 'Atlas Industries'}</span>
+                </div>
+                <div className="prj-info-box-row">
+                  <span className="prj-info-box-label">Manager</span>
+                  <span className="prj-info-box-val">{managerName || 'Sarah Amrani'}</span>
+                </div>
+                <div className="prj-info-box-row">
+                  <span className="prj-info-box-label">Début</span>
+                  <span className="prj-info-box-val">{project.dateDebut || '12 avril 2027'}</span>
+                </div>
+                <div className="prj-info-box-row">
+                  <span className="prj-info-box-label">Échéance</span>
+                  <span className="prj-info-box-val">{project.dateEcheance || '28 juin 2027'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Box 3: Volets actifs / Equipe */}
+            <div className="prj-volets-box-card">
+              <h3 className="prj-info-box-title">{isClient ? 'Volet & Accompagnement' : 'Volets actifs'}</h3>
+              
+              {/* Client Volet Card */}
+              <div
+                className="prj-volet-mini-item"
+                onClick={() => setActiveTab('volet-client')}
+                title="Consulter le volet client"
+              >
+                <div className="prj-volet-mini-left">
+                  <div className="prj-volet-mini-icon">
+                    <Icon name="users" size={18} />
+                  </div>
+                  <div>
+                    <div className="prj-volet-mini-title">Volet client</div>
+                    <div className="prj-volet-mini-sub">{clientName} · {project.avancement || 0}%</div>
+                  </div>
+                </div>
+                <div className="prj-volet-mini-right">
+                  <span className="prj-status-pill encours">● En cours</span>
+                  <Icon name="arrow" size={14} />
+                </div>
+              </div>
+
+              {/* Si NON CLIENT (Manager / Admin) on montre le volet partenaire */}
+              {!isClient && voletsPartenaire.map((vp) => (
+                <div
+                  key={vp.id}
+                  className="prj-volet-mini-item"
+                  onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
+                >
+                  <div className="prj-volet-mini-left">
+                    <div className="prj-volet-mini-icon partner">
+                      <Icon name="partner" size={18} />
+                    </div>
+                    <div>
+                      <div className="prj-volet-mini-title">Volet partenaire</div>
+                      <div className="prj-volet-mini-sub">{vp.partenaireNom || 'Cloud Integrator'}</div>
+                    </div>
+                  </div>
+                  <div className="prj-volet-mini-right">
+                    <span className="prj-status-pill encours">● En cours</span>
+                    <Icon name="arrow" size={14} />
+                  </div>
+                </div>
+              ))}
+
+              {/* Si CLIENT : on affiche sa ligne de contact privilégiée avec son Manager CBE dédié */}
+              {isClient && (
+                <div
+                  className="prj-volet-mini-item"
+                  onClick={() => {
+                    setActiveTab('meetings');
+                    setIsMeetingModalOpen(true);
+                  }}
+                  title="Planifier un point d'échange"
+                >
+                  <div className="prj-volet-mini-left">
+                    <div className="prj-volet-mini-icon partner">
+                      <Icon name="calendar" size={18} />
+                    </div>
+                    <div>
+                      <div className="prj-volet-mini-title">Manager CBE dédié</div>
+                      <div className="prj-volet-mini-sub">{managerName} · Point de contact</div>
+                    </div>
+                  </div>
+                  <div className="prj-volet-mini-right">
+                    <span style={{ fontSize: '11px', color: '#0284c7', fontWeight: 600 }}>Planifier</span>
+                    <Icon name="arrow" size={14} />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ── Bottom Row: Workflow Stepper & Prochaine Echéance ── */}
+          <div className="prj-overview-bottom-row">
+            {/* Box 4: Horizontal Workflow Stepper */}
+            <div className="prj-stepper-box-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <h3 className="prj-info-box-title" style={{ margin: 0 }}>Workflow du volet client</h3>
+                <span style={{ fontSize: '12px', color: '#64748b' }}>
+                  {voletSteps.filter((s) => s.statut === 'VALIDEE').length}/{voletSteps.length || 5} validées
+                </span>
+              </div>
+
+              {/* Stepper horizontal line */}
+              <div className="prj-h-stepper-container">
+                <div className="prj-h-stepper-line">
+                  <div
+                    className="prj-h-stepper-line-fill"
+                    style={{
+                      width: `${
+                        voletSteps.length > 1
+                          ? (voletSteps.filter((s) => s.statut === 'VALIDEE').length / (voletSteps.length - 1)) * 100
+                          : 50
+                      }%`
+                    }}
+                  />
+                </div>
+
+                {voletSteps.length > 0 ? (
+                  voletSteps.map((step, idx) => {
+                    const isDone = step.statut === 'VALIDEE';
+                    const isCurrent = step.statut === 'EN_COURS';
+                    const isRejected = step.statut === 'REJETEE';
+                    let circleClass = 'future';
+                    if (isDone) circleClass = 'done';
+                    if (isCurrent) circleClass = 'current';
+                    if (isRejected) circleClass = 'rejected';
+
+                    return (
+                      <div key={step.id || idx} className="prj-h-step-node">
+                        <div className={`prj-h-step-circle ${circleClass}`}>
+                          {isDone ? <Icon name="check" size={14} /> : isRejected ? '✕' : step.ordre || idx + 1}
+                        </div>
+                        <span className="prj-h-step-name">{step.nom}</span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  ['Cadrage', 'Préparation', 'Migration', 'Recette', 'Validation'].map((name, idx) => (
+                    <div key={idx} className="prj-h-step-node">
+                      <div className={`prj-h-step-circle ${idx < 3 ? 'done' : idx === 3 ? 'current' : 'future'}`}>
+                        {idx < 3 ? <Icon name="check" size={14} /> : idx + 1}
+                      </div>
+                      <span className="prj-h-step-name">{name}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Client Action Callout if current step is assignable to client */}
+              {isClient && voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT') && (
+                <div
+                  style={{
+                    marginTop: '24px',
+                    padding: '14px 18px',
+                    backgroundColor: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    borderRadius: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '16px'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '13.5px', color: '#1e40af' }}>
+                      Étape en attente de votre décision : {voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT')?.nom}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '2px' }}>
+                      Vous êtes désigné validateur titulaire de cette étape du projet.
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="prj-btn-primary-action"
+                      style={{ padding: '6px 14px', fontSize: '12.5px' }}
+                      onClick={() => handleOpenDecision(voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT'), 'APPROUVER')}
+                    >
+                      ✓ Valider l'étape
+                    </button>
+                    <button
+                      type="button"
+                      className="prj-btn-outline"
+                      style={{ padding: '6px 14px', fontSize: '12.5px', borderColor: '#ef4444', color: '#ef4444' }}
+                      onClick={() => handleOpenDecision(voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT'), 'REJETER')}
+                    >
+                      Demander corrections
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Box 5: Prochaine Echéance */}
+            <div className="prj-deadline-box-card">
+              <h3 className="prj-info-box-title" style={{ margin: '0 0 12px 0' }}>Prochaine échéance</h3>
+              <div className="prj-deadline-item">
+                <div className="prj-deadline-badge">
+                  <span className="prj-deadline-day">18</span>
+                  <span className="prj-deadline-month">JUIN</span>
+                </div>
+                <div className="prj-deadline-content">
+                  <div className="prj-deadline-title">
+                    {voletSteps.find((s) => s.statut === 'EN_COURS')?.nom || 'Validation de la recette'}
+                  </div>
+                  <div className="prj-deadline-sub">{clientName} · Volet client</div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

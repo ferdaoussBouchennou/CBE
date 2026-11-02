@@ -3,7 +3,9 @@
 .prj-detail-page {
   padding: 24px 32px 48px;
   background-color: #f8fafc;
-  min-height: 100vh;
+  min-height: 100%;
+  width: 100%;
+  box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: #1e293b;
 }
@@ -849,4 +851,334 @@
   color: #475569;
   margin-top: 2px;
 }
+
+/* ============================================================
+   CBE – Project Detail Overview (Figma Fidelity)
+   ============================================================ */
+
+.prj-overview-figma-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.prj-overview-top-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.85fr) minmax(0, 1.4fr) minmax(0, 1.2fr);
+  gap: 20px;
+}
+
+.prj-overview-bottom-row {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 1024px) {
+  .prj-overview-top-row {
+    grid-template-columns: 1fr;
+  }
+  .prj-overview-bottom-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Circular Gauge Box ── */
+.prj-gauge-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  position: relative;
+}
+
+.prj-gauge-circle-wrap {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prj-gauge-center-content {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.prj-gauge-value {
+  font-size: 26px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.prj-gauge-subtext {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 3px;
+  font-weight: 500;
+}
+
+/* ── Informations Card ── */
+.prj-info-box-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.prj-info-box-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0 0 16px 0;
+}
+
+.prj-info-box-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prj-info-box-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.prj-info-box-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.prj-info-box-label {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.prj-info-box-val {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* ── Active Volets / Team Card ── */
+.prj-volets-box-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.prj-volet-mini-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.prj-volet-mini-item:hover {
+  border-color: #0284c7;
+  background-color: #f8fafc;
+}
+
+.prj-volet-mini-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.prj-volet-mini-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #eff6ff;
+  color: #0284c7;
+}
+
+.prj-volet-mini-icon.partner {
+  background-color: #f0fdf4;
+  color: #16a34a;
+}
+
+.prj-volet-mini-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.prj-volet-mini-sub {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.prj-volet-mini-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Stepper Horizonal Card (Figma style) ── */
+.prj-stepper-box-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.prj-h-stepper-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  margin: 30px 20px 20px 20px;
+}
+
+.prj-h-stepper-line {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background-color: #e2e8f0;
+  z-index: 1;
+}
+
+.prj-h-stepper-line-fill {
+  height: 100%;
+  background-color: #10b981;
+  transition: width 0.3s ease;
+}
+
+.prj-h-step-node {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+}
+
+.prj-h-step-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  border: 2px solid transparent;
+  background: #ffffff;
+}
+
+.prj-h-step-circle.done {
+  background-color: #10b981;
+  color: #ffffff;
+}
+
+.prj-h-step-circle.current {
+  background-color: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px #e0f2fe;
+}
+
+.prj-h-step-circle.future {
+  background-color: #f1f5f9;
+  color: #94a3b8;
+  border-color: #cbd5e1;
+}
+
+.prj-h-step-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: #475569;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ── Prochaine Echéance Card ── */
+.prj-deadline-box-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+}
+
+.prj-deadline-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.prj-deadline-badge {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #0284c7;
+  flex-shrink: 0;
+}
+
+.prj-deadline-day {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.prj-deadline-month {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.prj-deadline-content {
+  flex: 1;
+}
+
+.prj-deadline-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.prj-deadline-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
 

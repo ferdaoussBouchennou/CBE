@@ -35,6 +35,7 @@ export default function NewProjectModal({
 }) {
   const [step, setStep] = useState(1);
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [managersList, setManagersList] = useState([]);
   const [showAddManagerForm, setShowAddManagerForm] = useState(false);
   const [newManagerData, setNewManagerData] = useState({ prenom: '', nom: '', email: '', password: 'Password123!' });

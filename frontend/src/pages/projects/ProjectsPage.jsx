@@ -103,14 +103,15 @@ export default function ProjectsPage({ user, onLogout }) {
       const q = search.trim().toLowerCase();
       const matchSearch =
         !q ||
-        p.nom.toLowerCase().includes(q) ||
-        p.code.toLowerCase().includes(q) ||
+        (p.nom || '').toLowerCase().includes(q) ||
+        (p.code || '').toLowerCase().includes(q) ||
         (p.clientNom && p.clientNom.toLowerCase().includes(q)) ||
-        (p.manager && p.manager.toLowerCase().includes(q));
+        (p.manager && p.manager.toLowerCase().includes(q)) ||
+        (p.managerNom && p.managerNom.toLowerCase().includes(q));
 
       const matchStatus =
         statusFilter === 'Tous' ||
-        p.statut.toLowerCase() === statusFilter.toLowerCase();
+        (p.statut || '').toLowerCase() === statusFilter.toLowerCase();
 
       return matchSearch && matchStatus;
     });
@@ -123,12 +124,15 @@ export default function ProjectsPage({ user, onLogout }) {
   };
 
   // Handle workflow step decision update
-  const handleProjectUpdated = (updatedProject) => {
+  const handleProjectUpdated = useCallback((updatedProject) => {
     setSelectedProject(updatedProject);
+    setSelectedProjectDetail((prev) =>
+      prev && prev.id === updatedProject.id ? updatedProject : prev
+    );
     setProjects((prev) =>
       prev.map((p) => (p.id === updatedProject.id ? updatedProject : p))
     );
-  };
+  }, []);
 
   // Export CSV
   const handleExportCSV = () => {
