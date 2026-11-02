@@ -1,0 +1,160 @@
+.dem-page {
+  padding: 32px;
+  max-width: 1100px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dem-header h1 {
+  margin: 0 0 6px 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.dem-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.dem-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.dem-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 24px 0 16px;
+}
+
+.dem-filters button {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dem-filters button.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.dem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dem-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.dem-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.dem-card-top h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #0f172a;
+}
+
+.dem-besoin,
+.dem-desc,
+.dem-meta {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.dem-desc {
+  margin-top: 8px;
+}
+
+.dem-meta {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dem-status {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.dem-status.attente {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.dem-status.acceptee {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.dem-status.refusee {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.dem-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dem-btn-accept,
+.dem-btn-refuse {
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.dem-btn-accept {
+  background: #059669;
+  color: #ffffff;
+}
+
+.dem-btn-refuse {
+  background: #ffffff;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.dem-empty {
+  text-align: center;
+  padding: 64px 20px;
+  color: #64748b;
+}
+
+.dem-empty h3 {
+  margin: 12px 0 6px;
+  color: #0f172a;
+}

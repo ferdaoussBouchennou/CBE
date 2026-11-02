@@ -7,6 +7,7 @@ import Clients from '../Clients';
 import ManagersPage from '../managers/ManagersPage';
 import ReunionsPage from '../reunions/ReunionsPage';
 import WorkflowsPage from '../workflows/WorkflowsPage';
+import DemandesPage from '../demandes/DemandesPage';
 import './AdminSpace.css';
 
 export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
@@ -56,6 +57,12 @@ export default function AdminSpace({ user, onLogout, defaultTab = 'projets' }) {
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
+          />
+        )}
+        {activeTab === 'demandes' && (
+          <DemandesPage
+            user={user}
+            onLogout={onLogout}
           />
         )}
         {activeTab === 'workflows' && (

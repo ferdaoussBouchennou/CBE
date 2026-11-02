@@ -124,6 +124,11 @@ export default function App() {
     navigateTo('home');
   };
 
+  const handleUserUpdated = (user) => {
+    setCurrentUser(user);
+    localStorage.setItem('user', JSON.stringify(user));
+  };
+
   const renderView = () => {
     switch (view) {
       case 'home':
@@ -170,7 +175,7 @@ export default function App() {
         return <ManagerSpace user={currentUser} onLogout={handleLogout} />;
 
       case 'client_space':
-        return <ClientSpace user={currentUser} onLogout={handleLogout} />;
+        return <ClientSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />;
 
       case 'partenaire_space':
         return <PartenaireSpace user={currentUser} onLogout={handleLogout} />;
