@@ -97,6 +97,7 @@ CREATE TABLE projet (
   client_id      BIGINT UNSIGNED NOT NULL,
   modele_id      BIGINT UNSIGNED NULL,
   nom            VARCHAR(255)    NOT NULL,
+  code           VARCHAR(50)     NULL,
   description    TEXT            NULL,
   statut         ENUM('EN_COURS','CLOTURE') NOT NULL DEFAULT 'EN_COURS',   -- RG-05
   date_debut     DATE            NULL,
@@ -105,6 +106,7 @@ CREATE TABLE projet (
   created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_projet_entreprise_code (entreprise_id, code),
   KEY idx_projet_entreprise (entreprise_id, statut),
   KEY idx_projet_manager (manager_id),
   KEY idx_projet_client (client_id),

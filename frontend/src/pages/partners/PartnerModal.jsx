@@ -2,6 +2,7 @@
 // Modal de création / modification d'un partenaire
 import { useState, useEffect } from 'react';
 import { createPartner, updatePartner } from '../../api/partners';
+import { fetchAvailableProjects } from '../../api/managers';
 import Icon from '../../components/Icon';
 
 export default function PartnerModal({ partner, onClose, onSaved }) {
@@ -13,12 +14,25 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
     prenom: '',
     telephone: '',
     raisonSociale: '',
+    projetId: '',
+    motDePasse: ''
   });
+  const [projects, setProjects] = useState([]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
   const [createdPassword, setCreatedPassword] = useState('');
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchAvailableProjects()
+      .then((res) => {
+        if (mounted && Array.isArray(res.data)) setProjects(res.data);
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   useEffect(() => {
     if (isEdit && partner) {
@@ -28,6 +42,8 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
         prenom:        partner.prenom        || '',
         telephone:     partner.telephone     || '',
         raisonSociale: partner.raisonSociale || '',
+        projetId:      '',
+        motDePasse:    ''
       });
     }
   }, [partner, isEdit]);
@@ -61,7 +77,12 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
         onSaved(res.data, 'update');
         onClose();
       } else {
-        const res = await createPartner(form);
+        const payload = {
+          ...form,
+          projetId: form.projetId ? Number(form.projetId) : null,
+          motDePasse: form.motDePasse.trim() || undefined
+        };
+        const res = await createPartner(payload);
         const saved = res.data;
         if (saved.tempPassword) {
           setCreatedPassword(saved.tempPassword);
@@ -103,8 +124,7 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
 
           <div className="modal-body">
             <p style={{ margin: 0, fontSize: 14, color: '#334155' }}>
-              Le compte partenaire a été créé avec succès. Communiquez ce mot de passe
-              temporaire au partenaire — il devra le changer à sa première connexion.
+              Le compte partenaire a été créé. Un e-mail contenant ces identifiants a été envoyé.
             </p>
 
             <div className="temp-pwd-box">
@@ -156,26 +176,6 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
             )}
 
             {/* Info — création seulement */}
-            {!isEdit && (
-              <div style={{
-                background: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                borderRadius: 8,
-                padding: '10px 14px',
-                fontSize: 13,
-                color: '#1e40af',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 8
-              }}>
-                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" style={{ flexShrink: 0, marginTop: 1 }}>
-                  <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
-                  <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" d="M12 16v-4M12 8h.01"/>
-                </svg>
-                Un mot de passe temporaire sera généré automatiquement et affiché après la création.
-              </div>
-            )}
-
             {/* Raison sociale */}
             <div className="form-group">
               <label>
@@ -246,6 +246,18 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
               )}
             </div>
 
+            <div className="form-group">
+              <label>Projet à assigner</label>
+              <select value={form.projetId} onChange={handleChange('projetId')}>
+                <option value="">Sélectionner un projet</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.code ? `[${p.code}] ` : ''}{p.nom}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Téléphone */}
             <div className="form-group">
               <label>Numéro de téléphone</label>
@@ -256,6 +268,21 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
                 onChange={handleChange('telephone')}
               />
             </div>
+
+            {!isEdit && (
+              <div className="form-group">
+                <label>Mot de passe temporaire (optionnel)</label>
+                <input
+                  type="text"
+                  placeholder="Laisser vide pour générer automatiquement"
+                  value={form.motDePasse}
+                  onChange={handleChange('motDePasse')}
+                />
+                <span className="form-help">
+                  S’il est vide, un mot de passe est généré et envoyé par e-mail avec les identifiants.
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Footer */}

@@ -8,13 +8,17 @@
   min-height: 100vh;
   width: 100%;
   background-color: #f8fafc;
-  overflow-x: hidden;
+  position: relative;
 }
 
 .admin-space-content {
   flex: 1;
   min-width: 0;
+  margin-left: 240px;
+  width: calc(100% - 240px);
+  max-width: calc(100% - 240px);
   display: flex;
   flex-direction: column;
   background-color: #f8fafc;
+  min-height: 100vh;
 }

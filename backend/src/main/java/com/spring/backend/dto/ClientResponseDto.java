@@ -25,6 +25,7 @@ public class ClientResponseDto {
     private Boolean actif;
     private Boolean mustChangePassword;
     private Long entrepriseId;
+    private Integer nbProjets;
     private Long createdBy;
     private LocalDateTime mdpTempExpireAt;
     private LocalDateTime createdAt;

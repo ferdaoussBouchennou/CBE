@@ -36,4 +36,7 @@ public class CreatePartnerRequest {
      * S'il n'est pas fourni, le système en génère un aléatoire sécurisé.
      */
     private String motDePasse;
+
+    /** Projet dont le volet partenaire sera assigné (optionnel). */
+    private Long projetId;
 }

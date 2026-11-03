@@ -1,588 +1,579 @@
+import Navbar from '../../components/Navbar';
 // src/pages/workflows/WorkflowsPage.jsx
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import '../projects/projects.css';
 import './WorkflowsPage.css';
 
 export default function WorkflowsPage({ user, onLogout }) {
-  const [workflows, setWorkflows] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [managers, setManagers] = useState([]);
+  const isAdmin = (user?.profil || '').toUpperCase() === 'ADMIN';
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
+
+  // Données venant STRICTEMENT de la base de données
+  const [modeles, setModeles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+
+  // Dropdown menu pour une carte active
   const [activeMenuId, setActiveMenuId] = useState(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
-  // Modal Create Workflow
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    nom: '',
-    projetId: '',
-    responsableId: '',
-    description: '',
-    dateEcheance: '',
-    priorite: 'Normale',
-    etapes: [
-      { ordre: 1, nom: 'Cadrage', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-      { ordre: 2, nom: 'Production', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-      { ordre: 3, nom: 'Recette', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
-      { ordre: 4, nom: 'Validation', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }
-    ]
-  });
-
-  // Modal Edit Workflow
-  const [editingWorkflow, setEditingWorkflow] = useState(null);
-  const [editForm, setEditForm] = useState({
+  // Modale Création / Modification
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState('create'); // 'create' | 'edit'
+  const [currentModeleId, setCurrentModeleId] = useState(null);
+  const [formData, setFormData] = useState({
     nom: '',
     description: '',
     etapes: []
   });
-
+  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Fetch workflows
-  const fetchWorkflows = useCallback(async () => {
+  // Modale Appliquer à un volet de projet
+  const [applyModal, setApplyModal] = useState({
+    isOpen: false,
+    modele: null,
+    projects: [],
+    selectedVoletId: '',
+    submitting: false,
+    error: ''
+  });
+
+  // Modale Supprimer
+  const [deleteModal, setDeleteModal] = useState({
+    isOpen: false,
+    modele: null,
+    submitting: false
+  });
+
+  const [toastMessage, setToastMessage] = useState('');
+
+  const menuRef = useRef(null);
+  const userMenuRef = useRef(null);
+
+  // ── Notification Toast ──────────────────────────────────────
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 3500);
+  };
+
+  // ── Chargement depuis le Backend (Base de Données) ─────────
+  const fetchModeles = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/workflows');
-      setWorkflows(res.data || []);
+      setError('');
+      const res = await api.get('/workflow-modeles');
+      if (Array.isArray(res.data)) {
+        setModeles(res.data);
+      } else {
+        setModeles([]);
+      }
     } catch (err) {
-      console.error('Erreur chargement workflows:', err);
+      console.error('Erreur lors du chargement des modèles de workflow:', err);
+      const msg = err.response?.data?.message || err.message || 'Impossible de charger les modèles de workflow.';
+      setError(msg);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  // Fetch projects & managers
-  const fetchAuxData = useCallback(async () => {
-    try {
-      const [projRes, mgrRes] = await Promise.allSettled([
-        api.get('/projects'),
-        api.get('/projects/managers')
-      ]);
-      if (projRes.status === 'fulfilled' && Array.isArray(projRes.value.data)) {
-        setProjects(projRes.value.data);
+  useEffect(() => {
+    fetchModeles();
+  }, [fetchModeles]);
+
+  // Fermer les menus lors d'un clic extérieur
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setActiveMenuId(null);
       }
-      if (mgrRes.status === 'fulfilled' && Array.isArray(mgrRes.value.data)) {
-        setManagers(mgrRes.value.data);
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
       }
-    } catch (err) {
-      console.error('Erreur chargement projets/managers:', err);
-    }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    fetchWorkflows();
-    fetchAuxData();
-  }, [fetchWorkflows, fetchAuxData]);
+  // ── Données utilisateur pour la Topbar ──────────────────────
+  const adminName = user ? `${user.prenom || ''} ${user.nom || ''}`.trim() || 'Nadia El Mansouri' : 'Nadia El Mansouri';
+  const adminInitials = useMemo(() => {
+    if (!user) return 'NE';
+    const p = user.prenom?.[0] || '';
+    const n = user.nom?.[0] || '';
+    return (p + n).toUpperCase() || 'NE';
+  }, [user]);
 
-  // Click outside listener for action menus
-  useEffect(() => {
-    const handleClickOutside = () => setActiveMenuId(null);
-    document.addEventListener('click', handleClickOutside);
-    return () => document.removeEventListener('click', handleClickOutside);
-  }, []);
-
-  // Submit new workflow
-  const handleCreateSubmit = async (e) => {
-    e.preventDefault();
-    if (!createForm.nom.trim()) {
-      alert('Veuillez renseigner le nom du workflow.');
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      await api.post('/workflows', {
-        nom: createForm.nom.trim(),
-        description: createForm.description.trim(),
-        projetId: createForm.projetId ? Number(createForm.projetId) : null,
-        responsableId: createForm.responsableId ? Number(createForm.responsableId) : null,
-        dateEcheance: createForm.dateEcheance || null,
-        priorite: createForm.priorite,
-        etapes: createForm.etapes
-      });
-
-      setIsCreateOpen(false);
-      setCreateForm({
-        nom: '',
-        projetId: '',
-        responsableId: '',
-        description: '',
-        dateEcheance: '',
-        priorite: 'Normale',
-        etapes: [
-          { ordre: 1, nom: 'Cadrage', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-          { ordre: 2, nom: 'Production', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-          { ordre: 3, nom: 'Recette', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
-          { ordre: 4, nom: 'Validation', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }
-        ]
-      });
-
-      await fetchWorkflows();
-    } catch (err) {
-      console.error('Erreur création workflow:', err);
-      alert(err.response?.data?.error || 'Erreur lors de la création du workflow.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Open Edit modal
-  const handleOpenEdit = (wf) => {
-    setEditingWorkflow(wf);
-    setEditForm({
-      nom: wf.nom || '',
-      description: wf.description || '',
-      etapes: wf.etapes ? JSON.parse(JSON.stringify(wf.etapes)) : []
+  // ── Filtrage selon la recherche ────────────────────────────
+  const filteredModeles = useMemo(() => {
+    if (!search.trim()) return modeles;
+    const q = search.toLowerCase().trim();
+    return modeles.filter((m) => {
+      const matchNom = m.nom && m.nom.toLowerCase().includes(q);
+      const matchDesc = m.description && m.description.toLowerCase().includes(q);
+      const matchEtapes = (m.etapes || []).some(
+        (e) => e.nom && e.nom.toLowerCase().includes(q)
+      );
+      return matchNom || matchDesc || matchEtapes;
     });
+  }, [modeles, search]);
+
+  // ── Handlers : Création / Modification de modèle ───────────
+  const handleOpenCreate = () => {
+    setModalMode('create');
+    setCurrentModeleId(null);
+    setFormData({
+      nom: '',
+      description: '',
+      etapes: [
+        { nom: 'Cadrage', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Production', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Recette', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Validation', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER' }
+      ]
+    });
+    setFormError('');
+    setIsModalOpen(true);
     setActiveMenuId(null);
   };
 
-  // Submit edit
-  const handleEditSubmit = async (e) => {
-    e.preventDefault();
-    if (!editForm.nom.trim()) return;
+  const handleOpenEdit = (modele) => {
+    setModalMode('edit');
+    setCurrentModeleId(modele.id);
+    const existingEtapes = (modele.etapes && modele.etapes.length > 0)
+      ? modele.etapes.map(e => ({
+          nom: e.nom || '',
+          roleAutorise: e.roleAutorise || 'ENTREPRISE',
+          actionsPossibles: e.actionsPossibles || 'APPROUVER,REJETER',
+          conditionsPassage: e.conditionsPassage || ''
+        }))
+      : [{ nom: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }];
 
+    setFormData({
+      nom: modele.nom || '',
+      description: modele.description || '',
+      etapes: existingEtapes
+    });
+    setFormError('');
+    setIsModalOpen(true);
+    setActiveMenuId(null);
+  };
+
+  const handleAddEtape = () => {
+    setFormData(prev => ({
+      ...prev,
+      etapes: [...prev.etapes, { nom: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }]
+    }));
+  };
+
+  const handleRemoveEtape = (index) => {
+    setFormData(prev => ({
+      ...prev,
+      etapes: prev.etapes.filter((_, i) => i !== index)
+    }));
+  };
+
+  const handleEtapeChange = (index, field, val) => {
+    setFormData(prev => {
+      const updated = [...prev.etapes];
+      updated[index] = { ...updated[index], [field]: val };
+      return { ...prev, etapes: updated };
+    });
+  };
+
+  const handleSubmitModal = async (e) => {
+    e.preventDefault();
+    if (!formData.nom.trim()) {
+      setFormError('Le nom du workflow est requis.');
+      return;
+    }
+
+    const cleanEtapes = formData.etapes
+      .filter(et => et.nom && et.nom.trim())
+      .map((et, idx) => ({
+        ordre: idx + 1,
+        nom: et.nom.trim(),
+        roleAutorise: et.roleAutorise || 'ENTREPRISE',
+        actionsPossibles: et.actionsPossibles || 'APPROUVER,REJETER',
+        conditionsPassage: et.conditionsPassage || ''
+      }));
+
+    if (cleanEtapes.length === 0) {
+      setFormError('Veuillez définir au moins une étape pour ce workflow.');
+      return;
+    }
+
+    setSubmitting(true);
+    setFormError('');
     try {
-      setSubmitting(true);
-      await api.put(`/workflows/${editingWorkflow.id}`, {
-        nom: editForm.nom.trim(),
-        description: editForm.description.trim(),
-        etapes: editForm.etapes
-      });
-      setEditingWorkflow(null);
-      await fetchWorkflows();
+      if (modalMode === 'create') {
+        await api.post('/workflow-modeles', {
+          nom: formData.nom.trim(),
+          description: formData.description.trim(),
+          etapes: cleanEtapes
+        });
+        showToast('Nouveau workflow enregistré en base de données.');
+      } else {
+        await api.put(`/workflow-modeles/${currentModeleId}`, {
+          nom: formData.nom.trim(),
+          description: formData.description.trim(),
+          etapes: cleanEtapes
+        });
+        showToast('Workflow mis à jour avec succès.');
+      }
+      setIsModalOpen(false);
+      fetchModeles();
     } catch (err) {
-      console.error('Erreur modification workflow:', err);
-      alert(err.response?.data?.error || 'Erreur lors de la modification du modèle.');
+      console.error(err);
+      setFormError(err.response?.data?.message || 'Erreur lors de l\'enregistrement.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // Delete workflow
-  const handleDelete = async (id) => {
-    if (!window.confirm('Voulez-vous vraiment supprimer ce modèle de workflow ?')) return;
+  // ── Handlers : Application d'un modèle ─────────────────────
+  const handleOpenApply = async (modele) => {
+    setActiveMenuId(null);
+    setApplyModal({
+      isOpen: true,
+      modele,
+      projects: [],
+      selectedVoletId: '',
+      submitting: false,
+      error: ''
+    });
     try {
-      await api.delete(`/workflows/${id}`);
-      await fetchWorkflows();
+      const res = await api.get('/projects');
+      setApplyModal(prev => ({ ...prev, projects: Array.isArray(res.data) ? res.data : [] }));
     } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de la suppression.');
+      setApplyModal(prev => ({ ...prev, error: 'Impossible de charger vos projets.' }));
     }
   };
 
-  // Steps helpers for Create Modal
-  const handleAddCreateStep = () => {
-    setCreateForm((prev) => ({
-      ...prev,
-      etapes: [
-        ...prev.etapes,
-        {
-          ordre: prev.etapes.length + 1,
-          nom: `Étape ${prev.etapes.length + 1}`,
-          roleAutorise: 'ENTREPRISE',
-          actionsPossibles: 'APPROUVER,REJETER'
-        }
-      ]
-    }));
-  };
-
-  const handleRemoveCreateStep = (idx) => {
-    setCreateForm((prev) => {
-      const updated = prev.etapes.filter((_, i) => i !== idx);
-      return {
+  const handleConfirmApply = async () => {
+    if (!applyModal.selectedVoletId) {
+      setApplyModal(prev => ({ ...prev, error: 'Veuillez sélectionner un volet.' }));
+      return;
+    }
+    setApplyModal(prev => ({ ...prev, submitting: true, error: '' }));
+    try {
+      await api.post(`/workflow-modeles/${applyModal.modele.id}/apply`, {
+        voletId: Number(applyModal.selectedVoletId)
+      });
+      showToast(`Le modèle « ${applyModal.modele.nom} » a été appliqué au volet.`);
+      setApplyModal(prev => ({ ...prev, isOpen: false, submitting: false }));
+      fetchModeles();
+    } catch (err) {
+      setApplyModal(prev => ({
         ...prev,
-        etapes: updated.map((step, i) => ({ ...step, ordre: i + 1 }))
-      };
-    });
+        submitting: false,
+        error: err.response?.data?.message || 'Erreur lors de l\'application du modèle.'
+      }));
+    }
   };
 
-  // Steps helpers for Edit Modal
-  const handleAddEditStep = () => {
-    setEditForm((prev) => ({
-      ...prev,
-      etapes: [
-        ...prev.etapes,
-        {
-          ordre: prev.etapes.length + 1,
-          nom: `Étape ${prev.etapes.length + 1}`,
-          roleAutorise: 'ENTREPRISE',
-          actionsPossibles: 'APPROUVER,REJETER'
-        }
-      ]
-    }));
+  // ── Handlers : Suppression ──────────────────────────────────
+  const handleOpenDelete = (modele) => {
+    setActiveMenuId(null);
+    setDeleteModal({ isOpen: true, modele, submitting: false });
   };
 
-  const handleRemoveEditStep = (idx) => {
-    setEditForm((prev) => {
-      const updated = prev.etapes.filter((_, i) => i !== idx);
-      return {
-        ...prev,
-        etapes: updated.map((step, i) => ({ ...step, ordre: i + 1 }))
-      };
-    });
+  const handleConfirmDelete = async () => {
+    setDeleteModal(prev => ({ ...prev, submitting: true }));
+    try {
+      await api.delete(`/workflow-modeles/${deleteModal.modele.id}`);
+      showToast(`Workflow « ${deleteModal.modele.nom} » supprimé.`);
+      setDeleteModal({ isOpen: false, modele: null, submitting: false });
+      fetchModeles();
+    } catch (err) {
+      showToast('Impossible de supprimer ce workflow.');
+      setDeleteModal(prev => ({ ...prev, submitting: false }));
+    }
   };
-
-  const adminName = user ? `${user.prenom || ''} ${user.nom || ''}`.trim() || 'Nadia El Mansouri' : 'Nadia El Mansouri';
-  const adminInitials = useMemo(() => {
-    if (!user) return 'NM';
-    const p = user.prenom?.[0] || '';
-    const n = user.nom?.[0] || '';
-    return (p + n).toUpperCase() || 'NM';
-  }, [user]);
 
   return (
-    <div className="wf-page-container">
-      {/* ── Top Bar ── */}
-      <header className="wf-topbar">
-        <div className="wf-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Workflows</span>
+    <div className="projects-page-container">
+      {/* ── Topbar (Strictement identique à la page Projets) ── */}
+      <Navbar currentTitle="Workflows" user={user} onLogout={onLogout} />
+
+      {/* ── Toast Alert ── */}
+      {toastMessage && (
+        <div className="workflows-toast">
+          {toastMessage}
         </div>
+      )}
 
-        <div className="wf-topbar-actions">
-          <div className="wf-global-search">
-            <span className="wf-search-icon">
-              <Icon name="search" size={14} />
-            </span>
-            <input type="text" placeholder="Rechercher dans CBE..." />
-          </div>
-
-          <div style={{ color: '#64748b', cursor: 'pointer' }}>
-            <Icon name="bell" size={18} />
-          </div>
-
-          <div className="wf-user-badge">
-            <div className="wf-avatar">{adminInitials}</div>
-            <div className="wf-user-info">
-              <span className="wf-user-name">{adminName}</span>
-              <span className="wf-user-role">Admin</span>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* ── Main Content ── */}
-      <main className="wf-main-content">
-        {/* Header Title Row */}
-        <div className="wf-header-row">
-          <div>
-            <div className="wf-category-tag">AUTOMATISATION</div>
-            <h1 className="wf-title">Workflows</h1>
-            <p className="wf-desc">Créez des modèles d'étapes adaptés à chaque volet.</p>
-          </div>
-          <button
-            type="button"
-            className="wf-btn-primary"
-            onClick={() => setIsCreateOpen(true)}
-          >
-            <Icon name="plus" size={15} />
-            <span>+ Nouveau workflow</span>
-          </button>
-        </div>
-
-        {/* Informative Banner */}
-        <div className="wf-banner">
-          <div className="wf-banner-icon">
-            <Icon name="shield" size={20} />
-          </div>
-          <div>
-            <h3 className="wf-banner-title">Des workflows indépendants</h3>
-            <p className="wf-banner-text">
-              Chaque volet client ou partenaire progresse selon son propre cycle de validation.
+      {/* ── Main Content (Strictement identique à la page Projets) ── */}
+      <main className="projects-main-content">
+        {/* Header section: Titles & New Button (Même structure et forme que Projets) */}
+        <div className="projects-header-section">
+          <div className="projects-header-titles">
+            <h1>Workflows</h1>
+            <p>
+              {isAdmin
+                ? 'Créez des modèles d’étapes adaptés à chaque volet.'
+                : 'Consultez les modèles et appliquez-les aux volets de vos projets.'}
             </p>
           </div>
+
+          {isAdmin && (
+            <button
+              type="button"
+              className="projects-btn-new"
+              onClick={handleOpenCreate}
+            >
+              <Icon name="plus" size={16} />
+              <span>Nouveau workflow</span>
+            </button>
+          )}
         </div>
 
-        {/* Cards Grid */}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
-            Chargement des modèles de workflow...
+        {/* Toolbar avec champ de recherche identique à la page Projets */}
+        <div className="projects-toolbar" >
+          <div className="projects-search-box" >
+            <span className="search-icon">
+              <Icon name="search" size={15} />
+            </span>
+            <input
+              type="text"
+              placeholder="Rechercher..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
-        ) : workflows.length > 0 ? (
-          <div className="wf-cards-grid">
-            {workflows.map((wf) => {
-              const steps = wf.etapes || [];
-              return (
-                <div key={wf.id} className="wf-card">
-                  <div>
-                    {/* Header with icon & dots */}
-                    <div className="wf-card-header">
-                      <div className="wf-card-header-left">
-                        <div className="wf-card-icon">
-                          <Icon name="filter" size={18} />
-                        </div>
-                        <div>
-                          <h2 className="wf-card-title">{wf.nom}</h2>
-                          <p className="wf-card-usage">
-                            Utilisé dans {wf.projetsCount || 0} projet{wf.projetsCount > 1 ? 's' : ''}
-                          </p>
-                        </div>
-                      </div>
+        </div>
 
-                      <div className="wf-card-actions" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className="wf-btn-dots"
-                          onClick={() => setActiveMenuId(activeMenuId === wf.id ? null : wf.id)}
-                        >
-                          •••
-                        </button>
-                        {activeMenuId === wf.id && (
-                          <div className="wf-dropdown-menu">
-                            <button
-                              type="button"
-                              className="wf-dropdown-item"
-                              onClick={() => handleOpenEdit(wf)}
-                            >
-                              Modifier
-                            </button>
-                            <button
-                              type="button"
-                              className="wf-dropdown-item danger"
-                              onClick={() => handleDelete(wf.id)}
-                            >
-                              Supprimer
-                            </button>
-                          </div>
-                        )}
+        {/* Bandeau d'information « Des workflows indépendants » */}
+        
+
+        {/* Message d'erreur éventuel */}
+        {error && (
+          <div className="workflows-error-banner">
+            <p>{error}</p>
+            <button onClick={fetchModeles} className="btn-retry">Réessayer</button>
+          </div>
+        )}
+
+        {/* Grille de modèles issus de la BDD */}
+        {loading ? (
+          <div className="workflows-loading-state">
+            <div className="spinner" />
+            <p>Chargement des modèles depuis la base de données...</p>
+          </div>
+        ) : filteredModeles.length === 0 ? (
+          <div className="workflows-empty-state">
+            <div className="empty-icon-wrap">
+              <Icon name="workflow" size={36} />
+            </div>
+            <h3>Aucun modèle de workflow trouvé</h3>
+            <p>
+              {search
+                ? `Aucun workflow ne correspond à la recherche « ${search} ».`
+                : 'Aucun modèle de workflow n\'a encore été enregistré en base de données.'}
+            </p>
+            {isAdmin && !search && (
+              <button
+                type="button"
+                className="projects-btn-new"
+                style={{ marginTop: 12, margin: '12px auto 0' }}
+                onClick={handleOpenCreate}
+              >
+                <Icon name="plus" size={16} />
+                <span>Créer un premier workflow</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="workflows-cards-grid">
+            {filteredModeles.map((modele) => {
+              const etapes = Array.isArray(modele.etapes) ? modele.etapes : [];
+              const projetsCount = modele.projetsCount || 0;
+
+              return (
+                <div key={modele.id} className="workflow-card">
+                  {/* Haut de carte */}
+                  <div className="workflow-card-top">
+                    <div className="card-identity">
+                      <div className="workflow-icon-badge">
+                        <Icon name="filter" size={18} />
+                      </div>
+                      <div className="card-name-group">
+                        <h3 className="card-title">{modele.nom}</h3>
+                        <span className="card-subtitle">
+                          Utilisé dans {projetsCount} projet{projetsCount > 1 ? 's' : ''}
+                        </span>
                       </div>
                     </div>
 
-                    {/* Sequential steps timeline */}
-                    <div className="wf-steps-list">
-                      {steps.map((st, idx) => {
-                        const isFirstTwo = idx < 2; // For visual checkmarks like in mockup
-                        return (
-                          <div key={idx} className="wf-step-row">
-                            <div className={`wf-step-circle ${isFirstTwo ? 'done' : 'pending'}`}>
-                              {isFirstTwo ? '✓' : st.ordre || idx + 1}
-                            </div>
-                            <div className="wf-step-info">
-                              <span className="wf-step-name">{st.nom}</span>
-                              <span className="wf-step-role">{st.roleAutorise || 'ENTREPRISE'}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
+                    {/* Menu Options (trois points) */}
+                    <div className="card-menu-container" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        className="btn-dots-options"
+                        onClick={() => setActiveMenuId(activeMenuId === modele.id ? null : modele.id)}
+                        title="Options"
+                        aria-label="Options"
+                      >
+                        <Icon name="more" size={16} />
+                      </button>
+
+                      {activeMenuId === modele.id && (
+                        <div className="card-dropdown-menu" ref={menuRef}>
+                          <button onClick={() => handleOpenApply(modele)}>
+                            Appliquer au projet
+                          </button>
+                          {isAdmin && (
+                            <>
+                              <button onClick={() => handleOpenEdit(modele)}>
+                                Modifier le modèle
+                              </button>
+                              <div className="dropdown-divider" />
+                              <button className="text-danger" onClick={() => handleOpenDelete(modele)}>
+                                Supprimer
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Bottom Edit Model Button */}
-                  <button
-                    type="button"
-                    className="wf-btn-edit-model"
-                    onClick={() => handleOpenEdit(wf)}
-                  >
-                    Modifier le modèle
-                  </button>
+                  {/* Liste verticale des étapes */}
+                  <div className="workflow-card-steps">
+                    {etapes.map((etape, idx) => {
+                      const isChecked = idx < 2;
+                      return (
+                        <div key={idx} className="step-row-item">
+                          <div className={`step-badge-indicator ${isChecked ? 'step-badge-green' : 'step-badge-gray'}`}>
+                            {isChecked ? '✓' : idx + 1}
+                          </div>
+                          <span className="step-label-name">{etape.nom}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Bouton en bas de carte */}
+                  <div className="workflow-card-bottom">
+                    {isAdmin ? (
+                      <button className="btn-card-bottom" onClick={() => handleOpenEdit(modele)}>
+                        Modifier le modèle
+                      </button>
+                    ) : (
+                      <button className="btn-card-bottom" onClick={() => handleOpenApply(modele)}>
+                        Utiliser le modèle
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
           </div>
-        ) : (
-          <div
-            style={{
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: '12px',
-              padding: '60px 20px',
-              textAlign: 'center',
-              color: '#64748b'
-            }}
-          >
-            <Icon name="workflow" size={36} />
-            <h3 style={{ margin: '12px 0 6px 0', color: '#0f172a' }}>Aucun modèle de workflow</h3>
-            <p style={{ margin: 0, fontSize: '14px' }}>
-              Créez votre premier modèle de workflow pour automatiser la progression des volets.
-            </p>
-          </div>
         )}
       </main>
 
-      {/* ── Modal: NOUVEL ÉLÉMENT > workflow ── */}
-      {isCreateOpen && (
-        <div className="wf-modal-backdrop" onClick={() => setIsCreateOpen(false)}>
-          <div className="wf-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="wf-modal-header">
-              <div>
-                <div className="wf-modal-tag">NOUVEL ÉLÉMENT</div>
-                <h2 className="wf-modal-title">workflow</h2>
-              </div>
-              <button
-                type="button"
-                className="wf-modal-close-btn"
-                onClick={() => setIsCreateOpen(false)}
-              >
-                ✕
+      {/* ── MODALE CRÉATION / ÉDITION ── */}
+      {isModalOpen && (
+        <div className="workflows-modal-backdrop" onClick={() => setIsModalOpen(false)}>
+          <div className="workflows-modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="workflows-modal-header">
+              <h2>{modalMode === 'create' ? 'Nouveau workflow' : 'Modifier le modèle'}</h2>
+              <button className="modal-close-btn" onClick={() => setIsModalOpen(false)}>
+                <Icon name="close" size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleCreateSubmit}>
-              <div className="wf-modal-body">
-                {/* Intitulé */}
-                <div className="wf-form-group">
-                  <label>Intitulé *</label>
+            <form onSubmit={handleSubmitModal}>
+              <div className="workflows-modal-body">
+                {formError && (
+                  <div className="form-error-banner">{formError}</div>
+                )}
+
+                <div className="form-group">
+                  <label htmlFor="wf-nom">Nom du modèle *</label>
                   <input
+                    id="wf-nom"
                     type="text"
                     required
-                    placeholder="Nom du workflow"
-                    value={createForm.nom}
-                    onChange={(e) => setCreateForm({ ...createForm, nom: e.target.value })}
+                    placeholder="Ex : Cycle de validation standard"
+                    value={formData.nom}
+                    onChange={(e) => setFormData(prev => ({ ...prev, nom: e.target.value }))}
                   />
                 </div>
 
-                {/* Projet & Responsable */}
-                <div className="wf-form-row">
-                  <div className="wf-form-group">
-                    <label>Projet / organisation</label>
-                    <select
-                      value={createForm.projetId}
-                      onChange={(e) => setCreateForm({ ...createForm, projetId: e.target.value })}
-                    >
-                      <option value="">Sélectionner un projet...</option>
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nom}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="wf-form-group">
-                    <label>Responsable</label>
-                    <select
-                      value={createForm.responsableId}
-                      onChange={(e) => setCreateForm({ ...createForm, responsableId: e.target.value })}
-                    >
-                      <option value="">Sélectionner un responsable...</option>
-                      {managers.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.prenom} {m.nom}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Description */}
-                <div className="wf-form-group">
-                  <label>Description</label>
+                <div className="form-group">
+                  <label htmlFor="wf-desc">Description</label>
                   <textarea
-                    rows={3}
-                    placeholder="Ajoutez les informations utiles..."
-                    value={createForm.description}
-                    onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+                    id="wf-desc"
+                    rows="2"
+                    placeholder="Brève description de ce workflow..."
+                    value={formData.description}
+                    onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
                   />
                 </div>
 
-                {/* Date d'échéance & Priorité */}
-                <div className="wf-form-row">
-                  <div className="wf-form-group">
-                    <label>Date d'échéance</label>
-                    <input
-                      type="date"
-                      value={createForm.dateEcheance}
-                      onChange={(e) => setCreateForm({ ...createForm, dateEcheance: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="wf-form-group">
-                    <label>Priorité</label>
-                    <select
-                      value={createForm.priorite}
-                      onChange={(e) => setCreateForm({ ...createForm, priorite: e.target.value })}
-                    >
-                      <option value="Basse">Basse</option>
-                      <option value="Normale">Normale</option>
-                      <option value="Haute">Haute</option>
-                      <option value="Urgente">Urgente</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Configurer les étapes du modèle */}
-                <div className="wf-steps-configurator">
-                  <div className="wf-steps-config-title">
-                    <span>Étapes du cycle de validation ({createForm.etapes.length})</span>
-                    <button
-                      type="button"
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#0284c7',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        fontSize: '12px'
-                      }}
-                      onClick={handleAddCreateStep}
-                    >
+                <div className="steps-editor-section">
+                  <div className="steps-editor-header">
+                    <label>Étapes du workflow</label>
+                    <button type="button" className="btn-add-step-inline" onClick={handleAddEtape}>
                       + Ajouter une étape
                     </button>
                   </div>
-                  {createForm.etapes.map((step, idx) => (
-                    <div key={idx} className="wf-step-input-row">
-                      <span style={{ fontSize: '12px', fontWeight: 600, width: '20px', color: '#64748b' }}>
-                        {idx + 1}.
-                      </span>
-                      <input
-                        type="text"
-                        value={step.nom}
-                        placeholder="Nom de l'étape"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setCreateForm((prev) => {
-                            const newSteps = [...prev.etapes];
-                            newSteps[idx].nom = val;
-                            return { ...prev, etapes: newSteps };
-                          });
-                        }}
-                      />
-                      <select
-                        style={{ padding: '6px 8px', fontSize: '12px', borderRadius: '6px' }}
-                        value={step.roleAutorise}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setCreateForm((prev) => {
-                            const newSteps = [...prev.etapes];
-                            newSteps[idx].roleAutorise = val;
-                            return { ...prev, etapes: newSteps };
-                          });
-                        }}
-                      >
-                        <option value="ENTREPRISE">Entreprise</option>
-                        <option value="CLIENT">Client</option>
-                        <option value="PARTENAIRE">Partenaire</option>
-                      </select>
-                      {createForm.etapes.length > 2 && (
-                        <button
-                          type="button"
-                          className="wf-btn-del-step"
-                          onClick={() => handleRemoveCreateStep(idx)}
-                          title="Supprimer cette étape"
+
+                  <div className="steps-list-builder">
+                    {formData.etapes.map((etape, idx) => (
+                      <div key={idx} className="step-builder-row">
+                        <span className="step-number-tag">{idx + 1}</span>
+                        <input
+                          type="text"
+                          placeholder="Nom de l'étape"
+                          value={etape.nom}
+                          onChange={(e) => handleEtapeChange(idx, 'nom', e.target.value)}
+                          className="input-step-name"
+                          required
+                        />
+                        <select
+                          value={etape.roleAutorise}
+                          onChange={(e) => handleEtapeChange(idx, 'roleAutorise', e.target.value)}
+                          className="select-step-role"
                         >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                          <option value="ENTREPRISE">Entreprise</option>
+                          <option value="CLIENT">Client</option>
+                          <option value="PARTENAIRE">Partenaire</option>
+                        </select>
+                        {formData.etapes.length > 1 && (
+                          <button
+                            type="button"
+                            className="btn-remove-step-row"
+                            onClick={() => handleRemoveEtape(idx)}
+                            title="Supprimer cette étape"
+                          >
+                            <Icon name="close" size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className="wf-modal-footer">
+              <div className="workflows-modal-footer">
                 <button
                   type="button"
-                  className="wf-btn-cancel"
-                  onClick={() => setIsCreateOpen(false)}
+                  className="btn-modal-cancel"
+                  onClick={() => setIsModalOpen(false)}
+                  disabled={submitting}
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="wf-btn-submit"
+                  className="btn-modal-submit"
                   disabled={submitting}
                 >
-                  {submitting ? 'Création...' : 'Créer'}
+                  {submitting ? 'Enregistrement...' : 'Enregistrer le modèle'}
                 </button>
               </div>
             </form>
@@ -590,129 +581,103 @@ export default function WorkflowsPage({ user, onLogout }) {
         </div>
       )}
 
-      {/* ── Modal: MODIFIER LE MODÈLE ── */}
-      {editingWorkflow && (
-        <div className="wf-modal-backdrop" onClick={() => setEditingWorkflow(null)}>
-          <div className="wf-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="wf-modal-header">
-              <div>
-                <div className="wf-modal-tag">CONFIGURATION</div>
-                <h2 className="wf-modal-title">Modifier le modèle</h2>
-              </div>
-              <button
-                type="button"
-                className="wf-modal-close-btn"
-                onClick={() => setEditingWorkflow(null)}
-              >
-                ✕
+      {/* ── MODALE APPLIQUER UN MODÈLE ── */}
+      {applyModal.isOpen && (
+        <div className="workflows-modal-backdrop" onClick={() => setApplyModal(prev => ({ ...prev, isOpen: false }))}>
+          <div className="workflows-modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="workflows-modal-header">
+              <h2>Appliquer le modèle</h2>
+              <button className="modal-close-btn" onClick={() => setApplyModal(prev => ({ ...prev, isOpen: false }))}>
+                <Icon name="close" size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleEditSubmit}>
-              <div className="wf-modal-body">
-                <div className="wf-form-group">
-                  <label>Nom du modèle *</label>
-                  <input
-                    type="text"
-                    required
-                    value={editForm.nom}
-                    onChange={(e) => setEditForm({ ...editForm, nom: e.target.value })}
-                  />
-                </div>
+            <div className="workflows-modal-body">
+              <p className="apply-instruction-text">
+                Appliquer <strong>« {applyModal.modele?.nom} »</strong> à un volet de projet.
+                Les étapes du volet sélectionné seront synchronisées avec celles de ce modèle en base de données.
+              </p>
 
-                <div className="wf-form-group">
-                  <label>Description</label>
-                  <textarea
-                    rows={3}
-                    value={editForm.description}
-                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                  />
-                </div>
+              {applyModal.error && (
+                <div className="form-error-banner">{applyModal.error}</div>
+              )}
 
-                <div className="wf-steps-configurator">
-                  <div className="wf-steps-config-title">
-                    <span>Étapes du modèle ({editForm.etapes.length})</span>
-                    <button
-                      type="button"
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#0284c7',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        fontSize: '12px'
-                      }}
-                      onClick={handleAddEditStep}
-                    >
-                      + Ajouter une étape
-                    </button>
-                  </div>
-                  {editForm.etapes.map((step, idx) => (
-                    <div key={idx} className="wf-step-input-row">
-                      <span style={{ fontSize: '12px', fontWeight: 600, width: '20px', color: '#64748b' }}>
-                        {idx + 1}.
-                      </span>
-                      <input
-                        type="text"
-                        value={step.nom}
-                        placeholder="Nom de l'étape"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setEditForm((prev) => {
-                            const newSteps = [...prev.etapes];
-                            newSteps[idx].nom = val;
-                            return { ...prev, etapes: newSteps };
-                          });
-                        }}
-                      />
-                      <select
-                        style={{ padding: '6px 8px', fontSize: '12px', borderRadius: '6px' }}
-                        value={step.roleAutorise}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setEditForm((prev) => {
-                            const newSteps = [...prev.etapes];
-                            newSteps[idx].roleAutorise = val;
-                            return { ...prev, etapes: newSteps };
-                          });
-                        }}
-                      >
-                        <option value="ENTREPRISE">Entreprise</option>
-                        <option value="CLIENT">Client</option>
-                        <option value="PARTENAIRE">Partenaire</option>
-                      </select>
-                      {editForm.etapes.length > 2 && (
-                        <button
-                          type="button"
-                          className="wf-btn-del-step"
-                          onClick={() => handleRemoveEditStep(idx)}
-                          title="Supprimer cette étape"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
+              <div className="form-group">
+                <label>Sélectionner le volet concerné *</label>
+                <select
+                  value={applyModal.selectedVoletId}
+                  onChange={(e) => setApplyModal(prev => ({ ...prev, selectedVoletId: e.target.value }))}
+                >
+                  <option value="">-- Choisir un volet parmi vos projets --</option>
+                  {applyModal.projects.map((p) => (
+                    <optgroup key={p.id} label={`${p.code || ''} ${p.nom}`}>
+                      {(p.volets || []).map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire (${v.partenaireNom || v.partenaire?.nom || 'Partenaire'})`}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
-                </div>
+                </select>
               </div>
+            </div>
 
-              <div className="wf-modal-footer">
-                <button
-                  type="button"
-                  className="wf-btn-cancel"
-                  onClick={() => setEditingWorkflow(null)}
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="wf-btn-submit"
-                  disabled={submitting}
-                >
-                  {submitting ? 'Enregistrement...' : 'Enregistrer les modifications'}
-                </button>
-              </div>
-            </form>
+            <div className="workflows-modal-footer">
+              <button
+                type="button"
+                className="btn-modal-cancel"
+                onClick={() => setApplyModal(prev => ({ ...prev, isOpen: false }))}
+                disabled={applyModal.submitting}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn-modal-submit"
+                onClick={handleConfirmApply}
+                disabled={applyModal.submitting || !applyModal.selectedVoletId}
+              >
+                {applyModal.submitting ? 'Application...' : 'Appliquer ce modèle'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODALE SUPPRESSION ── */}
+      {deleteModal.isOpen && (
+        <div className="workflows-modal-backdrop" onClick={() => setDeleteModal(prev => ({ ...prev, isOpen: false }))}>
+          <div className="workflows-modal-content modal-sm" onClick={(e) => e.stopPropagation()}>
+            <div className="workflows-modal-header">
+              <h2>Supprimer le workflow</h2>
+              <button className="modal-close-btn" onClick={() => setDeleteModal(prev => ({ ...prev, isOpen: false }))}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <div className="workflows-modal-body">
+              <p>Êtes-vous sûr de vouloir supprimer définitivement le modèle <strong>« {deleteModal.modele?.nom} »</strong> ?</p>
+              <p className="text-muted-warning">Cette action supprimera le modèle de la base de données.</p>
+            </div>
+
+            <div className="workflows-modal-footer">
+              <button
+                type="button"
+                className="btn-modal-cancel"
+                onClick={() => setDeleteModal(prev => ({ ...prev, isOpen: false }))}
+                disabled={deleteModal.submitting}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn-modal-danger"
+                onClick={handleConfirmDelete}
+                disabled={deleteModal.submitting}
+              >
+                {deleteModal.submitting ? 'Suppression...' : 'Supprimer définitivement'}
+              </button>
+            </div>
           </div>
         </div>
       )}

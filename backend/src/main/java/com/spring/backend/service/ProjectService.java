@@ -13,6 +13,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,6 +28,7 @@ public class ProjectService {
     private final UtilisateurRepository utilisateurRepository;
     private final TacheRepository tacheRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JournalAuditService journalAuditService;
 
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.FRENCH);
 
@@ -35,7 +38,7 @@ public class ProjectService {
     @Transactional
     public ProjectResponseDto createProject(ProjectCreateRequest request, Utilisateur currentUser) {
         if (!"ENTREPRISE".equalsIgnoreCase(currentUser.getRole())) {
-            throw new SecurityException("Seuls les collaborateurs de l'entreprise peuvent créer un projet.");
+            throw new SecurityException("Seuls les collaborateurs de l'entreprise (Admin ou Manager) peuvent créer un projet.");
         }
 
         Entreprise entreprise = currentUser.getEntreprise();
@@ -50,7 +53,10 @@ public class ProjectService {
 
         // 2. Validation du Manager
         Utilisateur manager = null;
-        if (request.getManagerId() != null) {
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+            // Par défaut, le Manager créateur est assigné à son projet
+            manager = currentUser;
+        } else if (request.getManagerId() != null) {
             manager = utilisateurRepository.findByIdAndEntrepriseId(request.getManagerId(), entreprise.getId())
                     .orElse(null);
         }
@@ -63,12 +69,7 @@ public class ProjectService {
             }
         }
 
-        // 3. Génération du Code projet
-        String code = request.getCode();
-        if (code == null || code.isBlank()) {
-            long count = projetRepository.countByEntrepriseId(entreprise.getId());
-            code = String.format("PRJ-%03d", count + 1);
-        }
+        String code = resolveUniqueProjectCode(entreprise.getId(), request.getCode());
 
         // 4. Dates
         LocalDate dateDebut = request.getDateDebut() != null ? request.getDateDebut() : LocalDate.now();
@@ -183,6 +184,8 @@ public class ProjectService {
         // 8. Sauvegarde en cascade
         Projet saved = projetRepository.save(projet);
         log.info("Projet créé avec succès: ID={}, Code={}", saved.getId(), saved.getCode());
+        journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_CREE", "PROJET",
+                saved.getId(), saved.getNom());
 
         return mapToDto(saved, currentUser);
     }
@@ -203,7 +206,11 @@ public class ProjectService {
             // Entreprise (Admin ou Manager)
             Long entrepriseId = currentUser.getEntreprise() != null ? currentUser.getEntreprise().getId() : null;
             if (entrepriseId == null) return Collections.emptyList();
-            list = projetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
+            if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+                list = projetRepository.findByManagerIdOrderByCreatedAtDesc(currentUser.getId());
+            } else {
+                list = projetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
+            }
         }
 
         return list.stream().map(p -> mapToDto(p, currentUser)).collect(Collectors.toList());
@@ -232,6 +239,8 @@ public class ProjectService {
         verifyAccess(projet, currentUser);
         projet.setStatut(newStatus);
         Projet saved = projetRepository.save(projet);
+        journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_STATUT", "PROJET",
+                saved.getId(), saved.getNom() + " -> " + newStatus);
         return mapToDto(saved, currentUser);
     }
 
@@ -271,6 +280,8 @@ public class ProjectService {
         }
 
         WorkflowEtape saved = workflowEtapeRepository.save(etape);
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "WORKFLOW_DECISION", "WORKFLOW_ETAPE",
+                saved.getId(), etape.getNom() + " → " + action);
         return mapStepToDto(saved);
     }
 
@@ -334,6 +345,8 @@ public class ProjectService {
                 .build();
 
         Utilisateur saved = utilisateurRepository.save(manager);
+        journalAuditService.logUserAction(currentUser, null, null, "MANAGER_CREE", "MANAGER",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
 
         Map<String, Object> map = new HashMap<>();
         map.put("id", saved.getId());
@@ -376,6 +389,8 @@ public class ProjectService {
                 .build();
 
         Tache saved = tacheRepository.save(tache);
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "TACHE_CREEE", "TACHE",
+                saved.getId(), saved.getTitre());
         return mapTaskToDto(saved);
     }
 
@@ -404,6 +419,9 @@ public class ProjectService {
 
         tache.setStatut(newStatus);
         Tache saved = tacheRepository.save(tache);
+        journalAuditService.logUserAction(currentUser,
+                tache.getProjet() != null ? tache.getProjet().getId() : null, null,
+                "TACHE_STATUT", "TACHE", saved.getId(), saved.getTitre() + " → " + newStatus);
         return mapTaskToDto(saved);
     }
 
@@ -417,9 +435,14 @@ public class ProjectService {
         Utilisateur client = projet.getClient();
         Utilisateur manager = projet.getManager();
 
+        String role = currentUser != null && currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+
         String clientNom = "";
         String clientEntreprise = "";
-        if (client != null) {
+        if ("PARTENAIRE".equals(role)) {
+            clientNom = "Client Confidentiel";
+            clientEntreprise = "Confidentiel";
+        } else if (client != null) {
             clientEntreprise = client.getRaisonSociale() != null ? client.getRaisonSociale() : "";
             clientNom = (client.getPrenom() != null ? client.getPrenom() : "") + " " +
                         (client.getNom() != null ? client.getNom() : "");
@@ -451,8 +474,12 @@ public class ProjectService {
 
         if (projet.getVolets() != null) {
             for (Volet volet : projet.getVolets()) {
-                if (currentUser != null && "CLIENT".equalsIgnoreCase(currentUser.getRole()) && !"CLIENT".equalsIgnoreCase(volet.getType())) {
-                    continue;
+                // RG-06 Cloisonnement étanche inter-volets
+                if ("PARTENAIRE".equals(role)) {
+                    if (!"PARTENAIRE".equalsIgnoreCase(volet.getType())) continue;
+                    if (volet.getPartenaire() == null || !volet.getPartenaire().getId().equals(currentUser.getId())) continue;
+                } else if ("CLIENT".equals(role)) {
+                    if (!"CLIENT".equalsIgnoreCase(volet.getType())) continue;
                 }
                 VoletDto vDto = VoletDto.builder()
                         .id(volet.getId())
@@ -587,11 +614,53 @@ public class ProjectService {
                 .build();
     }
 
+    public String suggestNextCode(Utilisateur currentUser) {
+        if (currentUser == null || currentUser.getEntreprise() == null) {
+            throw new IllegalStateException("Entreprise introuvable pour l'utilisateur courant.");
+        }
+        return generateNextCode(currentUser.getEntreprise().getId());
+    }
+
+    private String resolveUniqueProjectCode(Long entrepriseId, String requested) {
+        if (requested != null && !requested.isBlank()) {
+            String code = requested.trim();
+            if (projetRepository.existsByEntrepriseIdAndCode(entrepriseId, code)) {
+                throw new IllegalArgumentException("Ce code projet est déjà utilisé : " + code);
+            }
+            return code;
+        }
+        return generateNextCode(entrepriseId);
+    }
+
+    private String generateNextCode(Long entrepriseId) {
+        List<String> codes = projetRepository.findCodesByEntrepriseId(entrepriseId);
+        int max = 0;
+        Pattern pattern = Pattern.compile("(?i)^PRJ-(\\d+)$");
+        for (String existing : codes) {
+            if (existing == null) continue;
+            Matcher matcher = pattern.matcher(existing.trim());
+            if (matcher.matches()) {
+                try {
+                    max = Math.max(max, Integer.parseInt(matcher.group(1)));
+                } catch (NumberFormatException ignored) {
+                    // ignore codes that are not numeric suffixes
+                }
+            }
+        }
+        int next = max + 1;
+        String candidate;
+        do {
+            candidate = String.format("PRJ-%03d", next++);
+        } while (projetRepository.existsByEntrepriseIdAndCode(entrepriseId, candidate));
+        return candidate;
+    }
+
     private String normalizeRole(String validateur, String roleAutorise, String defaultRole) {
         if (validateur != null && !validateur.isBlank()) {
-            if ("Client".equalsIgnoreCase(validateur)) return "CLIENT";
-            if ("Partenaire".equalsIgnoreCase(validateur)) return "PARTENAIRE";
-            if ("Entreprise".equalsIgnoreCase(validateur)) return "ENTREPRISE";
+            String v = validateur.trim();
+            if (v.equalsIgnoreCase("Client") || v.equalsIgnoreCase("Validation client")) return "CLIENT";
+            if (v.equalsIgnoreCase("Partenaire") || v.toLowerCase().contains("partenaire")) return "PARTENAIRE";
+            if (v.equalsIgnoreCase("Entreprise")) return "ENTREPRISE";
         }
         if (roleAutorise != null && !roleAutorise.isBlank()) {
             return roleAutorise.toUpperCase();
@@ -620,6 +689,11 @@ public class ProjectService {
             if (projet.getEntreprise() != null && currentUser.getEntreprise() != null
                     && !projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
                 throw new SecurityException("Ce projet n'appartient pas à votre entreprise.");
+            }
+            if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+                if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+                    throw new SecurityException("Accès non autorisé à ce projet (vous n'êtes pas assigné).");
+                }
             }
         }
     }

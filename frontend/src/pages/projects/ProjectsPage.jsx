@@ -1,3 +1,4 @@
+import Navbar from '../../components/Navbar';
 // src/pages/projects/ProjectsPage.jsx
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import api from '../../api/axios';
@@ -8,6 +9,7 @@ import ProjectDetailPage from './ProjectDetailPage';
 import './projects.css';
 
 export default function ProjectsPage({ user, onLogout }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState([]);
@@ -48,8 +50,8 @@ export default function ProjectsPage({ user, onLogout }) {
     const fetchDropdowns = async () => {
       try {
         const [cRes, pRes, mRes] = await Promise.allSettled([
-          api.get('/clients'),
-          api.get('/partners'),
+          api.get('/clients', { params: { assignable: true } }),
+          api.get('/partners', { params: { assignable: true } }),
           api.get('/projects/managers')
         ]);
         if (cRes.status === 'fulfilled' && Array.isArray(cRes.value.data)) {
@@ -93,8 +95,12 @@ export default function ProjectsPage({ user, onLogout }) {
 
   // Next code generation
   const nextProjectCode = useMemo(() => {
-    const num = projects.length + 26;
-    return `PRJ-0${num}`;
+    let max = 0;
+    (projects || []).forEach((p) => {
+      const match = String(p.code || '').match(/^PRJ-(\d+)$/i);
+      if (match) max = Math.max(max, parseInt(match[1], 10));
+    });
+    return `PRJ-${String(max + 1).padStart(3, '0')}`;
   }, [projects]);
 
   // Filtered projects
@@ -185,82 +191,19 @@ export default function ProjectsPage({ user, onLogout }) {
   return (
     <div className="projects-page-container">
       {/* ── Topbar ─────────────────────────────────────────────── */}
-      <header className="projects-topbar">
-        <div className="projects-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Projets</span>
-        </div>
-
-        <div className="projects-topbar-actions">
-          {/* Global search */}
-          <div className="projects-global-search">
-            <span className="search-icon">
-              <Icon name="search" size={15} />
-            </span>
-            <input
-              type="text"
-              placeholder="Rechercher dans CBE..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="shortcut-badge">⌘ K</span>
-          </div>
-
-          {/* Notifications */}
-          <button
-            type="button"
-            className="projects-icon-btn-header"
-            title="Notifications"
-          >
-            <Icon name="bell" size={17} />
-            <span className="projects-notification-dot" />
-          </button>
-
-          {/* User Profile */}
-          <div
-            ref={userMenuRef}
-            className="projects-user-profile"
-            onClick={() => setUserMenuOpen(!userMenuOpen)}
-          >
-            <div className="projects-profile-avatar">{adminInitials}</div>
-            <div className="projects-profile-info">
-              <span className="projects-profile-name">{adminName}</span>
-              <span className="projects-profile-role">Admin</span>
-            </div>
-            <Icon name="chevron" size={14} />
-
-            {userMenuOpen && (
-              <div
-                className="projects-filter-menu"
-                style={{ top: '100%', right: 0 }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  className="projects-filter-item"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    if (onLogout) onLogout();
-                  }}
-                  style={{ color: '#dc2626' }}
-                >
-                  <Icon name="logout" size={15} />
-                  <span>Se déconnecter</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+      <Navbar currentTitle="Projets" user={user} onLogout={onLogout} />
 
       {/* ── Main Content ───────────────────────────────────────── */}
       <main className="projects-main-content">
         {/* Header section: Titles & New Project Button */}
         <div className="projects-header-section">
           <div className="projects-header-titles">
-            <h1>Projets</h1>
-            <p>Pilotez vos projets, leurs volets et leurs workflows</p>
+            <h1>{isManager ? 'Mes projets' : 'Projets'}</h1>
+            <p>
+              {isManager
+                ? 'Uniquement les projets qui vous sont assignés, avec leurs volets et workflows.'
+                : 'Pilotez l’ensemble des projets de l’entreprise, leurs volets et leurs workflows.'}
+            </p>
           </div>
 
           <button
@@ -360,7 +303,7 @@ export default function ProjectsPage({ user, onLogout }) {
                 <div
                   key={p.id}
                   className="prj-card"
-                  onClick={() => setSelectedProjectDetail(p)}
+                  onClick={() => { setSelectedProject(null); setSelectedProjectDetail(p); }}
                   style={{ cursor: 'pointer' }}
                 >
                   {/* Card Header */}
@@ -467,6 +410,7 @@ export default function ProjectsPage({ user, onLogout }) {
         partners={partners}
         availableManagers={availableManagers}
         nextCode={nextProjectCode}
+        currentUser={user}
       />
 
       {/* ── Project Details & Workflow Modal ─────────────────── */}

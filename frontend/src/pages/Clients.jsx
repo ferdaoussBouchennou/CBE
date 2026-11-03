@@ -1,3 +1,4 @@
+import Navbar from '../components/Navbar';
 // src/pages/Clients.jsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import api from '../api/axios';
@@ -5,6 +6,7 @@ import Icon from '../components/Icon';
 import './Clients.css';
 
 export default function Clients({ user, onLogout }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   // ── States ──────────────────────────────────────────────────
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -25,8 +27,10 @@ export default function Clients({ user, onLogout }) {
     prenom: '',
     email: '',
     telephone: '',
-    motDePasse: ''
+    motDePasse: '',
+    projetId: ''
   });
+  const [projects, setProjects] = useState([]);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -58,6 +62,9 @@ export default function Clients({ user, onLogout }) {
 
   useEffect(() => {
     fetchClients();
+    api.get('/projects')
+      .then((res) => setProjects(Array.isArray(res.data) ? res.data : []))
+      .catch(() => {});
   }, []);
 
   // Close row menu on click outside
@@ -83,7 +90,8 @@ export default function Clients({ user, onLogout }) {
       prenom: '',
       email: '',
       telephone: '',
-      motDePasse: ''
+      motDePasse: '',
+      projetId: ''
     });
     setFormError('');
     setIsModalOpen(true);
@@ -98,7 +106,8 @@ export default function Clients({ user, onLogout }) {
       prenom: client.prenom || '',
       email: client.email || '',
       telephone: client.telephone || '',
-      motDePasse: ''
+      motDePasse: '',
+      projetId: ''
     });
     setFormError('');
     setIsModalOpen(true);
@@ -156,7 +165,8 @@ export default function Clients({ user, onLogout }) {
           prenom: formData.prenom.trim(),
           email: formData.email.trim(),
           telephone: formData.telephone.trim(),
-          motDePasse: formData.motDePasse.trim() || undefined
+          motDePasse: formData.motDePasse.trim() || undefined,
+          projetId: formData.projetId ? Number(formData.projetId) : null
         };
         const res = await api.post('/clients', payload);
         handleCloseModal();
@@ -301,58 +311,27 @@ export default function Clients({ user, onLogout }) {
   return (
     <div className="clients-page-container">
       {/* ── Topbar (No sidebar) ────────────────────────────────── */}
-      <header className="clients-topbar">
-        <div className="clients-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Clients</span>
-        </div>
-
-        <div className="clients-topbar-actions">
-          {/* Global Search Bar */}
-          <div className="clients-global-search">
-            <span className="search-icon"><Icon name="search" size={15} /></span>
-            <input
-              type="text"
-              placeholder="Rechercher dans CBE..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <span className="shortcut-badge">⌘ K</span>
-          </div>
-
-          {/* Notifications */}
-          <button className="clients-icon-btn" title="Notifications" aria-label="Notifications">
-            <Icon name="bell" size={17} />
-            <span className="notification-dot" />
-          </button>
-
-          {/* User Profile */}
-          <div className="clients-user-profile" onClick={onLogout} title="Cliquer pour se déconnecter">
-            <div className="profile-avatar">{adminInitials}</div>
-            <div className="profile-info">
-              <span className="profile-name">{adminName}</span>
-              <span className="profile-role">Admin</span>
-            </div>
-            <Icon name="chevron" size={14} />
-          </div>
-        </div>
-      </header>
+      <Navbar currentTitle="Clients" user={user} onLogout={onLogout} />
 
       {/* ── Main Content ──────────────────────────────────────── */}
       <main className="clients-main">
         {/* Page Header */}
         <div className="clients-header-section">
           <div className="clients-header-titles">
-            <div className="eyebrow-tag">RÉPERTOIRE</div>
             <h1>Clients</h1>
-            <p>Gérez les organisations clientes et leurs accès.</p>
+            <p>
+              {isManager
+                ? 'Clients rattachés uniquement aux projets qui vous sont assignés.'
+                : 'Gérez les organisations clientes et leurs accès.'}
+            </p>
           </div>
 
-          <button className="btn-primary-add" onClick={handleOpenCreate}>
-            <Icon name="plus" size={16} />
-            <span>Ajouter un client</span>
-          </button>
+          {!isManager && (
+            <button className="btn-primary-add" onClick={handleOpenCreate}>
+              <Icon name="plus" size={16} />
+              <span>Ajouter un client</span>
+            </button>
+          )}
         </div>
 
         {/* Toolbar: Search, Filters, Export */}
@@ -441,8 +420,12 @@ export default function Clients({ user, onLogout }) {
                   ? 'Aucun résultat ne correspond à vos filtres de recherche.'
                   : "Vous n'avez pas encore enregistré de client."}
               </p>
-              {!searchQuery && statusFilter === 'ALL' && (
-                <button className="btn-primary-add" onClick={handleOpenCreate}>
+              {!searchQuery && statusFilter === 'ALL' && !isManager && (
+                <button
+                  className="projects-btn-new"
+                  style={{ margin: '16px auto 0' }}
+                  onClick={handleOpenCreate}
+                >
                   <Icon name="plus" size={15} />
                   <span>Ajouter votre premier client</span>
                 </button>
@@ -492,7 +475,9 @@ export default function Clients({ user, onLogout }) {
 
                       {/* Portefeuille */}
                       <td>
-                        <span className="portfolio-cell">Espace dédié</span>
+                        <span className="portfolio-cell">
+                          {`${client.nbProjets ?? 0} projet${(client.nbProjets ?? 0) > 1 ? 's' : ''}`}
+                        </span>
                       </td>
 
                       {/* Statut Pill */}
@@ -505,16 +490,18 @@ export default function Clients({ user, onLogout }) {
 
                       {/* Menu Actions (•••) */}
                       <td className="actions-cell">
-                        <button
-                          className="btn-dots-menu"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMenuId(isMenuOpen ? null : client.id);
-                          }}
-                          aria-label="Actions"
-                        >
-                          •••
-                        </button>
+                        {!isManager ? (
+                          <button
+                            className="btn-dots-menu"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveMenuId(isMenuOpen ? null : client.id);
+                            }}
+                            aria-label="Actions"
+                          >
+                            •••
+                          </button>
+                        ) : null}
 
                         {isMenuOpen && (
                           <div className="dropdown-menu" ref={menuRef}>
@@ -631,6 +618,21 @@ export default function Clients({ user, onLogout }) {
                   />
                 </div>
 
+                <div className="form-group">
+                  <label>Projet à assigner</label>
+                  <select
+                    value={formData.projetId}
+                    onChange={(e) => setFormData({ ...formData, projetId: e.target.value })}
+                  >
+                    <option value="">Sélectionner un projet</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code ? `[${p.code}] ` : ''}{p.nom}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Téléphone */}
                 <div className="form-group">
                   <label>Numéro de téléphone</label>
@@ -653,7 +655,7 @@ export default function Clients({ user, onLogout }) {
                       onChange={(e) => setFormData({ ...formData, motDePasse: e.target.value })}
                     />
                     <span className="form-help">
-                      Si laissé vide, un mot de passe sécurisé (ex: Cbe-K8mX2y!) sera généré et affiché.
+                      S’il est vide, un mot de passe est généré et envoyé par e-mail avec les identifiants.
                     </span>
                   </div>
                 )}
@@ -705,6 +707,7 @@ export default function Clients({ user, onLogout }) {
             <div className="modal-body" style={{ gap: '16px' }}>
               <p style={{ margin: 0, fontSize: '14px', color: '#334155' }}>
                 Un compte client a été configuré pour <strong>{tempPasswordModal.clientName}</strong>.
+                Un e-mail contenant ces identifiants a été envoyé.
               </p>
 
               <div className="temp-pwd-box">

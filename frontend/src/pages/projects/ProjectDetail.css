@@ -3,9 +3,7 @@
 .prj-detail-page {
   padding: 24px 32px 48px;
   background-color: #f8fafc;
-  min-height: 100%;
-  width: 100%;
-  box-sizing: border-box;
+  min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: #1e293b;
 }
@@ -14,15 +12,21 @@
 .prj-detail-breadcrumb {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 13px;
-  color: #64748b;
+  color: #94a3b8;
   margin-bottom: 20px;
 }
 
-.prj-detail-breadcrumb span:last-child {
-  color: #0f172a;
+.crumb-sep {
+  color: #94a3b8;
+  font-size: 16px;
+}
+
+.crumb-current {
+  color: #1e293b;
   font-weight: 600;
+  font-size: 13px;
 }
 
 .prj-detail-back-btn {
@@ -31,16 +35,27 @@
   gap: 6px;
   background: none;
   border: none;
-  color: #3b82f6;
+  color: #64748b;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   padding: 0;
-  margin-bottom: 16px;
 }
 
 .prj-detail-back-btn:hover {
-  text-decoration: underline;
+  color: #2563eb;
+}
+
+.prj-status-badge-header {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 2px 8px;
+  border-radius: 20px;
 }
 
 /* ── Project Header Card ────────────────────────────────────── */
@@ -193,6 +208,15 @@
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.prj-volet-hero-card.partner-volet {
+  border-top: 3px solid #06b6d4;
+}
+
+.prj-volet-hero-icon.partner-icon {
+  background: #ecfeff;
+  color: #0891b2;
 }
 
 .prj-volet-hero-icon {
@@ -633,7 +657,7 @@
   padding: 20px;
 }
 
-.prj-modal-card {
+.prj-detail-modal-card {
   background: #ffffff;
   border-radius: 14px;
   width: 100%;
@@ -648,7 +672,7 @@
   to { opacity: 1; transform: scale(1); }
 }
 
-.prj-modal-header {
+.prj-detail-modal-header {
   padding: 18px 24px;
   border-bottom: 1px solid #f1f5f9;
   display: flex;
@@ -656,14 +680,14 @@
   justify-content: space-between;
 }
 
-.prj-modal-header h3 {
+.prj-detail-modal-header h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
   color: #0f172a;
 }
 
-.prj-modal-close-btn {
+.prj-detail-modal-close-btn {
   background: none;
   border: none;
   color: #94a3b8;
@@ -675,19 +699,19 @@
   justify-content: center;
 }
 
-.prj-modal-close-btn:hover {
+.prj-detail-modal-close-btn:hover {
   color: #334155;
   background-color: #f1f5f9;
 }
 
-.prj-modal-body-pad {
+.prj-detail-modal-body-pad {
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.prj-modal-body-pad label {
+.prj-detail-modal-body-pad label {
   font-size: 13px;
   font-weight: 600;
   color: #334155;
@@ -695,9 +719,9 @@
   display: block;
 }
 
-.prj-modal-body-pad input,
-.prj-modal-body-pad select,
-.prj-modal-body-pad textarea {
+.prj-detail-modal-body-pad input,
+.prj-detail-modal-body-pad select,
+.prj-detail-modal-body-pad textarea {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid #cbd5e1;
@@ -709,15 +733,15 @@
   transition: border-color 0.15s ease;
 }
 
-.prj-modal-body-pad input:focus,
-.prj-modal-body-pad select:focus,
-.prj-modal-body-pad textarea:focus {
+.prj-detail-modal-body-pad input:focus,
+.prj-detail-modal-body-pad select:focus,
+.prj-detail-modal-body-pad textarea:focus {
   outline: none;
   border-color: #0284c7;
   box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
 }
 
-.prj-modal-footer {
+.prj-detail-modal-footer {
   padding: 14px 24px;
   border-top: 1px solid #f1f5f9;
   background-color: #f8fafc;
@@ -852,333 +876,352 @@
   margin-top: 2px;
 }
 
-/* ============================================================
-   CBE – Project Detail Overview (Figma Fidelity)
-   ============================================================ */
+/* ════════════════════════════════════════════════════════════
+   OVERVIEW TAB  (ov-*)
+   ════════════════════════════════════════════════════════════ */
 
-.prj-overview-figma-grid {
+.ov-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  animation: fadeIn 0.25s ease;
 }
 
-.prj-overview-top-row {
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Rows ── */
+.ov-top-row {
   display: grid;
-  grid-template-columns: minmax(160px, 0.85fr) minmax(0, 1.4fr) minmax(0, 1.2fr);
-  gap: 20px;
+  grid-template-columns: 200px 1fr 1fr;
+  gap: 16px;
 }
 
-.prj-overview-bottom-row {
+.ov-bottom-row {
   display: grid;
-  grid-template-columns: 1.8fr 1fr;
-  gap: 20px;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
 }
 
-@media (max-width: 1024px) {
-  .prj-overview-top-row {
-    grid-template-columns: 1fr;
-  }
-  .prj-overview-bottom-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* ── Circular Gauge Box ── */
-.prj-gauge-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+/* ── Base card ── */
+.ov-card {
+  background: #fff;
+  border: 1px solid #e8edf3;
   border-radius: 12px;
-  padding: 24px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.ov-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  margin-bottom: 16px;
+}
+
+/* ── Card 1: Circular progress ── */
+.ov-card-progress {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  gap: 0;
   position: relative;
+  padding: 24px 16px;
 }
 
-.prj-gauge-circle-wrap {
-  position: relative;
+.ov-progress-svg {
   width: 130px;
   height: 130px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-.prj-gauge-center-content {
+.ov-progress-center {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   text-align: center;
+  pointer-events: none;
 }
 
-.prj-gauge-value {
-  font-size: 26px;
+.ov-progress-pct {
+  font-size: 22px;
   font-weight: 700;
   color: #0f172a;
-  line-height: 1.1;
+  line-height: 1;
 }
 
-.prj-gauge-subtext {
-  font-size: 11px;
+.ov-progress-lbl {
+  font-size: 10px;
   color: #64748b;
-  margin-top: 3px;
-  font-weight: 500;
+  margin-top: 4px;
+  white-space: nowrap;
 }
 
-/* ── Informations Card ── */
-.prj-info-box-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 20px 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+/* ── Card 2: Info table ── */
+.ov-info-table {
+  width: 100%;
+  border-collapse: collapse;
 }
 
-.prj-info-box-title {
-  font-size: 15px;
+.ov-info-table tr + tr td {
+  border-top: 1px solid #f1f5f9;
+}
+
+.ov-info-label {
+  font-size: 12px;
+  color: #94a3b8;
+  padding: 8px 0;
+  width: 90px;
+  vertical-align: top;
+}
+
+.ov-info-value {
+  font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
-  margin: 0 0 16px 0;
+  color: #0f172a;
+  padding: 8px 0 8px 8px;
+  text-align: right;
 }
 
-.prj-info-box-rows {
+/* ── Card 3: Volets actifs ── */
+.ov-volets-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
-.prj-info-box-row {
+.ov-volet-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 13px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.prj-info-box-row:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.prj-info-box-label {
-  color: #64748b;
-  font-weight: 400;
-}
-
-.prj-info-box-val {
-  color: #0f172a;
-  font-weight: 600;
-}
-
-/* ── Active Volets / Team Card ── */
-.prj-volets-box-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 20px 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-.prj-volet-mini-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 14px;
-  border: 1px solid #e2e8f0;
+  padding: 10px 12px;
+  border: 1px solid #e8edf3;
   border-radius: 8px;
-  margin-bottom: 10px;
-  transition: all 0.15s ease;
-  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 }
 
-.prj-volet-mini-item:hover {
-  border-color: #0284c7;
-  background-color: #f8fafc;
+.ov-volet-row:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
 }
 
-.prj-volet-mini-left {
+.ov-volet-row-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
-.prj-volet-mini-icon {
-  width: 36px;
-  height: 36px;
+.ov-volet-icon {
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #eff6ff;
-  color: #0284c7;
+  flex-shrink: 0;
 }
 
-.prj-volet-mini-icon.partner {
-  background-color: #f0fdf4;
+.ov-volet-icon.client {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.ov-volet-icon.partner {
+  background: #f0fdf4;
   color: #16a34a;
 }
 
-.prj-volet-mini-title {
-  font-size: 13.5px;
+.ov-volet-name {
+  font-size: 13px;
   font-weight: 600;
-  color: #0f172a;
 }
 
-.prj-volet-mini-sub {
-  font-size: 12px;
-  color: #64748b;
+.ov-volet-name.client { color: #1d4ed8; }
+.ov-volet-name.partner { color: #15803d; }
+
+.ov-volet-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 1px;
 }
 
-.prj-volet-mini-right {
+.ov-volet-row-right {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-/* ── Stepper Horizonal Card (Figma style) ── */
-.prj-stepper-box-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+.ov-status-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
   border-radius: 12px;
-  padding: 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  white-space: nowrap;
 }
 
-.prj-h-stepper-container {
+.ov-status-pill.encours {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.ov-chevron {
+  font-size: 16px;
+  color: #94a3b8;
+}
+
+.ov-empty-msg {
+  font-size: 12.5px;
+  color: #94a3b8;
+  text-align: center;
+  padding: 12px 0;
+}
+
+/* ── Card Workflow stepper (horizontal) ── */
+.ov-card-workflow {
+  min-height: 140px;
+}
+
+.ov-stepper {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: relative;
-  margin: 30px 20px 20px 20px;
+  align-items: flex-start;
+  gap: 0;
+  overflow-x: auto;
+  padding-bottom: 4px;
 }
 
-.prj-h-stepper-line {
-  position: absolute;
-  top: 16px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background-color: #e2e8f0;
-  z-index: 1;
-}
-
-.prj-h-stepper-line-fill {
-  height: 100%;
-  background-color: #10b981;
-  transition: width 0.3s ease;
-}
-
-.prj-h-step-node {
-  position: relative;
-  z-index: 2;
+.ov-step-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: #ffffff;
+  flex: 1;
+  min-width: 70px;
 }
 
-.prj-h-step-circle {
-  width: 34px;
-  height: 34px;
+.ov-step-track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  justify-content: center;
+  position: relative;
+}
+
+.ov-step-circle {
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 8px;
-  border: 2px solid transparent;
-  background: #ffffff;
-}
-
-.prj-h-step-circle.done {
-  background-color: #10b981;
-  color: #ffffff;
-}
-
-.prj-h-step-circle.current {
-  background-color: #0284c7;
-  color: #ffffff;
-  box-shadow: 0 0 0 4px #e0f2fe;
-}
-
-.prj-h-step-circle.future {
-  background-color: #f1f5f9;
-  color: #94a3b8;
-  border-color: #cbd5e1;
-}
-
-.prj-h-step-name {
   font-size: 12px;
-  font-weight: 500;
-  color: #475569;
-  text-align: center;
-  white-space: nowrap;
+  font-weight: 700;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 1;
+  transition: all 0.3s ease;
 }
 
-/* ── Prochaine Echéance Card ── */
-.prj-deadline-box-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+.ov-step-circle.done {
+  background: #22c55e;
+  color: #fff;
+  border: 2px solid #22c55e;
+}
+
+.ov-step-circle.current {
+  background: #2563eb;
+  color: #fff;
+  border: 2px solid #2563eb;
+  box-shadow: 0 0 0 4px rgba(37,99,235,0.15);
+}
+
+.ov-step-circle.future {
+  background: #fff;
+  color: #94a3b8;
+  border: 2px solid #cbd5e1;
+}
+
+.ov-step-num {
+  font-size: 11px;
+}
+
+.ov-step-line {
+  flex: 1;
+  height: 2px;
+  background: #e2e8f0;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% - 32px);
+  transform: translateY(-50%);
+  z-index: 0;
+}
+
+.ov-step-line.done {
+  background: #22c55e;
+}
+
+.ov-step-label {
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 8px;
+  max-width: 80px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Card Deadline ── */
+.ov-card-deadline {
+  min-height: 140px;
   display: flex;
   flex-direction: column;
 }
 
-.prj-deadline-item {
+.ov-deadline-content {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
-.prj-deadline-badge {
-  width: 54px;
-  height: 54px;
+.ov-deadline-date {
+  background: #2563eb;
+  color: #fff;
   border-radius: 10px;
-  background-color: #eff6ff;
-  border: 1px solid #bfdbfe;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: #0284c7;
+  width: 52px;
+  padding: 6px 4px;
+  text-align: center;
   flex-shrink: 0;
 }
 
-.prj-deadline-day {
-  font-size: 20px;
+.ov-deadline-day {
+  font-size: 22px;
   font-weight: 700;
   line-height: 1;
 }
 
-.prj-deadline-month {
+.ov-deadline-month {
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
-.prj-deadline-content {
-  flex: 1;
-}
-
-.prj-deadline-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.prj-deadline-sub {
-  font-size: 12px;
-  color: #64748b;
+  font-weight: 600;
+  letter-spacing: 0.05em;
   margin-top: 2px;
 }
 
+.ov-deadline-info {
+  flex: 1;
+}
 
+.ov-deadline-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.ov-deadline-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+}

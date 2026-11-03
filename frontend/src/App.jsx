@@ -71,7 +71,9 @@ function getViewFromPath(path, user) {
 export default function App() {
   const [currentUser, setCurrentUser] = useState(() => {
     try {
+      const token = localStorage.getItem('token');
       const stored = localStorage.getItem('user');
+      if (!token) return null;
       return stored ? JSON.parse(stored) : null;
     } catch {
       return null;
@@ -81,8 +83,9 @@ export default function App() {
   const [view, setView] = useState(() => {
     let initialUser = null;
     try {
+      const token = localStorage.getItem('token');
       const stored = localStorage.getItem('user');
-      if (stored) initialUser = JSON.parse(stored);
+      if (token && stored) initialUser = JSON.parse(stored);
     } catch {
       // ignore
     }

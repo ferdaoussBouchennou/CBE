@@ -5,7 +5,9 @@ import com.spring.backend.dto.partner.PartnerResponse;
 import com.spring.backend.dto.partner.UpdatePartnerRequest;
 import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
+import com.spring.backend.repository.VoletRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class PartnerServiceTest {
@@ -34,6 +37,15 @@ class PartnerServiceTest {
 
     @Mock
     private EmailService emailService;
+
+    @Mock
+    private ProjetRepository projetRepository;
+
+    @Mock
+    private VoletRepository voletRepository;
+
+    @Mock
+    private JournalAuditService journalAuditService;
 
     @InjectMocks
     private PartnerService partnerService;
@@ -78,6 +90,8 @@ class PartnerServiceTest {
                 .createdAt(LocalDateTime.now())
                 .updatedAt(LocalDateTime.now())
                 .build();
+
+        lenient().when(projetRepository.countByPartenaireId(any())).thenReturn(0L);
     }
 
     @Test
@@ -93,6 +107,7 @@ class PartnerServiceTest {
         when(utilisateurRepository.existsByEmail("karim@partner.com")).thenReturn(false);
         when(passwordEncoder.encode(any())).thenReturn("hashed_temp_pwd");
         when(utilisateurRepository.save(any(Utilisateur.class))).thenReturn(partner);
+        when(projetRepository.countByPartenaireId(any())).thenReturn(0L);
 
         PartnerResponse response = partnerService.createPartner(admin, request);
 
@@ -136,7 +151,7 @@ class PartnerServiceTest {
                 .raisonSociale("Design Studio SARL")
                 .build();
 
-        assertThrows(IllegalStateException.class, () -> partnerService.createPartner(nonAdmin, request));
+        assertThrows(SecurityException.class, () -> partnerService.createPartner(nonAdmin, request));
     }
 
     @Test

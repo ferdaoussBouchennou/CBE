@@ -3,6 +3,7 @@ package com.spring.backend.service;
 import com.spring.backend.dto.ClientRequestDto;
 import com.spring.backend.dto.ClientResponseDto;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,15 +20,35 @@ import java.util.stream.Collectors;
 public class ClientService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final ProjetRepository projetRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
+    private final JournalAuditService journalAuditService;
 
     /**
      * Récupère la liste de tous les clients appartenant à l'entreprise de l'Admin connecté.
      */
     @Transactional(readOnly = true)
     public List<ClientResponseDto> getAllClients(Utilisateur currentUser) {
-        verifyAdminAccess(currentUser);
+        return getAllClients(currentUser, false);
+    }
+
+    /**
+     * @param assignable si true, le manager peut lire l'annuaire pour rattacher un client à un nouveau projet.
+     *                   La page Clients reste cloisonnée aux projets qui lui sont assignés.
+     */
+    @Transactional(readOnly = true)
+    public List<ClientResponseDto> getAllClients(Utilisateur currentUser, boolean assignable) {
+        verifyEnterpriseAccess(currentUser);
         Long entrepriseId = currentUser.getEntreprise().getId();
+
+        if (isManager(currentUser) && !assignable) {
+            return projetRepository.findDistinctClientsByManagerId(currentUser.getId())
+                    .stream()
+                    .map(this::toResponseDto)
+                    .collect(Collectors.toList());
+        }
+
         return utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "CLIENT")
                 .stream()
                 .map(this::toResponseDto)
@@ -39,8 +60,9 @@ public class ClientService {
      */
     @Transactional(readOnly = true)
     public ClientResponseDto getClientById(Long clientId, Utilisateur currentUser) {
-        verifyAdminAccess(currentUser);
+        verifyEnterpriseAccess(currentUser);
         Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
+        assertManagerCanSeeClient(currentUser, clientId);
         return toResponseDto(client);
     }
 
@@ -83,7 +105,24 @@ public class ClientService {
 
         Utilisateur saved = utilisateurRepository.save(client);
 
-        // On renvoie le mot de passe temporaire en clair à l'Admin pour communication par email (RG-07)
+        if (request.getProjetId() != null) {
+            projetRepository.findByIdAndEntrepriseId(request.getProjetId(), currentUser.getEntreprise().getId())
+                    .ifPresent(projet -> {
+                        projet.setClient(saved);
+                        projetRepository.save(projet);
+                    });
+        }
+
+        emailService.sendClientCredentials(
+                saved.getEmail(),
+                saved.getPrenom() + " " + saved.getNom(),
+                rawPassword,
+                currentUser.getEntreprise().getNom()
+        );
+
+        journalAuditService.logUserAction(currentUser, request.getProjetId(), null, "CLIENT_CREE", "CLIENT",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
+
         return toResponseDtoWithTempPassword(saved, rawPassword);
     }
 
@@ -112,6 +151,8 @@ public class ClientService {
         client.setRaisonSociale(request.getRaisonSociale().trim());
 
         Utilisateur updated = utilisateurRepository.save(client);
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_MODIFIE", "CLIENT",
+                updated.getId(), updated.getPrenom() + " " + updated.getNom() + " — " + updated.getEmail());
         return toResponseDto(updated);
     }
 
@@ -127,6 +168,9 @@ public class ClientService {
         client.setActif(newStatus);
 
         Utilisateur updated = utilisateurRepository.save(client);
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_STATUT", "CLIENT",
+                updated.getId(), updated.getPrenom() + " " + updated.getNom()
+                        + " → " + (Boolean.TRUE.equals(updated.getActif()) ? "actif" : "inactif"));
         return toResponseDto(updated);
     }
 
@@ -145,6 +189,17 @@ public class ClientService {
         client.setMdpTempExpireAt(LocalDateTime.now().plusDays(7));
 
         Utilisateur updated = utilisateurRepository.save(client);
+
+        emailService.sendClientCredentials(
+                updated.getEmail(),
+                updated.getPrenom() + " " + updated.getNom(),
+                newTempPassword,
+                currentUser.getEntreprise().getNom()
+        );
+
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_MDP_REINITIALISE", "CLIENT",
+                updated.getId(), updated.getPrenom() + " " + updated.getNom() + " — " + updated.getEmail());
+
         return toResponseDtoWithTempPassword(updated, newTempPassword);
     }
 
@@ -153,16 +208,33 @@ public class ClientService {
                 .orElseThrow(() -> new IllegalArgumentException("Client introuvable ou vous n'avez pas accès à ce compte."));
     }
 
-    private void verifyAdminAccess(Utilisateur user) {
+    private void verifyEnterpriseAccess(Utilisateur user) {
         if (user == null) {
             throw new IllegalStateException("Utilisateur non authentifié.");
         }
         if (user.getEntreprise() == null) {
             throw new IllegalStateException("Aucune entreprise associée à cet utilisateur.");
         }
+        if (!"ENTREPRISE".equalsIgnoreCase(user.getRole())) {
+            throw new SecurityException("Accès refusé : réservé aux membres de l'entreprise.");
+        }
+    }
+
+    private boolean isManager(Utilisateur user) {
+        return user != null && "MANAGER".equalsIgnoreCase(user.getProfil());
+    }
+
+    private void assertManagerCanSeeClient(Utilisateur user, Long clientId) {
+        if (!isManager(user)) return;
+        if (!projetRepository.existsByManagerIdAndClientId(user.getId(), clientId)) {
+            throw new SecurityException("Accès refusé : ce client n'est rattaché à aucun de vos projets.");
+        }
+    }
+
+    private void verifyAdminAccess(Utilisateur user) {
+        verifyEnterpriseAccess(user);
         // RG-07 & RG-15 : Seul l'Admin gère les comptes clients
-        boolean isAdmin = "ENTREPRISE".equalsIgnoreCase(user.getRole())
-                && "ADMIN".equalsIgnoreCase(user.getProfil());
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getProfil());
         if (!isAdmin) {
             throw new SecurityException("Accès refusé : seul l'administrateur de l'entreprise peut gérer les clients.");
         }
@@ -188,6 +260,7 @@ public class ClientService {
                 .mdpTempExpireAt(u.getMdpTempExpireAt())
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())
+                .nbProjets((int) projetRepository.countByClientId(u.getId()))
                 .tempPassword(tempPassword)
                 .build();
     }

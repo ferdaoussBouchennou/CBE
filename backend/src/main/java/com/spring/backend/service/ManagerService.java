@@ -28,6 +28,7 @@ public class ManagerService {
     private final ProjetRepository projetRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final JournalAuditService journalAuditService;
 
     private static final String CHAR_LOWER = "abcdefghjkmnpqrstuvwxyz";
     private static final String CHAR_UPPER = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -67,21 +68,12 @@ public class ManagerService {
             prenom = "Collaborateur";
         }
 
-        // 2. Résolution Email
         String email = request.getEmail() != null ? request.getEmail().trim().toLowerCase() : "";
         if (email.isBlank()) {
-            String safePrefix = (prenom + "." + nom).toLowerCase().replaceAll("[^a-z0-9]", "");
-            String entDomain = entreprise.getNom().toLowerCase().replaceAll("[^a-z0-9]", "");
-            email = safePrefix + "@" + (entDomain.isBlank() ? "cbe" : entDomain) + ".ma";
-            int counter = 1;
-            while (utilisateurRepository.existsByEmail(email)) {
-                email = safePrefix + counter + "@" + entDomain + ".ma";
-                counter++;
-            }
-        } else {
-            if (utilisateurRepository.existsByEmail(email)) {
-                throw new IllegalArgumentException("Cet email est déjà utilisé par un autre compte.");
-            }
+            throw new IllegalArgumentException("L'adresse email est obligatoire.");
+        }
+        if (utilisateurRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("Cet email est déjà utilisé par un autre compte.");
         }
 
         // 3. Génération du mot de passe temporaire sécurisé
@@ -124,12 +116,11 @@ public class ManagerService {
                 entreprise.getNom()
         );
 
+        journalAuditService.logUserAction(admin, request.getProjetId(), null, "MANAGER_CREE", "MANAGER",
+                manager.getId(), manager.getPrenom() + " " + manager.getNom() + " — " + manager.getEmail());
+
         ManagerResponse response = toManagerResponse(manager);
         response.setTempPassword(rawPassword);
-        response.setDescription(request.getDescription());
-        response.setDateEcheance(request.getDateEcheance());
-        response.setPriorite(request.getPriorite());
-        response.setResponsable(request.getResponsable());
         return response;
     }
 
@@ -215,12 +206,9 @@ public class ManagerService {
         }
 
         Utilisateur saved = utilisateurRepository.save(manager);
-        ManagerResponse res = toManagerResponse(saved);
-        res.setDescription(request.getDescription());
-        res.setDateEcheance(request.getDateEcheance());
-        res.setPriorite(request.getPriorite());
-        res.setResponsable(request.getResponsable());
-        return res;
+        journalAuditService.logUserAction(admin, request.getProjetId(), null, "MANAGER_MODIFIE", "MANAGER",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
+        return toManagerResponse(saved);
     }
 
     /**
@@ -233,6 +221,9 @@ public class ManagerService {
 
         manager.setActif(actif);
         manager = utilisateurRepository.save(manager);
+        journalAuditService.logUserAction(admin, null, null, "MANAGER_STATUT", "MANAGER",
+                manager.getId(), manager.getPrenom() + " " + manager.getNom()
+                        + " → " + (actif ? "actif" : "inactif"));
         return toManagerResponse(manager);
     }
 
@@ -259,6 +250,8 @@ public class ManagerService {
 
         ManagerResponse response = toManagerResponse(manager);
         response.setTempPassword(newTempPassword);
+        journalAuditService.logUserAction(admin, null, null, "MANAGER_MDP_REINITIALISE", "MANAGER",
+                manager.getId(), manager.getPrenom() + " " + manager.getNom() + " — " + manager.getEmail());
         return response;
     }
 
@@ -270,6 +263,7 @@ public class ManagerService {
         verifyAdminAccess(admin);
         Utilisateur manager = findManagerOrThrow(admin, id);
 
+        String cible = manager.getPrenom() + " " + manager.getNom() + " — " + manager.getEmail();
         long count = projetRepository.countByManagerId(id);
         if (count > 0) {
             // Désactivation logique pour préserver l'intégrité des projets rattachés (RG-04, RG-10)
@@ -278,6 +272,7 @@ public class ManagerService {
         } else {
             utilisateurRepository.delete(manager);
         }
+        journalAuditService.logUserAction(admin, null, null, "MANAGER_SUPPRIME", "MANAGER", id, cible);
     }
 
     private Utilisateur findManagerOrThrow(Utilisateur admin, Long managerId) {

@@ -31,6 +31,8 @@ public class HistoriqueController {
             Utilisateur user = resolveUser(principal, authHeader);
             List<AuditResponse> list = journalAuditService.getHistoriqueEntreprise(user);
             return ResponseEntity.ok(list);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur: " + e.getMessage()));
@@ -46,6 +48,8 @@ public class HistoriqueController {
             Utilisateur user = resolveUser(principal, authHeader);
             List<AuditResponse> list = journalAuditService.getHistoriqueByProject(user, projetId);
             return ResponseEntity.ok(list);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

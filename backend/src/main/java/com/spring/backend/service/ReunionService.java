@@ -41,9 +41,24 @@ public class ReunionService {
                     .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
         }
 
-        // Find CLIENT volet of the project
-        Volet voletClient = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
-                .orElse(null);
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+            if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné à ce projet.");
+            }
+        }
+
+        Volet volet = null;
+        if (req.getVoletId() != null) {
+            volet = voletRepository.findById(req.getVoletId()).orElse(null);
+            if (volet != null && (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId()))) {
+                throw new IllegalArgumentException("Le volet sélectionné n'appartient pas à ce projet.");
+            }
+        }
+        if (volet == null) {
+            String voletType = "PARTENAIRE".equalsIgnoreCase(req.getVoletType()) ? "PARTENAIRE" : "CLIENT";
+            volet = voletRepository.findByProjetIdAndType(projet.getId(), voletType)
+                    .orElse(voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT").orElse(null));
+        }
 
         // Calculate dateFin if not provided
         LocalDateTime dateFin = req.getDateFin();
@@ -53,7 +68,7 @@ public class ReunionService {
 
         Reunion reunion = Reunion.builder()
                 .projet(projet)
-                .volet(voletClient)
+                .volet(volet)
                 .titre(req.getTitre())
                 .description(req.getDescription())
                 .dateDebut(req.getDateDebut())
@@ -66,17 +81,21 @@ public class ReunionService {
                 .build();
 
         final Reunion savedReunion = reunionRepository.save(reunion);
+        final Volet savedVolet = volet;
 
-        java.util.LinkedHashSet<Long> participantIds = new java.util.LinkedHashSet<>();
+        java.util.LinkedHashSet<Long> inviteIds = new java.util.LinkedHashSet<>();
         if (req.getParticipantIds() != null) {
-            participantIds.addAll(req.getParticipantIds());
+            inviteIds.addAll(req.getParticipantIds());
         }
         if (projet.getClient() != null) {
-            participantIds.add(projet.getClient().getId());
+            inviteIds.add(projet.getClient().getId());
         }
-        participantIds.remove(currentUser.getId());
+        if (savedVolet != null && savedVolet.getPartenaire() != null) {
+            inviteIds.add(savedVolet.getPartenaire().getId());
+        }
+        inviteIds.remove(currentUser.getId());
 
-        for (Long userId : participantIds) {
+        for (Long userId : inviteIds) {
             utilisateurRepository.findById(userId).ifPresent(user -> {
                 ReunionParticipant participant = ReunionParticipant.builder()
                         .id(new ReunionParticipantId(savedReunion.getId(), user.getId()))
@@ -89,17 +108,9 @@ public class ReunionService {
         }
 
         // Log action
-        journalAuditService.logAction(
-                currentUser.getEntreprise().getId(),
-                currentUser.getId(),
-                projet.getId(),
-                voletClient != null ? voletClient.getId() : null,
-                "REUNION_CREEE",
-                "REUNION",
-                savedReunion.getId(),
-                "{\"titre\":\"" + req.getTitre() + "\"}",
-                null
-        );
+        journalAuditService.logUserAction(currentUser, projet.getId(),
+                volet != null ? volet.getId() : null,
+                "REUNION_CREEE", "REUNION", savedReunion.getId(), req.getTitre());
 
         return toResponse(reunionRepository.findById(savedReunion.getId()).orElse(savedReunion));
     }
@@ -180,6 +191,8 @@ public class ReunionService {
         }
 
         Reunion saved = reunionRepository.save(reunion);
+        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
+                "REUNION_MODIFIEE", "REUNION", saved.getId(), saved.getTitre());
         return toResponse(saved);
     }
 
@@ -194,6 +207,8 @@ public class ReunionService {
 
         reunion.setStatut("ANNULEE");
         reunionRepository.save(reunion);
+        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
+                "REUNION_MODIFIEE", "REUNION", reunion.getId(), reunion.getTitre() + " → annulée");
     }
 
     @Transactional
@@ -207,6 +222,8 @@ public class ReunionService {
 
         participant.setReponse(reponse);
         reunionParticipantRepository.save(participant);
+        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
+                "REUNION_REPONSE", "REUNION", reunion.getId(), reunion.getTitre() + " → " + reponse);
 
         return toResponse(reunion);
     }
@@ -217,6 +234,16 @@ public class ReunionService {
         if ("CLIENT".equals(role)) {
             return reunionRepository.findByClientIdOrParticipant(currentUser.getId())
                     .stream().map(this::toResponse).collect(Collectors.toList());
+        }
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil()) || "MANAGER".equalsIgnoreCase(role)) {
+            return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
+                    .stream()
+                    .filter(reunion -> (reunion.getProjet() != null && reunion.getProjet().getManager() != null && reunion.getProjet().getManager().getId().equals(currentUser.getId()))
+                            || (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId()))
+                            || (reunion.getParticipants() != null && reunion.getParticipants().stream().anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()))))
+                    .map(this::toResponse)
+                    .collect(Collectors.toList());
+        }
         }
         return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
                 .stream().map(this::toResponse).collect(Collectors.toList());
@@ -235,11 +262,31 @@ public class ReunionService {
                         .build())
                 .collect(Collectors.toList());
 
+        Volet volet = reunion.getVolet();
+        String voletType = volet != null && volet.getType() != null ? volet.getType() : "CLIENT";
+        String voletNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? "Volet partenaire" : "Volet client";
+        String clientNom = reunion.getProjet().getClient() != null
+                ? (reunion.getProjet().getClient().getRaisonSociale() != null
+                    ? reunion.getProjet().getClient().getRaisonSociale()
+                    : (reunion.getProjet().getClient().getPrenom() + " " + reunion.getProjet().getClient().getNom()).trim())
+                : null;
+        String partenaireNom = (volet != null && volet.getPartenaire() != null)
+                ? (volet.getPartenaire().getRaisonSociale() != null
+                    ? volet.getPartenaire().getRaisonSociale()
+                    : (volet.getPartenaire().getPrenom() + " " + volet.getPartenaire().getNom()).trim())
+                : null;
+        String avecNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? partenaireNom : clientNom;
+
         return ReunionResponse.builder()
                 .id(reunion.getId())
                 .projetId(reunion.getProjet().getId())
                 .projetNom(reunion.getProjet().getNom())
-                .voletId(reunion.getVolet() != null ? reunion.getVolet().getId() : null)
+                .voletId(volet != null ? volet.getId() : null)
+                .voletType(voletType)
+                .voletNom(voletNom)
+                .avecNom(avecNom)
+                .clientNom(clientNom)
+                .partenaireNom(partenaireNom)
                 .titre(reunion.getTitre())
                 .description(reunion.getDescription())
                 .dateDebut(reunion.getDateDebut())

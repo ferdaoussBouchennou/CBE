@@ -52,6 +52,22 @@ public class ProjectController {
         }
     }
 
+    @GetMapping("/next-code")
+    public ResponseEntity<?> getNextProjectCode(
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            return ResponseEntity.ok(Map.of("code", projectService.suggestNextCode(currentUser)));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur génération du code projet: " + e.getMessage()));
+        }
+    }
+
     /**
      * 2. GET /api/projects/{id}
      * Récupère les détails complets d'un projet avec ses volets et étapes

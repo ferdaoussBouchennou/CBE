@@ -21,6 +21,7 @@ public class PartnerResponse {
     private String role;
     private Boolean actif;
     private Boolean mustChangePassword;
+    private Integer nbProjets;
     private Long entrepriseId;
     private Long createdBy;
     private LocalDateTime mdpTempExpireAt;

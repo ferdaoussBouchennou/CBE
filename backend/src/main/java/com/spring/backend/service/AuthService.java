@@ -25,6 +25,7 @@ public class AuthService {
     private final UtilisateurRepository utilisateurRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final JournalAuditService journalAuditService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -78,6 +79,8 @@ public class AuthService {
                 .derniereConnexion(LocalDateTime.now())
                 .build();
         admin = utilisateurRepository.save(admin);
+        journalAuditService.logUserAction(admin, null, null, "INSCRIPTION", "ENTREPRISE",
+                entreprise.getId(), entreprise.getNom());
 
         // 5. Générer le JWT
         String token = jwtService.generateToken(admin);
@@ -105,6 +108,7 @@ public class AuthService {
 
         user.setDerniereConnexion(LocalDateTime.now());
         utilisateurRepository.save(user);
+        journalAuditService.logUserAction(user, null, null, "CONNEXION", "UTILISATEUR", user.getId(), user.getEmail());
 
         String token = jwtService.generateToken(user);
 

@@ -1,10 +1,10 @@
-// src/pages/partners/PartnersPage.jsx
-// Page de gestion des partenaires fidèle à la maquette Espace Entreprise CBE
+import Navbar from '../../components/Navbar';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchPartners, togglePartnerStatus } from '../../api/partners';
 import PartnerModal from './PartnerModal';
 import ResetPasswordModal from './ResetPasswordModal';
 import Icon from '../../components/Icon';
+import '../projects/projects.css';
 import './partners.css';
 
 /* ─── Initials Generator ─── */
@@ -93,13 +93,13 @@ function ConfirmToggleModal({ partner, onClose, onConfirm, loading }) {
 
 /* ─── Main Component ─── */
 export default function PartnersPage({ user, onLogout }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   const [partners, setPartners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterActif, setFilterActif] = useState(null); // null = Tous, true, false
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [activeMenuId, setActiveMenuId] = useState(null);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Modals
   const [modalCreate, setModalCreate] = useState(false);
@@ -110,7 +110,6 @@ export default function PartnersPage({ user, onLogout }) {
 
   const menuRef = useRef(null);
   const filterRef = useRef(null);
-  const userMenuRef = useRef(null);
 
   /* ─── Data Fetching ─── */
   const loadPartners = useCallback(async () => {
@@ -138,9 +137,6 @@ export default function PartnersPage({ user, onLogout }) {
       }
       if (filterRef.current && !filterRef.current.contains(e.target)) {
         setShowFilterMenu(false);
-      }
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
-        setUserMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -192,11 +188,6 @@ export default function PartnersPage({ user, onLogout }) {
     document.body.removeChild(link);
   };
 
-  // Profile data
-  const adminName = user ? `${user.prenom || ''} ${user.nom || ''}`.trim() : 'Nadia El Mansouri';
-  const adminInitials = user ? `${(user.prenom || 'N')[0]}${(user.nom || 'E')[0]}`.toUpperCase() : 'NE';
-
-  // Filter label
   const filterLabel = useMemo(() => {
     if (filterActif === true) return 'Filtre : Actifs';
     if (filterActif === false) return 'Filtre : Inactifs';
@@ -204,94 +195,34 @@ export default function PartnersPage({ user, onLogout }) {
   }, [filterActif]);
 
   return (
-    <div className="part-page-container">
-      {/* ── Top Header Bar (Faithful to Mockup) ────────────────── */}
-      <header className="part-topbar">
-        {/* Breadcrumb */}
-        <div className="part-breadcrumb">
-          <span className="crumb-root">Entreprise</span>
-          <span className="crumb-separator">&gt;</span>
-          <span className="crumb-current">Partenaires</span>
-        </div>
+    <div className="projects-page-container">
+      <Navbar currentTitle="Partenaires" user={user} onLogout={onLogout} />
 
-        {/* Right side actions */}
-        <div className="part-topbar-actions">
-          {/* Global Search Bar with ⌘ K */}
-          <div className="part-global-search">
-            <span className="search-icon">
-              <Icon name="search" size={15} />
-            </span>
-            <input
-              type="text"
-              placeholder="Rechercher dans CBE..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="shortcut-badge">⌘ K</span>
-          </div>
-
-          {/* Notifications button */}
-          <button className="part-icon-btn-header" title="Notifications" aria-label="Notifications">
-            <Icon name="bell" size={17} />
-            <span className="part-notification-dot" />
-          </button>
-
-          {/* User Profile dropdown */}
-          <div
-            ref={userMenuRef}
-            className="part-user-profile"
-            onClick={() => setUserMenuOpen(!userMenuOpen)}
-            title="Profil administrateur"
-          >
-            <div className="part-profile-avatar">{adminInitials}</div>
-            <div className="part-profile-info">
-              <span className="part-profile-name">{adminName}</span>
-              <span className="part-profile-role">Admin</span>
-            </div>
-            <Icon name="chevron" size={14} />
-
-            {userMenuOpen && (
-              <div className="part-user-dropdown" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  className="part-dropdown-logout-item"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    onLogout();
-                  }}
-                >
-                  <Icon name="logout" size={15} />
-                  <span>Se déconnecter</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* ── Main Content Area ─────────────────────────────────── */}
-      <main className="part-main-content">
-        {/* Page Title & Add Button Section */}
-        <div className="part-header-section">
-          <div className="part-header-titles">
-            <div className="eyebrow-tag">RÉPERTOIRE</div>
+      <main className="projects-main-content">
+        <div className="projects-header-section">
+          <div className="projects-header-titles">
             <h1>Partenaires</h1>
-            <p>Gérez vos prestataires et leurs volets de collaboration.</p>
+            <p>
+              {isManager
+                ? 'Partenaires rattachés uniquement aux volets de vos projets.'
+                : 'Gérez vos prestataires et leurs volets de collaboration.'}
+            </p>
           </div>
 
-          <button
-            type="button"
-            className="part-btn-primary-add"
-            onClick={() => setModalCreate(true)}
-          >
-            <Icon name="plus" size={16} />
-            <span>Ajouter un partenaire</span>
-          </button>
+          {!isManager && (
+            <button
+              type="button"
+              className="projects-btn-new"
+              onClick={() => setModalCreate(true)}
+            >
+              <Icon name="plus" size={16} />
+              <span>Ajouter un partenaire</span>
+            </button>
+          )}
         </div>
 
-        {/* Toolbar: Search, Filters, Export */}
-        <div className="part-toolbar-row">
-          <div className="part-filter-search">
+        <div className="projects-toolbar">
+          <div className="projects-search-box">
             <span className="search-icon">
               <Icon name="search" size={15} />
             </span>
@@ -301,24 +232,13 @@ export default function PartnersPage({ user, onLogout }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            {search && (
-              <button
-                type="button"
-                className="part-clear-search"
-                onClick={() => setSearch('')}
-                aria-label="Effacer recherche"
-              >
-                ×
-              </button>
-            )}
           </div>
 
-          <div className="part-toolbar-actions">
-            {/* Filter Dropdown */}
-            <div ref={filterRef} style={{ position: 'relative' }}>
+          <div className="projects-toolbar-right">
+            <div ref={filterRef} className="projects-filter-wrapper">
               <button
                 type="button"
-                className="part-btn-secondary-action"
+                className="projects-btn-secondary"
                 onClick={() => setShowFilterMenu(!showFilterMenu)}
               >
                 <Icon name="filter" size={15} />
@@ -326,10 +246,10 @@ export default function PartnersPage({ user, onLogout }) {
               </button>
 
               {showFilterMenu && (
-                <div className="part-filter-dropdown-menu">
+                <div className="projects-filter-menu">
                   <button
                     type="button"
-                    className={`part-filter-dropdown-item ${filterActif === null ? 'active' : ''}`}
+                    className={`projects-filter-item ${filterActif === null ? 'active' : ''}`}
                     onClick={() => {
                       setFilterActif(null);
                       setShowFilterMenu(false);
@@ -339,7 +259,7 @@ export default function PartnersPage({ user, onLogout }) {
                   </button>
                   <button
                     type="button"
-                    className={`part-filter-dropdown-item ${filterActif === true ? 'active' : ''}`}
+                    className={`projects-filter-item ${filterActif === true ? 'active' : ''}`}
                     onClick={() => {
                       setFilterActif(true);
                       setShowFilterMenu(false);
@@ -349,7 +269,7 @@ export default function PartnersPage({ user, onLogout }) {
                   </button>
                   <button
                     type="button"
-                    className={`part-filter-dropdown-item ${filterActif === false ? 'active' : ''}`}
+                    className={`projects-filter-item ${filterActif === false ? 'active' : ''}`}
                     onClick={() => {
                       setFilterActif(false);
                       setShowFilterMenu(false);
@@ -361,10 +281,9 @@ export default function PartnersPage({ user, onLogout }) {
               )}
             </div>
 
-            {/* Export CSV Button */}
             <button
               type="button"
-              className="part-btn-secondary-action"
+              className="projects-btn-secondary"
               onClick={handleExportCSV}
             >
               <Icon name="download" size={15} />
@@ -381,14 +300,27 @@ export default function PartnersPage({ user, onLogout }) {
               <span>Chargement des partenaires...</span>
             </div>
           ) : partners.length === 0 ? (
-            <div className="part-empty-state">
-              <Icon name="partner" size={40} />
+            <div className="projects-empty-state" style={{ marginTop: 0, border: 'none' }}>
+              <div className="projects-empty-icon">
+                <Icon name="partner" size={28} />
+              </div>
               <h3>{search ? 'Aucun résultat trouvé' : 'Aucun partenaire enregistré'}</h3>
               <p>
                 {search
-                  ? `Aucun partenaire ne correspond à "${search}".`
-                  : 'Cliquez sur "Ajouter un partenaire" pour créer le premier prestataire.'}
+                  ? `Aucun partenaire ne correspond à « ${search} ».`
+                  : "Vous n'avez pas encore enregistré de partenaire."}
               </p>
+              {!search && !isManager && (
+                <button
+                  type="button"
+                  className="projects-btn-new"
+                  style={{ margin: '0 auto' }}
+                  onClick={() => setModalCreate(true)}
+                >
+                  <Icon name="plus" size={16} />
+                  <span>Ajouter un partenaire</span>
+                </button>
+              )}
             </div>
           ) : (
             <table className="part-data-table">
@@ -416,7 +348,9 @@ export default function PartnersPage({ user, onLogout }) {
                           <div className="part-org-avatar">{initials}</div>
                           <div className="part-org-details">
                             <span className="part-org-name">{orgName}</span>
-                            <span className="part-org-code">{partnerCode}</span>
+                            <span className="part-org-code">
+                              {partnerCode} • {p.prenom} {p.nom}
+                            </span>
                           </div>
                         </div>
                       </td>
@@ -424,17 +358,17 @@ export default function PartnersPage({ user, onLogout }) {
                       {/* Contact / Spécialité */}
                       <td>
                         <div className="part-contact-cell">
-                          <span className="part-contact-name">
-                            {p.prenom} {p.nom}
-                          </span>
-                          <span className="part-contact-sub">{p.email}</span>
+                          <span className="part-contact-name">{p.email}</span>
+                          {p.telephone && (
+                            <span className="part-contact-sub">{p.telephone}</span>
+                          )}
                         </div>
                       </td>
 
                       {/* Portefeuille / Téléphone */}
                       <td>
                         <div className="part-portefeuille-cell">
-                          {p.telephone || '—'}
+                          {`${p.nbProjets ?? 0} projet${(p.nbProjets ?? 0) > 1 ? 's' : ''}`}
                         </div>
                       </td>
 
@@ -448,19 +382,22 @@ export default function PartnersPage({ user, onLogout }) {
 
                       {/* Actions Menu */}
                       <td>
-                        <div
-                          className="part-row-actions-wrap"
-                          ref={isMenuOpen ? menuRef : null}
-                        >
-                          <button
-                            type="button"
-                            className="part-action-dots-btn"
-                            onClick={() => setActiveMenuId(isMenuOpen ? null : p.id)}
-                            title="Options"
-                            aria-label="Options"
+                        {isManager ? (
+                          <span style={{ color: '#94a3b8', fontSize: 13 }}>—</span>
+                        ) : (
+                          <div
+                            className="part-row-actions-wrap"
+                            ref={isMenuOpen ? menuRef : null}
                           >
-                            <Icon name="more" size={16} />
-                          </button>
+                            <button
+                              type="button"
+                              className="part-action-dots-btn"
+                              onClick={() => setActiveMenuId(isMenuOpen ? null : p.id)}
+                              title="Options"
+                              aria-label="Options"
+                            >
+                              <Icon name="more" size={16} />
+                            </button>
 
                           {isMenuOpen && (
                             <div className="part-actions-dropdown">
@@ -503,7 +440,8 @@ export default function PartnersPage({ user, onLogout }) {
                               </button>
                             </div>
                           )}
-                        </div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

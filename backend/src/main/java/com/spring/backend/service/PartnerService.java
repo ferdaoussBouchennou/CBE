@@ -5,7 +5,9 @@ import com.spring.backend.dto.partner.PartnerResponse;
 import com.spring.backend.dto.partner.UpdatePartnerRequest;
 import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
+import com.spring.backend.repository.VoletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,8 +25,11 @@ import java.util.stream.Collectors;
 public class PartnerService {
 
     private final UtilisateurRepository utilisateurRepository;
+    private final ProjetRepository projetRepository;
+    private final VoletRepository voletRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final JournalAuditService journalAuditService;
 
     private static final String CHAR_LOWER = "abcdefghjkmnpqrstuvwxyz";
     private static final String CHAR_UPPER = "ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -74,13 +79,27 @@ public class PartnerService {
 
         partner = utilisateurRepository.save(partner);
 
-        // Envoi des identifiants par email CBE
+        if (request.getProjetId() != null) {
+            final Utilisateur savedPartner = partner;
+            voletRepository.findByProjetIdAndType(request.getProjetId(), "PARTENAIRE").ifPresent(volet -> {
+                if (volet.getProjet() != null
+                        && volet.getProjet().getEntreprise() != null
+                        && volet.getProjet().getEntreprise().getId().equals(entreprise.getId())) {
+                    volet.setPartenaire(savedPartner);
+                    voletRepository.save(volet);
+                }
+            });
+        }
+
         emailService.sendPartnerCredentials(
                 partner.getEmail(),
                 partner.getPrenom() + " " + partner.getNom(),
                 rawPassword,
                 entreprise.getNom()
         );
+
+        journalAuditService.logUserAction(admin, request.getProjetId(), null, "PARTENAIRE_CREE", "PARTENAIRE",
+                partner.getId(), partner.getPrenom() + " " + partner.getNom() + " — " + partner.getEmail());
 
         PartnerResponse response = toPartnerResponse(partner);
         response.setTempPassword(rawPassword);
@@ -92,10 +111,16 @@ public class PartnerService {
      */
     @Transactional(readOnly = true)
     public List<PartnerResponse> getAllPartners(Utilisateur admin, String search, Boolean actif) {
-        verifyAdminAccess(admin);
+        return getAllPartners(admin, search, actif, false);
+    }
+
+    public List<PartnerResponse> getAllPartners(Utilisateur admin, String search, Boolean actif, boolean assignable) {
+        verifyEnterpriseAccess(admin);
         Long entrepriseId = admin.getEntreprise().getId();
 
-        List<Utilisateur> partners = utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "PARTENAIRE");
+        List<Utilisateur> partners = (isManager(admin) && !assignable)
+                ? projetRepository.findDistinctPartenairesByManagerId(admin.getId())
+                : utilisateurRepository.findByEntrepriseIdAndRoleOrderByCreatedAtDesc(entrepriseId, "PARTENAIRE");
 
         return partners.stream()
                 .filter(p -> {
@@ -121,8 +146,9 @@ public class PartnerService {
      */
     @Transactional(readOnly = true)
     public PartnerResponse getPartnerById(Utilisateur admin, Long partnerId) {
-        verifyAdminAccess(admin);
+        verifyEnterpriseAccess(admin);
         Utilisateur partner = findPartnerOrThrow(admin, partnerId);
+        assertManagerCanSeePartner(admin, partnerId);
         return toPartnerResponse(partner);
     }
 
@@ -153,6 +179,8 @@ public class PartnerService {
         partner.setRaisonSociale(request.getRaisonSociale().trim());
 
         Utilisateur saved = utilisateurRepository.save(partner);
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_MODIFIE", "PARTENAIRE",
+                saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
         return toPartnerResponse(saved);
     }
 
@@ -166,6 +194,9 @@ public class PartnerService {
 
         partner.setActif(actif);
         partner = utilisateurRepository.save(partner);
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_STATUT", "PARTENAIRE",
+                partner.getId(), partner.getPrenom() + " " + partner.getNom()
+                        + " → " + (actif ? "actif" : "inactif"));
         return toPartnerResponse(partner);
     }
 
@@ -192,6 +223,8 @@ public class PartnerService {
 
         PartnerResponse response = toPartnerResponse(partner);
         response.setTempPassword(newTempPassword);
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_MDP_REINITIALISE", "PARTENAIRE",
+                partner.getId(), partner.getPrenom() + " " + partner.getNom() + " — " + partner.getEmail());
         return response;
     }
 
@@ -201,11 +234,32 @@ public class PartnerService {
                 .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable ou non autorisé (ID : " + partnerId + ")."));
     }
 
-    private void verifyAdminAccess(Utilisateur user) {
+    private void verifyEnterpriseAccess(Utilisateur user) {
         if (user == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
-        boolean isAdmin = "ENTREPRISE".equalsIgnoreCase(user.getRole()) && "ADMIN".equalsIgnoreCase(user.getProfil());
+        if (user.getEntreprise() == null) {
+            throw new IllegalStateException("L'utilisateur n'est rattaché à aucune entreprise.");
+        }
+        if (!"ENTREPRISE".equalsIgnoreCase(user.getRole())) {
+            throw new SecurityException("Action réservée aux membres de l'entreprise.");
+        }
+    }
+
+    private boolean isManager(Utilisateur user) {
+        return user != null && "MANAGER".equalsIgnoreCase(user.getProfil());
+    }
+
+    private void assertManagerCanSeePartner(Utilisateur user, Long partnerId) {
+        if (!isManager(user)) return;
+        if (projetRepository.countPartenaireOnManagerProjects(user.getId(), partnerId) == 0) {
+            throw new SecurityException("Accès refusé : ce partenaire n'est rattaché à aucun de vos projets.");
+        }
+    }
+
+    private void verifyAdminAccess(Utilisateur user) {
+        verifyEnterpriseAccess(user);
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(user.getProfil());
         if (!isAdmin) {
             throw new IllegalStateException("Action réservée aux administrateurs de l'entreprise.");
         }
@@ -251,6 +305,7 @@ public class PartnerService {
                 .derniereConnexion(u.getDerniereConnexion())
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())
+                .nbProjets((int) projetRepository.countByPartenaireId(u.getId()))
                 .build();
     }
 }

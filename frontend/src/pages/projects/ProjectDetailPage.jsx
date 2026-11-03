@@ -11,6 +11,9 @@ export default function ProjectDetailPage({
   onProjectUpdated,
   currentUser
 }) {
+  const canSeeProjectHistory = ['ADMIN', 'MANAGER'].includes(
+    (currentUser?.profil || '').toUpperCase()
+  );
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
@@ -358,16 +361,13 @@ export default function ProjectDetailPage({
 
   return (
     <div className="prj-detail-page">
-      {/* ── Breadcrumb & Back ──────────────────────────────────── */}
+      {/* ── Breadcrumb ──────────────────────────────────────────── */}
       <div className="prj-detail-breadcrumb">
         <button type="button" className="prj-detail-back-btn" onClick={onBack}>
-          <Icon name="arrow" size={13} style={{ transform: 'rotate(180deg)' }} />
-          <span>Retour aux projets</span>
+          Entreprise
         </button>
-        <span style={{ color: '#cbd5e1' }}>/</span>
-        <span>Projets</span>
-        <span style={{ color: '#cbd5e1' }}>/</span>
-        <span>{project.code || `PRJ-0${project.id}`}</span>
+        <span className="crumb-sep">›</span>
+        <span className="crumb-current">Détail du projet</span>
       </div>
 
       {/* ── Project Header Card ────────────────────────────────── */}
@@ -378,11 +378,11 @@ export default function ProjectDetailPage({
             <div className="prj-detail-code-row">
               <span>{project.code || `PRJ-0${project.id}`}</span>
               <span style={{ color: '#cbd5e1' }}>·</span>
-              <span style={{ color: '#0284c7' }}>{project.statut || 'EN COURS'}</span>
+              <span className="prj-status-badge-header">{project.statut || 'EN COURS'}</span>
             </div>
             <h1 className="prj-detail-title">{project.nom}</h1>
             <p className="prj-detail-subtitle">
-              Client: <strong>{clientName}</strong> · Manager: <strong>{managerName} (CBE)</strong> · Échéance: {project.dateEcheance || 'Non définie'}
+              {clientName} · Piloté par {managerName}
             </p>
           </div>
         </div>
@@ -428,24 +428,40 @@ export default function ProjectDetailPage({
           Vue d'ensemble
         </button>
 
-        <button
-          type="button"
-          className={`prj-detail-tab-btn ${activeTab === 'volet-client' ? 'active' : ''}`}
-          onClick={() => setActiveTab('volet-client')}
-        >
-          Volet client {activeTab === 'volet-client' && '(actif)'}
-        </button>
-
-        {!isClient && voletsPartenaire.map((vp) => (
+        {/* Volet Client - Masqué aux partenaires pour respecter le cloisonnement (RG-06) */}
+        {currentUser?.role !== 'PARTENAIRE' && (
           <button
-            key={vp.id}
             type="button"
-            className={`prj-detail-tab-btn ${activeTab === `volet-partenaire-${vp.id}` ? 'active' : ''}`}
-            onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
+            className={`prj-detail-tab-btn ${activeTab === 'volet-client' ? 'active' : ''}`}
+            onClick={() => setActiveTab('volet-client')}
           >
-            Volet {vp.partenaireNom || `Partenaire #${vp.partenaireId}`}
+            Volet client {activeTab === 'volet-client' && '(actif)'}
           </button>
-        ))}
+        )}
+
+        {/* Volet Partenaire - Écrit explicitement "Volet Partenaire" ou "Votre Volet Partenaire" */}
+        {voletsPartenaire.length > 0 ? (
+          voletsPartenaire.map((vp) => (
+            <button
+              key={vp.id}
+              type="button"
+              className={`prj-detail-tab-btn ${activeTab === `volet-partenaire-${vp.id}` ? 'active' : ''}`}
+              onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
+            >
+              {currentUser?.role === 'PARTENAIRE' ? 'Votre Volet Partenaire' : 'Volet Partenaire'}
+            </button>
+          ))
+        ) : (
+          currentUser?.role !== 'CLIENT' && (
+            <button
+              type="button"
+              className={`prj-detail-tab-btn ${activeTab === 'volet-partenaire' ? 'active' : ''}`}
+              onClick={() => setActiveTab('volet-partenaire')}
+            >
+              Volet Partenaire
+            </button>
+          )
+        )}
 
         <button
           type="button"
@@ -471,37 +487,41 @@ export default function ProjectDetailPage({
           Documents
         </button>
 
-        <button
-          type="button"
-          className={`prj-detail-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-          onClick={() => setActiveTab('history')}
-        >
-          Historique
-        </button>
+        {canSeeProjectHistory && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+          >
+            Historique
+          </button>
+        )}
       </nav>
 
       {/* ── Tab: VOLET CLIENT & VOLET PARTENAIRE ───────────────── */}
-      {(activeTab === 'volet-client' || activeTab.startsWith('volet-partenaire-')) && activeVolet && (
+      {(activeTab === 'volet-client' || activeTab.startsWith('volet-partenaire')) && activeVolet && (
         <>
           {/* Volet Hero Card */}
-          <div className="prj-volet-hero-card">
+          <div className={`prj-volet-hero-card ${activeVolet.type === 'PARTENAIRE' ? 'partner-volet' : ''}`}>
             <div className="prj-volet-hero-left">
-              <div className="prj-volet-hero-icon">
-                <Icon name={activeVolet.type === 'CLIENT' ? 'building' : 'users'} size={22} />
+              <div className={`prj-volet-hero-icon ${activeVolet.type === 'PARTENAIRE' ? 'partner-icon' : ''}`}>
+                <Icon name={activeVolet.type === 'CLIENT' ? 'building' : 'partner'} size={22} />
               </div>
               <div>
                 <div className="prj-volet-hero-tag">
-                  {activeVolet.type === 'CLIENT' ? 'VOLET CLIENT' : 'VOLET PARTENAIRE'}
+                  {activeVolet.type === 'CLIENT'
+                    ? 'VOLET CLIENT'
+                    : 'VOLET PARTENAIRE · ACCÈS ISOLÉ'}
                 </div>
                 <h2 className="prj-volet-hero-title">
                   {activeVolet.type === 'CLIENT'
                     ? clientName
-                    : (activeVolet.partenaireNom || 'Partenaire assigné')}
+                    : (activeVolet.partenaireNom || 'Volet Partenaire')}
                 </h2>
                 <p className="prj-volet-hero-desc">
                   {activeVolet.type === 'CLIENT'
                     ? (project.description || 'Suivi des démarches administratives, autorisations et conformité locale')
-                    : `Collaboration technique et livrables sous secret professionnel cloisonné.`}
+                    : (activeVolet.description || `Espace visible uniquement par ce partenaire et l'équipe entreprise.`)}
                 </p>
               </div>
             </div>
@@ -518,7 +538,7 @@ export default function ProjectDetailPage({
                 style={{ fontSize: '12px', padding: '6px 12px' }}
                 onClick={() => setIsTaskModalOpen(true)}
               >
-                ⚙ Configurer le volet
+                ⚙ Configurer
               </button>
             </div>
           </div>
@@ -566,9 +586,13 @@ export default function ProjectDetailPage({
             <div className="prj-detail-box">
               <div className="prj-detail-box-header">
                 <h3 className="prj-detail-box-title">Workflow du volet</h3>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>
-                  {voletSteps.filter((s) => s.statut === 'VALIDEE').length}/{totalSteps} validées
-                </span>
+                <button
+                  type="button"
+                  className="prj-btn-text-action"
+                  onClick={() => setIsTaskModalOpen(true)}
+                >
+                  Modifier
+                </button>
               </div>
 
               <div className="prj-workflow-stepper">
@@ -595,7 +619,7 @@ export default function ProjectDetailPage({
                         </div>
 
                         {/* Step Details */}
-                        <div className="prj-step-details">
+                        <div className={`prj-step-details ${isCurrent ? 'prj-step-current-row' : ''}`}>
                           <div style={{ flex: 1 }}>
                             <div className="prj-step-name">{step.nom}</div>
                             <div className="prj-step-subtext">
@@ -605,14 +629,14 @@ export default function ProjectDetailPage({
                                 </span>
                               )}
                               {isCurrent && (
-                                <span>Responsable validation : <strong>{step.roleAutorise || 'ENTREPRISE'}</strong></span>
+                                <span>{step.conditionsPassage || `Responsable : ${step.roleAutorise || 'ENTREPRISE'}`}</span>
                               )}
                               {isRejected && (
                                 <span style={{ color: '#ef4444' }}>
                                   Rejetée: {step.decisionCommentaire || 'Motif non précisé'}
                                 </span>
                               )}
-                              {isFuture && <span>À venir dans le parcours</span>}
+                              {isFuture && <span>À venir</span>}
                             </div>
 
                             {/* Action buttons if current step and user has authorization */}
@@ -686,7 +710,7 @@ export default function ProjectDetailPage({
                               {t.titre}
                             </span>
                             <span className="prj-task-due">
-                              {t.dateEcheance ? `Échéance : ${t.dateEcheance}` : 'Sans échéance'} · {t.responsableNom ? `Assigné à ${t.responsableNom}` : 'Non assigné'}
+                              {t.dateEcheance ? t.dateEcheance : "Aujourd'hui"}
                             </span>
                           </div>
                         </div>
@@ -696,7 +720,8 @@ export default function ProjectDetailPage({
                             isDone ? 'cloture' : t.statut === 'EN_COURS' ? 'encours' : 'afaire'
                           }`}
                         >
-                          {isDone ? 'TERMINE' : t.statut === 'EN_COURS' ? 'EN COURS' : 'A FAIRE'}
+                          <span style={{ fontSize: '9px', marginRight: '3px' }}>●</span>
+                          <span>{isDone ? 'Clôturé' : t.statut === 'EN_COURS' ? 'En cours' : 'À faire'}</span>
                         </span>
                       </div>
                     );
@@ -718,7 +743,9 @@ export default function ProjectDetailPage({
             <div>
               <div className="prj-privacy-title">Données de volet cloisonnées</div>
               <p className="prj-privacy-text">
-                Ce volet et ses documents sont strictement visibles par CBE et ce client. Aucun partenaire n'a accès à ces informations.
+                {activeVolet.type === 'PARTENAIRE'
+                  ? "Les tâches, réunions, documents et décisions affichés ici ne sont jamais partagés avec l'autre volet."
+                  : "Ce volet et ses documents sont strictement visibles par CBE et ce client. Aucun partenaire n'a accès à ces informations."}
               </p>
             </div>
           </div>
@@ -726,262 +753,216 @@ export default function ProjectDetailPage({
       )}
 
       {/* ── Tab: OVERVIEW (Vue d'ensemble) ─────────────────────── */}
-      {activeTab === 'overview' && (
-        <div className="prj-overview-figma-grid">
-          {/* ── Top Row: 3 Boxes (Gauge, Infos, Volets) ── */}
-          <div className="prj-overview-top-row">
-            {/* Box 1: Gauge */}
-            <div className="prj-gauge-card">
-              <div className="prj-gauge-circle-wrap">
-                <svg width="130" height="130" viewBox="0 0 130 130">
+      {activeTab === 'overview' && (() => {
+        // Compute global progress across all volets
+        const allSteps = (project.volets || []).flatMap(v => v.etapes || []);
+        const validatedSteps = allSteps.filter(s => s.statut === 'VALIDEE').length;
+        const globalProgress = allSteps.length > 0
+          ? Math.round((validatedSteps / allSteps.length) * 100)
+          : (project.avancement || 0);
+
+        // Client volet workflow steps
+        const clientVoletForOverview = (project.volets || []).find(v => v.type === 'CLIENT') || (project.volets || [])[0];
+        const clientSteps = clientVoletForOverview?.etapes || [];
+        const currentClientStepIndex = clientSteps.findIndex(s => s.statut === 'EN_COURS');
+
+        // Next deadline: next step with EN_COURS or first A_VENIR
+        const nextStep = clientSteps.find(s => s.statut === 'EN_COURS') || clientSteps.find(s => s.statut === 'A_VENIR');
+        const nextDeadlineDate = project.dateEcheance;
+
+        // Format date helper
+        const fmtDate = (dateStr) => {
+          if (!dateStr) return null;
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return dateStr;
+          return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+        };
+        const fmtDayMonth = (dateStr) => {
+          if (!dateStr) return { day: '--', month: '---' };
+          const d = new Date(dateStr);
+          if (isNaN(d.getTime())) return { day: '--', month: '---' };
+          return {
+            day: d.getDate(),
+            month: d.toLocaleDateString('fr-FR', { month: 'short' }).toUpperCase()
+          };
+        };
+        const { day: dDay, month: dMonth } = fmtDayMonth(nextDeadlineDate);
+
+        // Volet progress per volet
+        const getVoletProgress = (v) => {
+          const steps = v.etapes || [];
+          if (!steps.length) return 0;
+          return Math.round((steps.filter(s => s.statut === 'VALIDEE').length / steps.length) * 100);
+        };
+
+        // Circumference for SVG circle
+        const radius = 54;
+        const circumference = 2 * Math.PI * radius;
+        const strokeDashoffset = circumference - (globalProgress / 100) * circumference;
+
+        return (
+          <div className="ov-wrapper">
+            {/* ── Row 1: 3 columns ── */}
+            <div className="ov-top-row">
+
+              {/* Card 1: Circular Progress */}
+              <div className="ov-card ov-card-progress">
+                <svg className="ov-progress-svg" viewBox="0 0 130 130">
                   <circle
-                    cx="65"
-                    cy="65"
-                    r="52"
+                    cx="65" cy="65" r={radius}
                     fill="none"
                     stroke="#e2e8f0"
                     strokeWidth="10"
                   />
                   <circle
-                    cx="65"
-                    cy="65"
-                    r="52"
+                    cx="65" cy="65" r={radius}
                     fill="none"
-                    stroke="#0284c7"
+                    stroke="#2563eb"
                     strokeWidth="10"
-                    strokeDasharray={2 * Math.PI * 52}
-                    strokeDashoffset={2 * Math.PI * 52 * (1 - (project.avancement || 0) / 100)}
                     strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
                     transform="rotate(-90 65 65)"
+                    style={{ transition: 'stroke-dashoffset 0.8s ease' }}
                   />
                 </svg>
-                <div className="prj-gauge-center-content">
-                  <span className="prj-gauge-value">{project.avancement || 0}%</span>
-                  <span className="prj-gauge-subtext">Avancement global</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Box 2: Informations */}
-            <div className="prj-info-box-card">
-              <h3 className="prj-info-box-title">Informations</h3>
-              <div className="prj-info-box-rows">
-                <div className="prj-info-box-row">
-                  <span className="prj-info-box-label">Client</span>
-                  <span className="prj-info-box-val">{clientName || 'Atlas Industries'}</span>
-                </div>
-                <div className="prj-info-box-row">
-                  <span className="prj-info-box-label">Manager</span>
-                  <span className="prj-info-box-val">{managerName || 'Sarah Amrani'}</span>
-                </div>
-                <div className="prj-info-box-row">
-                  <span className="prj-info-box-label">Début</span>
-                  <span className="prj-info-box-val">{project.dateDebut || '12 avril 2027'}</span>
-                </div>
-                <div className="prj-info-box-row">
-                  <span className="prj-info-box-label">Échéance</span>
-                  <span className="prj-info-box-val">{project.dateEcheance || '28 juin 2027'}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Box 3: Volets actifs / Equipe */}
-            <div className="prj-volets-box-card">
-              <h3 className="prj-info-box-title">{isClient ? 'Volet & Accompagnement' : 'Volets actifs'}</h3>
-              
-              {/* Client Volet Card */}
-              <div
-                className="prj-volet-mini-item"
-                onClick={() => setActiveTab('volet-client')}
-                title="Consulter le volet client"
-              >
-                <div className="prj-volet-mini-left">
-                  <div className="prj-volet-mini-icon">
-                    <Icon name="users" size={18} />
-                  </div>
-                  <div>
-                    <div className="prj-volet-mini-title">Volet client</div>
-                    <div className="prj-volet-mini-sub">{clientName} · {project.avancement || 0}%</div>
-                  </div>
-                </div>
-                <div className="prj-volet-mini-right">
-                  <span className="prj-status-pill encours">● En cours</span>
-                  <Icon name="arrow" size={14} />
+                <div className="ov-progress-center">
+                  <div className="ov-progress-pct">{globalProgress}%</div>
+                  <div className="ov-progress-lbl">Avancement global</div>
                 </div>
               </div>
 
-              {/* Si NON CLIENT (Manager / Admin) on montre le volet partenaire */}
-              {!isClient && voletsPartenaire.map((vp) => (
-                <div
-                  key={vp.id}
-                  className="prj-volet-mini-item"
-                  onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
-                >
-                  <div className="prj-volet-mini-left">
-                    <div className="prj-volet-mini-icon partner">
-                      <Icon name="partner" size={18} />
-                    </div>
-                    <div>
-                      <div className="prj-volet-mini-title">Volet partenaire</div>
-                      <div className="prj-volet-mini-sub">{vp.partenaireNom || 'Cloud Integrator'}</div>
-                    </div>
-                  </div>
-                  <div className="prj-volet-mini-right">
-                    <span className="prj-status-pill encours">● En cours</span>
-                    <Icon name="arrow" size={14} />
-                  </div>
-                </div>
-              ))}
-
-              {/* Si CLIENT : on affiche sa ligne de contact privilégiée avec son Manager CBE dédié */}
-              {isClient && (
-                <div
-                  className="prj-volet-mini-item"
-                  onClick={() => {
-                    setActiveTab('meetings');
-                    setIsMeetingModalOpen(true);
-                  }}
-                  title="Planifier un point d'échange"
-                >
-                  <div className="prj-volet-mini-left">
-                    <div className="prj-volet-mini-icon partner">
-                      <Icon name="calendar" size={18} />
-                    </div>
-                    <div>
-                      <div className="prj-volet-mini-title">Manager CBE dédié</div>
-                      <div className="prj-volet-mini-sub">{managerName} · Point de contact</div>
-                    </div>
-                  </div>
-                  <div className="prj-volet-mini-right">
-                    <span style={{ fontSize: '11px', color: '#0284c7', fontWeight: 600 }}>Planifier</span>
-                    <Icon name="arrow" size={14} />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ── Bottom Row: Workflow Stepper & Prochaine Echéance ── */}
-          <div className="prj-overview-bottom-row">
-            {/* Box 4: Horizontal Workflow Stepper */}
-            <div className="prj-stepper-box-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <h3 className="prj-info-box-title" style={{ margin: 0 }}>Workflow du volet client</h3>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>
-                  {voletSteps.filter((s) => s.statut === 'VALIDEE').length}/{voletSteps.length || 5} validées
-                </span>
+              {/* Card 2: Project info table */}
+              <div className="ov-card">
+                <div className="ov-card-title">Informations</div>
+                <table className="ov-info-table">
+                  <tbody>
+                    <tr>
+                      <td className="ov-info-label">Client</td>
+                      <td className="ov-info-value">{clientName}</td>
+                    </tr>
+                    <tr>
+                      <td className="ov-info-label">Manager</td>
+                      <td className="ov-info-value">{managerName}</td>
+                    </tr>
+                    <tr>
+                      <td className="ov-info-label">Début</td>
+                      <td className="ov-info-value">{fmtDate(project.dateDebut) || 'Non renseigné'}</td>
+                    </tr>
+                    <tr>
+                      <td className="ov-info-label">Échéance</td>
+                      <td className="ov-info-value">{fmtDate(project.dateEcheance) || 'Non renseignée'}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
 
-              {/* Stepper horizontal line */}
-              <div className="prj-h-stepper-container">
-                <div className="prj-h-stepper-line">
-                  <div
-                    className="prj-h-stepper-line-fill"
-                    style={{
-                      width: `${
-                        voletSteps.length > 1
-                          ? (voletSteps.filter((s) => s.statut === 'VALIDEE').length / (voletSteps.length - 1)) * 100
-                          : 50
-                      }%`
-                    }}
-                  />
-                </div>
-
-                {voletSteps.length > 0 ? (
-                  voletSteps.map((step, idx) => {
-                    const isDone = step.statut === 'VALIDEE';
-                    const isCurrent = step.statut === 'EN_COURS';
-                    const isRejected = step.statut === 'REJETEE';
-                    let circleClass = 'future';
-                    if (isDone) circleClass = 'done';
-                    if (isCurrent) circleClass = 'current';
-                    if (isRejected) circleClass = 'rejected';
-
+              {/* Card 3: Active volets */}
+              <div className="ov-card">
+                <div className="ov-card-title">Volets actifs</div>
+                <div className="ov-volets-list">
+                  {(project.volets || []).map((v) => {
+                    const vPct = getVoletProgress(v);
+                    const isClient = v.type === 'CLIENT';
+                    const voletName = isClient ? clientName : (v.partenaireNom || 'Partenaire');
                     return (
-                      <div key={step.id || idx} className="prj-h-step-node">
-                        <div className={`prj-h-step-circle ${circleClass}`}>
-                          {isDone ? <Icon name="check" size={14} /> : isRejected ? '✕' : step.ordre || idx + 1}
+                      <div
+                        key={v.id}
+                        className="ov-volet-row"
+                        onClick={() => setActiveTab(isClient ? 'volet-client' : `volet-partenaire-${v.id}`)}
+                        style={{ cursor: 'pointer' }}
+                      >
+                        <div className="ov-volet-row-left">
+                          <div className={`ov-volet-icon ${isClient ? 'client' : 'partner'}`}>
+                            <Icon name={isClient ? 'building' : 'partner'} size={16} />
+                          </div>
+                          <div>
+                            <div className={`ov-volet-name ${isClient ? 'client' : 'partner'}`}>
+                              {isClient ? 'Volet client' : 'Volet partenaire'}
+                            </div>
+                            <div className="ov-volet-sub">{voletName} · {vPct}%</div>
+                          </div>
                         </div>
-                        <span className="prj-h-step-name">{step.nom}</span>
+                        <div className="ov-volet-row-right">
+                          <span className="ov-status-pill encours">● En cours</span>
+                          <span className="ov-chevron">›</span>
+                        </div>
                       </div>
                     );
-                  })
+                  })}
+                  {(!project.volets || project.volets.length === 0) && (
+                    <div className="ov-empty-msg">Aucun volet configuré.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ── Row 2: Workflow + Next deadline ── */}
+            <div className="ov-bottom-row">
+
+              {/* Workflow stepper */}
+              <div className="ov-card ov-card-workflow">
+                <div className="ov-card-title">
+                  Workflow du volet client
+                </div>
+                {clientSteps.length > 0 ? (
+                  <div className="ov-stepper">
+                    {clientSteps.map((step, idx) => {
+                      const isDone = step.statut === 'VALIDEE';
+                      const isCurrent = step.statut === 'EN_COURS';
+                      const isLast = idx === clientSteps.length - 1;
+                      return (
+                        <div key={step.id || idx} className="ov-step-item">
+                          <div className="ov-step-track">
+                            <div className={`ov-step-circle ${isDone ? 'done' : isCurrent ? 'current' : 'future'}`}>
+                              {isDone ? (
+                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                  <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                </svg>
+                              ) : (
+                                <span className="ov-step-num">{idx + 1}</span>
+                              )}
+                            </div>
+                            {!isLast && (
+                              <div className={`ov-step-line ${isDone ? 'done' : ''}`} />
+                            )}
+                          </div>
+                          <div className="ov-step-label">{step.nom}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  ['Cadrage', 'Préparation', 'Migration', 'Recette', 'Validation'].map((name, idx) => (
-                    <div key={idx} className="prj-h-step-node">
-                      <div className={`prj-h-step-circle ${idx < 3 ? 'done' : idx === 3 ? 'current' : 'future'}`}>
-                        {idx < 3 ? <Icon name="check" size={14} /> : idx + 1}
-                      </div>
-                      <span className="prj-h-step-name">{name}</span>
-                    </div>
-                  ))
+                  <div className="ov-empty-msg">Aucune étape de workflow définie.</div>
                 )}
               </div>
 
-              {/* Client Action Callout if current step is assignable to client */}
-              {isClient && voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT') && (
-                <div
-                  style={{
-                    marginTop: '24px',
-                    padding: '14px 18px',
-                    backgroundColor: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '16px'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '13.5px', color: '#1e40af' }}>
-                      Étape en attente de votre décision : {voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT')?.nom}
+              {/* Next deadline */}
+              <div className="ov-card ov-card-deadline">
+                <div className="ov-card-title">Prochaine échéance</div>
+                {nextDeadlineDate ? (
+                  <div className="ov-deadline-content">
+                    <div className="ov-deadline-date">
+                      <div className="ov-deadline-day">{dDay}</div>
+                      <div className="ov-deadline-month">{dMonth}</div>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '2px' }}>
-                      Vous êtes désigné validateur titulaire de cette étape du projet.
+                    <div className="ov-deadline-info">
+                      <div className="ov-deadline-title">
+                        {nextStep ? nextStep.nom : 'Échéance du projet'}
+                      </div>
+                      <div className="ov-deadline-sub">
+                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? 'Volet client' : 'Volet partenaire'}
+                      </div>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      className="prj-btn-primary-action"
-                      style={{ padding: '6px 14px', fontSize: '12.5px' }}
-                      onClick={() => handleOpenDecision(voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT'), 'APPROUVER')}
-                    >
-                      ✓ Valider l'étape
-                    </button>
-                    <button
-                      type="button"
-                      className="prj-btn-outline"
-                      style={{ padding: '6px 14px', fontSize: '12.5px', borderColor: '#ef4444', color: '#ef4444' }}
-                      onClick={() => handleOpenDecision(voletSteps.find((s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT'), 'REJETER')}
-                    >
-                      Demander corrections
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Box 5: Prochaine Echéance */}
-            <div className="prj-deadline-box-card">
-              <h3 className="prj-info-box-title" style={{ margin: '0 0 12px 0' }}>Prochaine échéance</h3>
-              <div className="prj-deadline-item">
-                <div className="prj-deadline-badge">
-                  <span className="prj-deadline-day">18</span>
-                  <span className="prj-deadline-month">JUIN</span>
-                </div>
-                <div className="prj-deadline-content">
-                  <div className="prj-deadline-title">
-                    {voletSteps.find((s) => s.statut === 'EN_COURS')?.nom || 'Validation de la recette'}
-                  </div>
-                  <div className="prj-deadline-sub">{clientName} · Volet client</div>
-                </div>
+                ) : (
+                  <div className="ov-empty-msg">Aucune échéance renseignée.</div>
+                )}
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── Tab: ALL TASKS (Tâches) ────────────────────────────── */}
       {activeTab === 'tasks' && (
@@ -1202,13 +1183,11 @@ export default function ProjectDetailPage({
       )}
 
       {/* ── Tab: HISTORY (Historique) ──────────────────────────── */}
-      {activeTab === 'history' && (
+      {activeTab === 'history' && canSeeProjectHistory && (
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Journal d'audit et historique du projet</h3>
-            <span style={{ fontSize: '12px', color: '#64748b' }}>
-              Traçabilité certifiée (RG-20)
-            </span>
+            <h3 className="prj-detail-box-title">Historique du projet</h3>
+           
           </div>
           {loadingHistory ? (
             <div className="prj-empty-list">Chargement du journal d'audit...</div>
@@ -1221,12 +1200,12 @@ export default function ProjectDetailPage({
                     <div className="prj-history-time">{dateStr}</div>
                     <div className="prj-history-content">
                       <div className="prj-history-action">
-                        <span style={{ color: '#0284c7', marginRight: '6px' }}>[{item.action}]</span>
-                        {item.details || item.entiteType}
+                        {item.resume || item.details || item.action}
                       </div>
                       <div className="prj-history-desc">
-                        Effectué par : <strong>{item.utilisateurNom || 'Système'}</strong>
-                        {item.ip ? ` · IP: ${item.ip}` : ''}
+                        {item.utilisateurRoleLabel ? `${item.utilisateurRoleLabel} · ` : ''}
+                        <strong>{item.utilisateurNom || 'Système'}</strong>
+                        {item.utilisateurEmail ? ` (${item.utilisateurEmail})` : ''}
                       </div>
                     </div>
                   </div>
@@ -1244,19 +1223,19 @@ export default function ProjectDetailPage({
       {/* ── Modal: Planifier une réunion ─────────────────────── */}
       {isMeetingModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>Planifier une réunion sur ce projet</h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsMeetingModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateMeeting}>
-              <div className="prj-modal-body-pad">
+              <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Intitulé de la réunion *</label>
                   <input
@@ -1317,7 +1296,7 @@ export default function ProjectDetailPage({
                   />
                 </div>
               </div>
-              <div className="prj-modal-footer">
+              <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
@@ -1341,19 +1320,19 @@ export default function ProjectDetailPage({
       {/* ── Modal: Déposer un document ─────────────────────────── */}
       {isDocModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsDocModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>Déposer un document</h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsDocModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleUploadDoc}>
-              <div className="prj-modal-body-pad">
+              <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Fichier à téléverser *</label>
                   <input
@@ -1377,7 +1356,7 @@ export default function ProjectDetailPage({
                   </select>
                 </div>
               </div>
-              <div className="prj-modal-footer">
+              <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
@@ -1401,19 +1380,19 @@ export default function ProjectDetailPage({
       {/* ── Modal: Create Task ─────────────────────────────────── */}
       {isTaskModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsTaskModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>Nouvelle tâche</h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsTaskModalOpen(false)}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateTask}>
-              <div className="prj-modal-body-pad">
+              <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Titre de la tâche *</label>
                   <input
@@ -1456,7 +1435,7 @@ export default function ProjectDetailPage({
                   </div>
                 </div>
               </div>
-              <div className="prj-modal-footer">
+              <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
@@ -1480,20 +1459,20 @@ export default function ProjectDetailPage({
       {/* ── Modal: Step Decision (Validate / Reject) ────────────── */}
       {isDecisionModalOpen && selectedStepForDecision && (
         <div className="prj-modal-backdrop" onClick={() => setIsDecisionModalOpen(false)}>
-          <div className="prj-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-modal-header">
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
               <h3>
                 {decisionAction === 'APPROUVER' ? 'Validation de l’étape' : 'Rejet de l’étape'}
               </h3>
               <button
                 type="button"
-                className="prj-modal-close-btn"
+                className="prj-detail-modal-close-btn"
                 onClick={() => setIsDecisionModalOpen(false)}
               >
                 ✕
               </button>
             </div>
-            <div className="prj-modal-body-pad">
+            <div className="prj-detail-modal-body-pad">
               <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
                 Vous vous apprêtez à {decisionAction === 'APPROUVER' ? 'valider' : 'rejeter'} l'étape{' '}
                 <strong>« {selectedStepForDecision.nom} »</strong>.
@@ -1513,7 +1492,7 @@ export default function ProjectDetailPage({
                 />
               </div>
             </div>
-            <div className="prj-modal-footer">
+            <div className="prj-detail-modal-footer">
               <button
                 type="button"
                 className="prj-btn-outline"

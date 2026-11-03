@@ -16,5 +16,6 @@ public class CreateReunionRequest {
     private LocalDateTime dateFin;
     private String lienVisio;
     private String type; // CONFERENCE, PRESENTIELLE
+    private String voletType; // CLIENT, PARTENAIRE
     private List<Long> participantIds;
 }

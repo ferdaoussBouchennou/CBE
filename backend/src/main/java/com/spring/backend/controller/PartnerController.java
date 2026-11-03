@@ -51,10 +51,11 @@ public class PartnerController {
             @AuthenticationPrincipal Utilisateur principal,
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(required = false) String search,
-            @RequestParam(required = false) Boolean actif) {
+            @RequestParam(required = false) Boolean actif,
+            @RequestParam(required = false, defaultValue = "false") boolean assignable) {
         try {
             Utilisateur admin = resolveUser(principal, authHeader);
-            List<PartnerResponse> list = partnerService.getAllPartners(admin, search, actif);
+            List<PartnerResponse> list = partnerService.getAllPartners(admin, search, actif, assignable);
             return ResponseEntity.ok(list);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
