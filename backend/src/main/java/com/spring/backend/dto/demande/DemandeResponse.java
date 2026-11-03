@@ -22,6 +22,13 @@ public class DemandeResponse {
     private String statut;
     private String commentaire;
 
+    private Long reunionId;
+    private String reunionTitre;
+    private LocalDateTime reunionDateDebut;
+    private LocalDateTime reunionDateFin;
+    private String reunionLien;
+    private String reunionType;
+
     private Long clientId;
     private String clientNom;
     private String clientEmail;

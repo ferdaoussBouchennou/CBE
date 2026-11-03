@@ -15,6 +15,7 @@ public class ReunionResponse {
     private Long id;
     private Long projetId;
     private String projetNom;
+    private Long demandeId;
     private Long voletId;
     private String voletType;
     private String voletNom;

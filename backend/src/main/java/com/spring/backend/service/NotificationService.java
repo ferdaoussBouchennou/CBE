@@ -38,8 +38,12 @@ public class NotificationService {
                 String message;
                 if ("ACCEPTEE".equals(statut)) {
                     message = "Votre demande a été acceptée par l'équipe CBE.";
+                } else if ("REUNION_PLANIFIEE".equals(statut)) {
+                    message = "Une réunion de cadrage a été fixée pour votre demande.";
                 } else if ("REFUSEE".equals(statut)) {
-                    message = "Votre demande a été refusée. Consultez le commentaire de l'équipe CBE.";
+                    message = d.getCommentaire() != null && !d.getCommentaire().isBlank()
+                            ? "Votre demande a été refusée. Motif : " + d.getCommentaire()
+                            : "Votre demande a été refusée.";
                 } else {
                     message = "Votre demande est en cours d'étude par l'équipe CBE.";
                 }

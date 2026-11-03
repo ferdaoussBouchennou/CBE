@@ -2,14 +2,22 @@ package com.spring.backend.service;
 
 import com.spring.backend.dto.demande.CreateDemandeRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
+import com.spring.backend.dto.demande.PlanifierReunionDemandeRequest;
 import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
 import com.spring.backend.entity.DemandeProjet;
+import com.spring.backend.entity.Reunion;
+import com.spring.backend.entity.ReunionParticipant;
+import com.spring.backend.entity.ReunionParticipantId;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.DemandeProjetRepository;
+import com.spring.backend.repository.ReunionParticipantRepository;
+import com.spring.backend.repository.ReunionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -18,9 +26,11 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DemandeService {
 
-    private static final Set<String> STATUTS = Set.of("EN_ATTENTE", "ACCEPTEE", "REFUSEE");
+    private static final Set<String> STATUTS = Set.of("EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE");
 
     private final DemandeProjetRepository demandeProjetRepository;
+    private final ReunionRepository reunionRepository;
+    private final ReunionParticipantRepository reunionParticipantRepository;
 
     @Transactional
     public DemandeResponse create(Utilisateur currentUser, CreateDemandeRequest request) {
@@ -82,7 +92,13 @@ public class DemandeService {
 
         String statut = request.getStatut() != null ? request.getStatut().trim().toUpperCase() : "";
         if (!STATUTS.contains(statut)) {
-            throw new IllegalArgumentException("Statut invalide. Utilisez EN_ATTENTE, ACCEPTEE ou REFUSEE.");
+            throw new IllegalArgumentException("Statut invalide. Utilisez EN_ATTENTE, ACCEPTEE, REUNION_PLANIFIEE ou REFUSEE.");
+        }
+
+        if ("REFUSEE".equals(statut)) {
+            if (request.getCommentaire() == null || request.getCommentaire().trim().isBlank()) {
+                throw new IllegalArgumentException("Le motif du refus est obligatoire pour rejeter une demande.");
+            }
         }
 
         demande.setStatut(statut);
@@ -92,6 +108,73 @@ public class DemandeService {
         return toResponse(demandeProjetRepository.save(demande));
     }
 
+    @Transactional
+    public DemandeResponse planifierReunion(Utilisateur currentUser, Long id, PlanifierReunionDemandeRequest request) {
+        if (currentUser == null || currentUser.getEntreprise() == null) {
+            throw new IllegalArgumentException("Authentification requise.");
+        }
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "";
+        if ("CLIENT".equals(role) || "PARTENAIRE".equals(role)) {
+            throw new SecurityException("Accès réservé à l'équipe CBE.");
+        }
+
+        DemandeProjet demande = demandeProjetRepository
+                .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable."));
+
+        if (request.getTitre() == null || request.getTitre().trim().isBlank()) {
+            throw new IllegalArgumentException("Le titre de la réunion est obligatoire.");
+        }
+        if (request.getDateDebut() == null) {
+            throw new IllegalArgumentException("La date et heure de début sont obligatoires.");
+        }
+
+        LocalDateTime dateFin = request.getDateFin() != null
+                ? request.getDateFin()
+                : request.getDateDebut().plusMinutes(60);
+
+        Reunion reunion = Reunion.builder()
+                .demande(demande)
+                .entreprise(demande.getEntreprise())
+                .titre(request.getTitre().trim())
+                .description(request.getDescription() != null ? request.getDescription().trim() : ("Cadrage suite à la demande: " + demande.getTitre()))
+                .dateDebut(request.getDateDebut())
+                .dateFin(dateFin)
+                .lienVisio(request.getLienVisio() != null ? request.getLienVisio().trim() : null)
+                .type(request.getType() != null ? request.getType() : "CONFERENCE")
+                .statut("PLANIFIEE")
+                .auteur(currentUser)
+                .participants(new ArrayList<>())
+                .build();
+
+        Reunion saved = reunionRepository.save(reunion);
+
+        // Client participant
+        if (demande.getClient() != null) {
+            reunionParticipantRepository.save(ReunionParticipant.builder()
+                    .id(new ReunionParticipantId(saved.getId(), demande.getClient().getId()))
+                    .reunion(saved)
+                    .utilisateur(demande.getClient())
+                    .reponse("EN_ATTENTE")
+                    .build());
+        }
+
+        // Admin participant
+        reunionParticipantRepository.save(ReunionParticipant.builder()
+                .id(new ReunionParticipantId(saved.getId(), currentUser.getId()))
+                .reunion(saved)
+                .utilisateur(currentUser)
+                .reponse("ACCEPTE")
+                .build());
+
+        demande.setStatut("REUNION_PLANIFIEE");
+        if (request.getDescription() != null && !request.getDescription().trim().isBlank()) {
+            demande.setCommentaire(request.getDescription().trim());
+        }
+        DemandeProjet updated = demandeProjetRepository.save(demande);
+        return toResponse(updated);
+    }
+
     private DemandeResponse toResponse(DemandeProjet d) {
         Utilisateur client = d.getClient();
         String clientNom = client != null
@@ -99,7 +182,7 @@ public class DemandeService {
                 + (client.getNom() != null ? client.getNom() : "")).trim()
                 : null;
 
-        return DemandeResponse.builder()
+        DemandeResponse.DemandeResponseBuilder builder = DemandeResponse.builder()
                 .id(d.getId())
                 .titre(d.getTitre())
                 .description(d.getDescription())
@@ -112,7 +195,19 @@ public class DemandeService {
                 .clientEmail(client != null ? client.getEmail() : null)
                 .clientEntreprise(client != null ? client.getRaisonSociale() : null)
                 .createdAt(d.getCreatedAt())
-                .updatedAt(d.getUpdatedAt())
-                .build();
+                .updatedAt(d.getUpdatedAt());
+
+        List<Reunion> reunions = reunionRepository.findByDemandeIdOrderByDateDebutDesc(d.getId());
+        if (!reunions.isEmpty()) {
+            Reunion r = reunions.get(0);
+            builder.reunionId(r.getId())
+                    .reunionTitre(r.getTitre())
+                    .reunionDateDebut(r.getDateDebut())
+                    .reunionDateFin(r.getDateFin())
+                    .reunionLien(r.getLienVisio())
+                    .reunionType(r.getType());
+        }
+
+        return builder.build();
     }
 }

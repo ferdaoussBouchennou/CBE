@@ -2,6 +2,7 @@ package com.spring.backend.controller;
 
 import com.spring.backend.dto.demande.CreateDemandeRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
+import com.spring.backend.dto.demande.PlanifierReunionDemandeRequest;
 import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
@@ -83,6 +84,27 @@ public class DemandeController {
             log.error("Erreur update statut demande: ", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur lors de la mise à jour de la demande."));
+        }
+    }
+
+    @PostMapping("/{id}/reunion")
+    public ResponseEntity<?> planifierReunion(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable Long id,
+            @Valid @RequestBody PlanifierReunionDemandeRequest request) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            DemandeResponse updated = demandeService.planifierReunion(user, id, request);
+            return ResponseEntity.ok(updated);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Erreur planification reunion demande: ", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur lors de la planification de la réunion."));
         }
     }
 

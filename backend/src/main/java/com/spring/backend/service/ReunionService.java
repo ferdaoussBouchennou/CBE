@@ -201,7 +201,11 @@ public class ReunionService {
         Reunion reunion = reunionRepository.findById(reunionId)
                 .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
 
-        if (!reunion.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
+        Long entrepriseId = reunion.getProjet() != null && reunion.getProjet().getEntreprise() != null
+                ? reunion.getProjet().getEntreprise().getId()
+                : (reunion.getEntreprise() != null ? reunion.getEntreprise().getId() : null);
+
+        if (entrepriseId != null && !entrepriseId.equals(currentUser.getEntreprise().getId())) {
             throw new SecurityException("Accès non autorisé.");
         }
 
@@ -262,10 +266,15 @@ public class ReunionService {
                         .build())
                 .collect(Collectors.toList());
 
+        Long projetId = reunion.getProjet() != null ? reunion.getProjet().getId() : null;
+        String projetNom = reunion.getProjet() != null
+                ? reunion.getProjet().getNom()
+                : (reunion.getDemande() != null ? ("Demande: " + reunion.getDemande().getTitre()) : "Général");
+
         Volet volet = reunion.getVolet();
         String voletType = volet != null && volet.getType() != null ? volet.getType() : "CLIENT";
         String voletNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? "Volet partenaire" : "Volet client";
-        String clientNom = reunion.getProjet().getClient() != null
+        String clientNom = (reunion.getProjet() != null && reunion.getProjet().getClient() != null)
                 ? (reunion.getProjet().getClient().getRaisonSociale() != null
                     ? reunion.getProjet().getClient().getRaisonSociale()
                     : (reunion.getProjet().getClient().getPrenom() + " " + reunion.getProjet().getClient().getNom()).trim())
@@ -279,8 +288,9 @@ public class ReunionService {
 
         return ReunionResponse.builder()
                 .id(reunion.getId())
-                .projetId(reunion.getProjet().getId())
-                .projetNom(reunion.getProjet().getNom())
+                .projetId(projetId)
+                .projetNom(projetNom)
+                .demandeId(reunion.getDemande() != null ? reunion.getDemande().getId() : null)
                 .voletId(volet != null ? volet.getId() : null)
                 .voletType(voletType)
                 .voletNom(voletNom)
@@ -295,8 +305,8 @@ public class ReunionService {
                 .statut(reunion.getStatut())
                 .type(reunion.getType())
                 .compteRendu(reunion.getCompteRendu())
-                .auteurId(reunion.getAuteur().getId())
-                .auteurNom(reunion.getAuteur().getPrenom() + " " + reunion.getAuteur().getNom())
+                .auteurId(reunion.getAuteur() != null ? reunion.getAuteur().getId() : null)
+                .auteurNom(reunion.getAuteur() != null ? (reunion.getAuteur().getPrenom() + " " + reunion.getAuteur().getNom()) : null)
                 .participants(participantDtos)
                 .createdAt(reunion.getCreatedAt())
                 .build();
