@@ -735,20 +735,7 @@ export default function ProjectDetailPage({
             </div>
           </div>
 
-          {/* Bottom Cloisonnement Banner */}
-          <div className="prj-privacy-banner">
-            <div className="prj-privacy-icon">
-              <Icon name="shield" size={24} />
-            </div>
-            <div>
-              <div className="prj-privacy-title">Données de volet cloisonnées</div>
-              <p className="prj-privacy-text">
-                {activeVolet.type === 'PARTENAIRE'
-                  ? "Les tâches, réunions, documents et décisions affichés ici ne sont jamais partagés avec l'autre volet."
-                  : "Ce volet et ses documents sont strictement visibles par CBE et ce client. Aucun partenaire n'a accès à ces informations."}
-              </p>
-            </div>
-          </div>
+          
         </>
       )}
 
