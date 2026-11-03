@@ -52,7 +52,6 @@ export default function NewProjectModal({
   const [showAddManagerForm, setShowAddManagerForm] = useState(false);
   const [newManagerData, setNewManagerData] = useState({ prenom: '', nom: '', email: '', password: 'Password123!' });
   const [isCreatingManager, setIsCreatingManager] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Strictly filter out any user with profil === 'ADMIN' or role === 'ADMIN'
   useEffect(() => {

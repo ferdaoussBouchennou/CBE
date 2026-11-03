@@ -248,7 +248,6 @@ public class ReunionService {
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
-        }
         return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
