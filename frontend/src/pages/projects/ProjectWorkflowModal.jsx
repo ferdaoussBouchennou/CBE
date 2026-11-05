@@ -82,15 +82,35 @@ export default function ProjectWorkflowModal({
             </p>
           </div>
           <button type="button" className="prj-modal-btn-close" onClick={onClose}>
-            <Icon name="x" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
         {/* Modal Body */}
         <div className="prj-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+          {/* Status Alert Banner */}
+          {(() => {
+            const ps = (project.statut || '').toUpperCase();
+            if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(ps)) {
+              return (
+                <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', marginBottom: '16px', fontSize: '13px', color: '#b91c1c' }}>
+                  <strong>Projet archivé</strong> : Aucune modification ou validation d'étape n'est autorisée.
+                </div>
+              );
+            }
+            if (ps === 'EN_PAUSE') {
+              return (
+                <div style={{ padding: '10px 14px', background: '#fffbeb', border: '1px solid #fef3c7', borderRadius: '8px', marginBottom: '16px', fontSize: '13px', color: '#92400e' }}>
+                  <strong>Projet en pause</strong> : Les validations et réouvertures sont suspendues.
+                </div>
+              );
+            }
+            return null;
+          })()}
+
           {actionError && (
             <div className="prj-alert-error" style={{ marginBottom: '16px' }}>
-              <Icon name="alert" size={16} />
+              <Icon name="alertCircle" size={16} />
               <span>{actionError}</span>
             </div>
           )}
@@ -229,16 +249,16 @@ export default function ProjectWorkflowModal({
                           <button
                             type="button"
                             onClick={() => handleDecision(step.id, 'APPROUVER')}
-                            disabled={loadingStepId === step.id}
+                            disabled={loadingStepId === step.id || ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase())}
                             style={{
                               padding: '8px 14px',
-                              background: '#10b981',
+                              background: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#cbd5e1' : '#10b981',
                               color: '#ffffff',
                               border: 'none',
                               borderRadius: '6px',
                               fontWeight: '600',
                               fontSize: '13px',
-                              cursor: 'pointer'
+                              cursor: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? 'not-allowed' : 'pointer'
                             }}
                           >
                             {loadingStepId === step.id ? 'Validation...' : 'Approuver'}
@@ -248,16 +268,17 @@ export default function ProjectWorkflowModal({
                           <button
                             type="button"
                             onClick={() => handleDecision(step.id, 'ROUVRIR')}
-                            disabled={loadingStepId === step.id}
+                            disabled={loadingStepId === step.id || ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase())}
                             style={{
                               padding: '8px 12px',
-                              background: '#ffedd5',
-                              color: '#c2410c',
-                              border: '1px solid #fed7aa',
+                              background: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#f1f5f9' : '#ffedd5',
+                              color: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#94a3b8' : '#c2410c',
+                              border: '1px solid',
+                              borderColor: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#e2e8f0' : '#fed7aa',
                               borderRadius: '6px',
                               fontWeight: '600',
                               fontSize: '13px',
-                              cursor: 'pointer'
+                              cursor: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? 'not-allowed' : 'pointer'
                             }}
                           >
                             Demander une révision

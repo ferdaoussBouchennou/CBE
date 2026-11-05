@@ -264,6 +264,18 @@ public class ProjectService {
 
         String action = request.getAction() != null ? request.getAction().trim().toUpperCase() : "";
         String commentaire = request.getCommentaire() != null ? request.getCommentaire().trim() : "";
+
+        // Bloquer les modifications si le projet est archivé ou en pause
+        String projetStatut = (projet.getStatut() != null) ? projet.getStatut().toUpperCase() : "";
+        if ("ARCHIVE".equals(projetStatut) || "CLOTURE".equals(projetStatut) || "TERMINE".equals(projetStatut)) {
+            throw new IllegalStateException("Ce projet est archivé. Aucune modification du workflow n'est autorisée.");
+        }
+        if ("EN_PAUSE".equals(projetStatut)) {
+            if (!"MESSAGE".equalsIgnoreCase(action)) {
+                throw new IllegalStateException("Ce projet est en pause. Les validations et renvois sont suspendus. Seuls les messages sont autorisés.");
+            }
+        }
+
         String current = normalizeSujetStatut(etape.getStatut());
 
         String eventType;
@@ -441,6 +453,14 @@ public class ProjectService {
         verifyAccess(projet, currentUser);
         if (!isEntreprise(currentUser)) {
             throw new SecurityException("Seul l'entreprise peut ouvrir un nouveau sujet d'échange.");
+        }
+
+        String projetStatut = (projet.getStatut() != null) ? projet.getStatut().toUpperCase() : "";
+        if ("ARCHIVE".equals(projetStatut) || "CLOTURE".equals(projetStatut) || "TERMINE".equals(projetStatut)) {
+            throw new IllegalStateException("Ce projet est archivé. Aucune création d'étape n'est autorisée.");
+        }
+        if ("EN_PAUSE".equals(projetStatut)) {
+            throw new IllegalStateException("Ce projet est en pause. La création de nouvelles étapes est suspendue.");
         }
 
         Volet volet = voletRepository.findById(voletId)

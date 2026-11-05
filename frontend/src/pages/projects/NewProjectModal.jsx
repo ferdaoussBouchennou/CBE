@@ -291,8 +291,9 @@ export default function NewProjectModal({
         }));
 
         const partnerWorkflowsPayload = {};
-        Object.entries(partnerWorkflows).forEach(([pId, steps]) => {
-          partnerWorkflowsPayload[pId] = steps.map((s, idx) => ({
+        (formData.selectedPartners || []).forEach((p) => {
+          const steps = partnerWorkflows[p.id] || INITIAL_PARTNER_WORKFLOW;
+          partnerWorkflowsPayload[p.id] = steps.map((s, idx) => ({
             ordre: idx + 1,
             nom: s.nom,
             validateur: s.validateur,
@@ -465,7 +466,6 @@ export default function NewProjectModal({
                   >
                     <option value="ACTIF">Actif</option>
                     <option value="EN_PAUSE">En pause</option>
-                    <option value="ARCHIVE">Archivé</option>
                   </select>
                 </div>
               </div>

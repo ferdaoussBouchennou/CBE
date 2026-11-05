@@ -40,13 +40,12 @@ export default function ProjectDetailPage({
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'volet-client' | 'volet-{id}' | 'tasks' | 'meetings' | 'documents' | 'history'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'documents' | 'history'
   const isClient = currentUser?.role?.toUpperCase() === 'CLIENT';
   const isEntreprise = currentUser?.role?.toUpperCase() === 'ENTREPRISE';
   const isPartenaire = currentUser?.role?.toUpperCase() === 'PARTENAIRE';
 
   // Modals state
-  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
   const [selectedStepForDecision, setSelectedStepForDecision] = useState(null);
   const [decisionAction, setDecisionAction] = useState('APPROUVER');
@@ -61,14 +60,6 @@ export default function ProjectDetailPage({
   const [isSubmittingSujet, setIsSubmittingSujet] = useState(false);
   const [isUpdatingProjectStatus, setIsUpdatingProjectStatus] = useState(false);
 
-  // New task form state
-  const [newTaskData, setNewTaskData] = useState({
-    titre: '',
-    description: '',
-    priorite: 'NORMALE',
-    dateEcheance: ''
-  });
-  const [isSubmittingTask, setIsSubmittingTask] = useState(false);
 
   // Meetings state
   const [meetings, setMeetings] = useState([]);
@@ -283,45 +274,6 @@ export default function ProjectDetailPage({
     return voletClient;
   }, [activeTab, voletClient, voletsPartenaire]);
 
-  // Toggle task status
-  const handleToggleTask = async (task) => {
-    const newStatus = task.statut === 'TERMINEE' ? 'EN_COURS' : 'TERMINEE';
-    try {
-      await api.patch(`/projects/tasks/${task.id}/status`, { statut: newStatus });
-      await fetchProjectDetails();
-    } catch (err) {
-      console.error('Erreur mise à jour de la tâche:', err);
-    }
-  };
-
-  // Submit new task
-  const handleCreateTask = async (e) => {
-    e.preventDefault();
-    if (!newTaskData.titre.trim() || !activeVolet) return;
-
-    try {
-      setIsSubmittingTask(true);
-      await api.post(`/projects/${project.id}/volets/${activeVolet.id}/tasks`, {
-        titre: newTaskData.titre.trim(),
-        description: newTaskData.description.trim(),
-        priorite: newTaskData.priorite,
-        dateEcheance: newTaskData.dateEcheance || null
-      });
-      setNewTaskData({
-        titre: '',
-        description: '',
-        priorite: 'NORMALE',
-        dateEcheance: ''
-      });
-      setIsTaskModalOpen(false);
-      await fetchProjectDetails();
-    } catch (err) {
-      console.error('Erreur création de la tâche:', err);
-      alert('Erreur lors de la création de la tâche.');
-    } finally {
-      setIsSubmittingTask(false);
-    }
-  };
 
   const handleOpenDecision = (step, action) => {
     setSelectedStepForDecision(step);
@@ -413,10 +365,6 @@ export default function ProjectDetailPage({
     }
   };
 
-  // Helper stats for active volet
-  const voletTasks = activeVolet?.taches || [];
-  const completedVoletTasks = voletTasks.filter((t) => t.statut === 'TERMINEE').length;
-  const totalVoletTasks = voletTasks.length;
 
   const voletSteps = activeVolet?.etapes || [];
   const totalSteps = voletSteps.length;
@@ -428,6 +376,10 @@ export default function ProjectDetailPage({
   const selectedIsApproved = selectedStatut === 'VALIDEE' || selectedStatut === 'APPROUVE';
   const selectedIsRefused = selectedStatut === 'REFUSEE' || selectedStatut === 'REFUSE';
   const selectedIsClosed = selectedIsApproved || selectedIsRefused;
+  const projectStatut = (project?.statut || '').toUpperCase();
+  const isProjectFrozen = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(projectStatut);
+  const isProjectPaused = projectStatut === 'EN_PAUSE';
+  const isProjectLocked = isProjectFrozen || isProjectPaused;
 
   // Documents rattachés à ce volet / cette étape
   const documentsForCurrentStep = useMemo(() => {
@@ -518,28 +470,17 @@ export default function ProjectDetailPage({
 
         <div className="prj-detail-header-actions">
 
-          {isClient ? (
-            <button
-              type="button"
-              className="prj-btn-primary-action"
-              onClick={() => {
-                setActiveTab('meetings');
-                setIsMeetingModalOpen(true);
-              }}
-            >
-              <Icon name="calendar" size={15} />
-              <span>Planifier un échange</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="prj-btn-primary-action"
-              onClick={() => setIsTaskModalOpen(true)}
-            >
-              <Icon name="plus" size={15} />
-              <span>Nouvelle action</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="prj-btn-primary-action"
+            onClick={() => {
+              setActiveTab('meetings');
+              setIsMeetingModalOpen(true);
+            }}
+          >
+            <Icon name="calendar" size={15} />
+            <span>Planifier une réunion</span>
+          </button>
         </div>
       </div>
 
@@ -587,14 +528,6 @@ export default function ProjectDetailPage({
             </button>
           )
         )}
-
-        <button
-          type="button"
-          className={`prj-detail-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
-          onClick={() => setActiveTab('tasks')}
-        >
-          Tâches ({project.tachesCount || totalVoletTasks})
-        </button>
 
         <button
           type="button"
@@ -668,13 +601,13 @@ export default function ProjectDetailPage({
           <div className="prj-volet-stats-grid">
             <div className="prj-volet-kpi-card">
               <div className="prj-volet-kpi-icon">
-                <Icon name="check" size={18} />
+                <Icon name="checkCircle" size={18} />
               </div>
               <div>
                 <div className="prj-volet-kpi-value">
-                  {completedVoletTasks} / {totalVoletTasks}
+                  {approvedSujets} / {totalSteps || 0}
                 </div>
-                <div className="prj-volet-kpi-label">Tâches terminées</div>
+                <div className="prj-volet-kpi-label">Sujets validés</div>
               </div>
             </div>
 
@@ -711,7 +644,7 @@ export default function ProjectDetailPage({
                     Traçabilité séquentielle et journal d'audit immuable
                   </div>
                 </div>
-                {isEntreprise && (
+                {isEntreprise && !isProjectLocked && (
                   <button
                     type="button"
                     className="prj-btn-text-action"
@@ -878,7 +811,7 @@ export default function ProjectDetailPage({
                       </div>
 
                       {/* Option de réouverture exceptionnelle */}
-                      {(isEntreprise || (isClient && (selectedSujet.roleAutorise || '').toUpperCase() === 'CLIENT')) && (
+                      {(isEntreprise || (isClient && (selectedSujet.roleAutorise || '').toUpperCase() === 'CLIENT')) && !isProjectLocked && (
                         <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #e2e8f0', textAlign: 'right' }}>
                           <button
                             type="button"
@@ -960,6 +893,12 @@ export default function ProjectDetailPage({
                       )}
 
                       {/* Les deux gros boutons d'action professionnels (RG-03) */}
+                      {isProjectLocked ? (
+                        <div style={{ marginTop: '16px', padding: '14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', textAlign: 'center', fontSize: '13px', color: '#64748b' }}>
+                          Les validations et renvois d'étape sont verrouillés (projet {isProjectPaused ? 'en pause' : 'archivé'}).
+                        </div>
+                      ) : null}
+                      {!isProjectLocked && (
                       <div className="prj-dual-action-buttons-container">
                         <button
                           type="button"
@@ -989,6 +928,7 @@ export default function ProjectDetailPage({
                           </div>
                         </button>
                       </div>
+                    )}
 
                       {/* Zone de discussion / commentaires préparatoires */}
                       <div className="prj-step-comments-section" style={{ marginTop: '24px' }}>
@@ -1237,55 +1177,6 @@ export default function ProjectDetailPage({
         );
       })()}
 
-      {/* ── Tab: ALL TASKS (Tâches) ────────────────────────────── */}
-      {activeTab === 'tasks' && (
-        <div className="prj-detail-box">
-          <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Toutes les tâches du projet</h3>
-            <button
-              type="button"
-              className="prj-btn-primary-action"
-              onClick={() => setIsTaskModalOpen(true)}
-            >
-              <Icon name="plus" size={14} />
-              <span>Nouvelle tâche</span>
-            </button>
-          </div>
-          <div className="prj-tasks-list">
-            {project.volets?.flatMap((v) => v.taches || []).length > 0 ? (
-              project.volets?.flatMap((v) => v.taches || []).map((t) => (
-                <div key={t.id} className="prj-task-row">
-                  <div className="prj-task-left">
-                    <input
-                      type="checkbox"
-                      className="prj-task-checkbox"
-                      checked={t.statut === 'TERMINEE'}
-                      onChange={() => handleToggleTask(t)}
-                    />
-                    <div className="prj-task-info">
-                      <span className={`prj-task-title ${t.statut === 'TERMINEE' ? 'done' : ''}`}>
-                        {t.titre}
-                      </span>
-                      <span className="prj-task-due">
-                        {t.dateEcheance ? `Échéance : ${t.dateEcheance}` : 'Sans échéance'} · {t.responsableNom ? `Assigné à ${t.responsableNom}` : 'Non assigné'}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    className={`prj-task-status-pill ${t.statut === 'TERMINEE' ? 'cloture' : t.statut === 'EN_COURS' ? 'encours' : 'afaire'
-                      }`}
-                  >
-                    {t.statut}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <div className="prj-empty-list">Aucune tâche enregistrée dans ce projet.</div>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* ── Tab: MEETINGS (Réunions) ───────────────────────────── */}
       {activeTab === 'meetings' && (
         <div className="prj-detail-box">
@@ -1360,9 +1251,7 @@ export default function ProjectDetailPage({
                           style={{ fontSize: '12px', padding: '4px 8px' }}
                           onClick={() => handleDeleteMeeting(m.id)}
                           title="Annuler la réunion"
-                        >
-                          ✕
-                        </button>
+                        ><Icon name="close" size={13} /></button>
                       )}
                     </div>
                   </div>
@@ -1437,9 +1326,7 @@ export default function ProjectDetailPage({
                           style={{ fontSize: '12px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
                           onClick={() => handleDeleteDoc(doc.id)}
                           title="Supprimer le document"
-                        >
-                          ✕
-                        </button>
+                        ><Icon name="close" size={13} /></button>
                       </td>
                     </tr>
                   );
@@ -1502,9 +1389,7 @@ export default function ProjectDetailPage({
                 type="button"
                 className="prj-detail-modal-close-btn"
                 onClick={() => setIsMeetingModalOpen(false)}
-              >
-                ✕
-              </button>
+              ><Icon name="close" size={13} /></button>
             </div>
             <form onSubmit={handleCreateMeeting}>
               <div className="prj-detail-modal-body-pad">
@@ -1599,9 +1484,7 @@ export default function ProjectDetailPage({
                 type="button"
                 className="prj-detail-modal-close-btn"
                 onClick={() => setIsDocModalOpen(false)}
-              >
-                ✕
-              </button>
+              ><Icon name="close" size={13} /></button>
             </div>
             <form onSubmit={handleUploadDoc}>
               <div className="prj-detail-modal-body-pad">
@@ -1642,85 +1525,6 @@ export default function ProjectDetailPage({
                   disabled={isUploadingDoc}
                 >
                   {isUploadingDoc ? 'Téléversement...' : 'Téléverser le document'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── Modal: Create Task ─────────────────────────────────── */}
-      {isTaskModalOpen && (
-        <div className="prj-modal-backdrop" onClick={() => setIsTaskModalOpen(false)}>
-          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="prj-detail-modal-header">
-              <h3>Nouvelle tâche</h3>
-              <button
-                type="button"
-                className="prj-detail-modal-close-btn"
-                onClick={() => setIsTaskModalOpen(false)}
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleCreateTask}>
-              <div className="prj-detail-modal-body-pad">
-                <div>
-                  <label>Titre de la tâche *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Rédaction du dossier d'agrément"
-                    value={newTaskData.titre}
-                    onChange={(e) => setNewTaskData({ ...newTaskData, titre: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label>Description</label>
-                  <textarea
-                    rows={3}
-                    placeholder="Précisions sur les livrables attendus..."
-                    value={newTaskData.description}
-                    onChange={(e) => setNewTaskData({ ...newTaskData, description: e.target.value })}
-                  />
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label>Priorité</label>
-                    <select
-                      value={newTaskData.priorite}
-                      onChange={(e) => setNewTaskData({ ...newTaskData, priorite: e.target.value })}
-                    >
-                      <option value="BASSE">Basse</option>
-                      <option value="NORMALE">Normale</option>
-                      <option value="HAUTE">Haute</option>
-                      <option value="URGENTE">Urgente</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label>Date d'échéance</label>
-                    <input
-                      type="date"
-                      value={newTaskData.dateEcheance}
-                      onChange={(e) => setNewTaskData({ ...newTaskData, dateEcheance: e.target.value })}
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="prj-detail-modal-footer">
-                <button
-                  type="button"
-                  className="prj-btn-outline"
-                  onClick={() => setIsTaskModalOpen(false)}
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="prj-btn-primary-action"
-                  disabled={isSubmittingTask}
-                >
-                  {isSubmittingTask ? 'Création...' : 'Créer la tâche'}
                 </button>
               </div>
             </form>
