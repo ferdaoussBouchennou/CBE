@@ -255,6 +255,9 @@ public class ProjectService {
         Volet volet = etape.getVolet();
         Projet projet = volet.getProjet();
         verifyAccess(projet, currentUser);
+        if ("CLOTURE".equalsIgnoreCase(projet.getStatut()) || "TERMINE".equalsIgnoreCase(projet.getStatut())) {
+            throw new IllegalStateException("Le projet est clôturé, aucune validation autorisée.");
+        }
 
         String action = request.getAction().toUpperCase();
         etape.setDecisionAction(action);
@@ -364,6 +367,9 @@ public class ProjectService {
         Projet projet = projetRepository.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ID: " + projectId));
         verifyAccess(projet, currentUser);
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            throw new SecurityException("Les clients ne sont pas autorisés à créer des tâches directes.");
+        }
 
         Volet volet = voletRepository.findById(voletId)
                 .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
@@ -416,6 +422,9 @@ public class ProjectService {
         Tache tache = tacheRepository.findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable ID: " + taskId));
         verifyAccess(tache.getProjet(), currentUser);
+        if ("CLOTURE".equalsIgnoreCase(tache.getProjet().getStatut()) || "TERMINE".equalsIgnoreCase(tache.getProjet().getStatut())) {
+            throw new IllegalStateException("Le projet est clôturé, modification impossible.");
+        }
 
         tache.setStatut(newStatus);
         Tache saved = tacheRepository.save(tache);
@@ -668,7 +677,7 @@ public class ProjectService {
         return defaultRole;
     }
 
-    private void verifyAccess(Projet projet, Utilisateur currentUser) {
+    public void verifyAccess(Projet projet, Utilisateur currentUser) {
         if (currentUser == null) {
             throw new SecurityException("Utilisateur non authentifié.");
         }
