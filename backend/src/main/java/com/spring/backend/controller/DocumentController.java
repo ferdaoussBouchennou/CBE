@@ -34,10 +34,11 @@ public class DocumentController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("projetId") Long projetId,
             @RequestParam(value = "voletId", required = false) Long voletId,
-            @RequestParam(value = "tacheId", required = false) Long tacheId) {
+            @RequestParam(value = "tacheId", required = false) Long tacheId,
+            @RequestParam(value = "sujetId", required = false) Long sujetId) {
         try {
             Utilisateur user = resolveUser(principal, authHeader);
-            DocumentResponse response = documentService.upload(user, projetId, voletId, tacheId, file);
+            DocumentResponse response = documentService.upload(user, projetId, voletId, tacheId, sujetId, file);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

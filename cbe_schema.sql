@@ -99,7 +99,7 @@ CREATE TABLE projet (
   nom            VARCHAR(255)    NOT NULL,
   code           VARCHAR(50)     NULL,
   description    TEXT            NULL,
-  statut         ENUM('EN_COURS','CLOTURE') NOT NULL DEFAULT 'EN_COURS',   -- RG-05
+  statut         ENUM('ACTIF','EN_PAUSE','ARCHIVE') NOT NULL DEFAULT 'ACTIF',
   date_debut     DATE            NULL,
   date_fin       DATE            NULL,
   created_by     BIGINT UNSIGNED NOT NULL,
@@ -148,7 +148,8 @@ CREATE TABLE volet (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 6. workflow_etape (instance par volet, avec décision finale)
+-- 6. workflow_etape = sujet d'échange indépendant (pas un pipeline projet)
+-- statut : EN_COURS, EN_ATTENTE_VALIDATION, VALIDEE, EN_REVISION
 -- ---------------------------------------------------------------------
 CREATE TABLE workflow_etape (
   id                    BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -158,7 +159,7 @@ CREATE TABLE workflow_etape (
   role_autorise         ENUM('ENTREPRISE','CLIENT','PARTENAIRE') NOT NULL,
   conditions_passage    TEXT            NULL,
   actions_possibles     SET('APPROUVER','REJETER','MODIFIER') NOT NULL DEFAULT 'APPROUVER,REJETER',
-  statut                ENUM('A_VENIR','EN_COURS','VALIDEE','REJETEE') NOT NULL DEFAULT 'A_VENIR',
+  statut                ENUM('EN_COURS','EN_ATTENTE_VALIDATION','VALIDEE','EN_REVISION') NOT NULL DEFAULT 'EN_COURS',
   decision_action       ENUM('APPROUVER','REJETER','MODIFIER') NULL,
   decision_par          BIGINT UNSIGNED NULL,
   decision_at           DATETIME        NULL,
@@ -170,6 +171,29 @@ CREATE TABLE workflow_etape (
   KEY idx_workflow_etape_statut (volet_id, statut),
   CONSTRAINT fk_workflow_etape_volet FOREIGN KEY (volet_id)     REFERENCES volet (id),
   CONSTRAINT fk_workflow_etape_par   FOREIGN KEY (decision_par) REFERENCES utilisateur (id)
+) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 6b. echange_evenement (fil d'actualité immuable d'un sujet)
+-- ---------------------------------------------------------------------
+CREATE TABLE echange_evenement (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  sujet_id      BIGINT UNSIGNED NOT NULL,
+  volet_id      BIGINT UNSIGNED NOT NULL,
+  projet_id     BIGINT UNSIGNED NOT NULL,
+  auteur_id     BIGINT UNSIGNED NOT NULL,
+  type          VARCHAR(50)     NOT NULL,
+  contenu       TEXT            NULL,
+  document_id   BIGINT UNSIGNED NULL,
+  statut_apres  VARCHAR(50)     NULL,
+  created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_echange_sujet (sujet_id, created_at),
+  KEY idx_echange_volet (volet_id, created_at),
+  CONSTRAINT fk_echange_sujet  FOREIGN KEY (sujet_id)  REFERENCES workflow_etape (id),
+  CONSTRAINT fk_echange_volet  FOREIGN KEY (volet_id)  REFERENCES volet (id),
+  CONSTRAINT fk_echange_projet FOREIGN KEY (projet_id) REFERENCES projet (id),
+  CONSTRAINT fk_echange_auteur FOREIGN KEY (auteur_id) REFERENCES utilisateur (id)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------

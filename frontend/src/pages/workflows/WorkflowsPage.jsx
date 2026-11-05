@@ -202,7 +202,7 @@ export default function WorkflowsPage({ user, onLogout }) {
       }));
 
     if (cleanEtapes.length === 0) {
-      setFormError('Veuillez définir au moins une étape pour ce workflow.');
+      setFormError('Veuillez définir au moins un sujet pour ce modèle.');
       return;
     }
 
@@ -314,7 +314,7 @@ export default function WorkflowsPage({ user, onLogout }) {
             <h1>Workflows</h1>
             <p>
               {isAdmin
-                ? 'Créez des modèles d’étapes adaptés à chaque volet.'
+                ? 'Créez des modèles de sujets d’échange à appliquer sur un volet.'
                 : 'Consultez les modèles et appliquez-les aux volets de vos projets.'}
             </p>
           </div>

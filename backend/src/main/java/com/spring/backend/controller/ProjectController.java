@@ -149,8 +149,18 @@ public class ProjectController {
 
     /**
      * 5. PATCH /api/projects/steps/{stepId}/decision
-     * Valide ou rejette une étape du workflow
+     * Action sur un sujet d'échange (message, soumission, validation, réouverture)
      */
+    @PostMapping("/steps/{stepId}/decision")
+    public ResponseEntity<?> makeStepDecisionPost(
+            @PathVariable Long stepId,
+            @Valid @RequestBody StepDecisionRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        return makeStepDecision(stepId, request, principalUser, authHeader);
+    }
+
     @PatchMapping("/steps/{stepId}/decision")
     public ResponseEntity<?> makeStepDecision(
             @PathVariable Long stepId,
@@ -165,10 +175,53 @@ public class ProjectController {
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+            String msg = e.getMessage() != null ? e.getMessage() : "";
+            HttpStatus status = msg.toLowerCase().contains("introuvable") ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur décision étape: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{projectId}/volets/{voletId}/sujets")
+    public ResponseEntity<?> createSujet(
+            @PathVariable Long projectId,
+            @PathVariable Long voletId,
+            @Valid @RequestBody com.spring.backend.dto.project.SujetCreateRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(projectService.createSujet(projectId, voletId, request, currentUser));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/sujets/{sujetId}/fil")
+    public ResponseEntity<?> getSujetFil(
+            @PathVariable Long sujetId,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            return ResponseEntity.ok(projectService.getSujetFil(sujetId, currentUser));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", e.getMessage()));
         }
     }
 

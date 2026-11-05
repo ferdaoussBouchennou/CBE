@@ -97,7 +97,7 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout, user })
             onClick={() => onSelectTab('workflows')}
           >
             <Icon name="workflow" size={18} />
-            <span>Workflows</span>
+            <span>Modèles de sujets</span>
           </button>
 
           {/* 9. Journal d'audit (Admin Only) */}

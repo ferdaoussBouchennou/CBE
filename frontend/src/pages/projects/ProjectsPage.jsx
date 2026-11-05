@@ -115,9 +115,12 @@ export default function ProjectsPage({ user, onLogout }) {
         (p.manager && p.manager.toLowerCase().includes(q)) ||
         (p.managerNom && p.managerNom.toLowerCase().includes(q));
 
+      const s = (p.statut || '').toUpperCase();
       const matchStatus =
         statusFilter === 'Tous' ||
-        (p.statut || '').toLowerCase() === statusFilter.toLowerCase();
+        (statusFilter === 'Actif' && (s === 'ACTIF' || s === 'EN_COURS')) ||
+        (statusFilter === 'En pause' && s === 'EN_PAUSE') ||
+        (statusFilter === 'Archivé' && ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s));
 
       return matchSearch && matchStatus;
     });
@@ -166,12 +169,17 @@ export default function ProjectsPage({ user, onLogout }) {
 
   // Status badge class helper
   const getStatusClass = (statut) => {
-    const s = (statut || '').toLowerCase();
-    if (s.includes('planifi')) return 'prj-status-planifie';
-    if (s.includes('cours')) return 'prj-status-en-cours';
-    if (s.includes('valid')) return 'prj-status-a-valider';
-    if (s.includes('termin')) return 'prj-status-termine';
-    return 'prj-status-en-pause';
+    const s = (statut || '').toUpperCase();
+    if (s === 'EN_PAUSE') return 'prj-status-en-pause';
+    if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s)) return 'prj-status-archive';
+    return 'prj-status-actif';
+  };
+
+  const getStatusLabel = (statut) => {
+    const s = (statut || '').toUpperCase();
+    if (s === 'EN_PAUSE') return 'En pause';
+    if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s)) return 'Archivé';
+    return 'Actif';
   };
 
   if (selectedProjectDetail) {
@@ -244,7 +252,7 @@ export default function ProjectsPage({ user, onLogout }) {
 
               {showFilterMenu && (
                 <div className="projects-filter-menu">
-                  {['Tous', 'Planifié', 'En cours', 'À valider', 'Terminé'].map((st) => (
+                  {['Tous', 'Actif', 'En pause', 'Archivé'].map((st) => (
                     <button
                       key={st}
                       type="button"
@@ -322,7 +330,7 @@ export default function ProjectsPage({ user, onLogout }) {
 
                     <span className={`prj-status-pill ${getStatusClass(p.statut)}`}>
                       <span className="prj-status-dot" />
-                      <span>{p.statut}</span>
+                      <span>{getStatusLabel(p.statut)}</span>
                     </span>
                   </div>
 
@@ -341,7 +349,7 @@ export default function ProjectsPage({ user, onLogout }) {
                   {/* Avancement global */}
                   <div className="prj-card-progress-section">
                     <div className="prj-progress-header">
-                      <span className="prj-progress-label">Avancement global</span>
+                      <span className="prj-progress-label">Sujets approuvés</span>
                       <span className="prj-progress-percent">{p.avancement || 0}%</span>
                     </div>
                     <div className="prj-progress-bar-track">

@@ -27,6 +27,7 @@ public class ProjectService {
     private final WorkflowEtapeRepository workflowEtapeRepository;
     private final UtilisateurRepository utilisateurRepository;
     private final TacheRepository tacheRepository;
+    private final EchangeEvenementRepository echangeEvenementRepository;
     private final PasswordEncoder passwordEncoder;
     private final JournalAuditService journalAuditService;
 
@@ -83,7 +84,7 @@ public class ProjectService {
                 .nom(request.getNom().trim())
                 .code(code)
                 .description(request.getDescription())
-                .statut(request.getStatut() != null && !request.getStatut().isBlank() ? request.getStatut() : "EN_COURS")
+                .statut(normalizeProjectStatut(request.getStatut()))
                 .dateDebut(dateDebut)
                 .dateFin(dateFin)
                 .createdBy(currentUser)
@@ -106,22 +107,22 @@ public class ProjectService {
                         .nom(stepDto.getNom() != null ? stepDto.getNom().trim() : "Étape " + order)
                         .roleAutorise(role)
                         .actionsPossibles(stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles() : "APPROUVER,REJETER")
-                        .statut(order == 1 ? "EN_COURS" : "A_VENIR")
+                        .statut("EN_COURS")
                         .conditionsPassage(stepDto.getConditionsPassage())
                         .build();
                 voletClient.addEtape(etape);
             }
         } else {
-            // Étapes par défaut pour le volet Client
-            String[] defaultClientSteps = {"Cadrage", "Production", "Recette", "Validation"};
-            for (int i = 0; i < defaultClientSteps.length; i++) {
+            String[] defaultClientSujets = {"Cadrage", "Validation des livrables", "Recette", "Clôture du sujet"};
+            String[] defaultClientRoles = {"ENTREPRISE", "CLIENT", "CLIENT", "CLIENT"};
+            for (int i = 0; i < defaultClientSujets.length; i++) {
                 int order = i + 1;
                 WorkflowEtape etape = WorkflowEtape.builder()
                         .ordre(order)
-                        .nom(defaultClientSteps[i])
-                        .roleAutorise("ENTREPRISE")
-                        .actionsPossibles("APPROUVER,REJETER")
-                        .statut(order == 1 ? "EN_COURS" : "A_VENIR")
+                        .nom(defaultClientSujets[i])
+                        .roleAutorise(defaultClientRoles[i])
+                        .actionsPossibles("APPROUVER,ROUVRIR")
+                        .statut("EN_COURS")
                         .build();
                 voletClient.addEtape(etape);
             }
@@ -156,22 +157,22 @@ public class ProjectService {
                                     .nom(stepDto.getNom() != null ? stepDto.getNom().trim() : "Étape " + order)
                                     .roleAutorise(role)
                                     .actionsPossibles(stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles() : "APPROUVER,REJETER")
-                                    .statut(order == 1 ? "EN_COURS" : "A_VENIR")
+                                    .statut("EN_COURS")
                                     .conditionsPassage(stepDto.getConditionsPassage())
                                     .build();
                             voletPartenaire.addEtape(etape);
                         }
                     } else {
-                        // Étapes par défaut pour le volet Partenaire
-                        String[] defaultPartnerSteps = {"Brief", "Préparation", "Livraison", "Approbation"};
-                        for (int i = 0; i < defaultPartnerSteps.length; i++) {
+                        String[] defaultPartnerSujets = {"Brief technique", "Livraison", "Approbation"};
+                        String[] defaultPartnerRoles = {"ENTREPRISE", "ENTREPRISE", "PARTENAIRE"};
+                        for (int i = 0; i < defaultPartnerSujets.length; i++) {
                             int order = i + 1;
                             WorkflowEtape etape = WorkflowEtape.builder()
                                     .ordre(order)
-                                    .nom(defaultPartnerSteps[i])
-                                    .roleAutorise(order == 4 ? "PARTENAIRE" : "ENTREPRISE")
-                                    .actionsPossibles("APPROUVER,REJETER")
-                                    .statut(order == 1 ? "EN_COURS" : "A_VENIR")
+                                    .nom(defaultPartnerSujets[i])
+                                    .roleAutorise(defaultPartnerRoles[i])
+                                    .actionsPossibles("APPROUVER,ROUVRIR")
+                                    .statut("EN_COURS")
                                     .build();
                             voletPartenaire.addEtape(etape);
                         }
@@ -183,6 +184,7 @@ public class ProjectService {
 
         // 8. Sauvegarde en cascade
         Projet saved = projetRepository.save(projet);
+        seedSujetCreationEvents(saved, currentUser);
         log.info("Projet créé avec succès: ID={}, Code={}", saved.getId(), saved.getCode());
         journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_CREE", "PROJET",
                 saved.getId(), saved.getNom());
@@ -236,53 +238,155 @@ public class ProjectService {
         Projet projet = projetRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable avec l'ID: " + id));
 
+        verifyEnterpriseOnly(currentUser);
         verifyAccess(projet, currentUser);
-        projet.setStatut(newStatus);
+        String normalized = normalizeProjectStatut(newStatus);
+        projet.setStatut(normalized);
         Projet saved = projetRepository.save(projet);
         journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_STATUT", "PROJET",
-                saved.getId(), saved.getNom() + " -> " + newStatus);
+                saved.getId(), saved.getNom() + " -> " + normalized);
         return mapToDto(saved, currentUser);
     }
 
     /**
-     * Validation / Décision d'une étape de workflow et passage à l'étape suivante.
+     * Action sur un sujet d'échange (message, soumission, validation, réouverture).
+     * Le projet ne recule pas : seul le sujet change de statut, l'historique reste linéaire.
      */
     @Transactional
     public StepDto makeStepDecision(Long stepId, StepDecisionRequest request, Utilisateur currentUser) {
         WorkflowEtape etape = workflowEtapeRepository.findById(stepId)
-                .orElseThrow(() -> new IllegalArgumentException("Étape de workflow introuvable avec l'ID: " + stepId));
+                .orElseThrow(() -> new IllegalArgumentException("Sujet d'échange introuvable avec l'ID: " + stepId));
 
         Volet volet = etape.getVolet();
         Projet projet = volet.getProjet();
         verifyAccess(projet, currentUser);
+        verifyVoletParticipant(volet, currentUser);
 
-        String action = request.getAction().toUpperCase();
-        etape.setDecisionAction(action);
-        etape.setDecisionPar(currentUser);
-        etape.setDecisionAt(LocalDateTime.now());
-        etape.setDecisionCommentaire(request.getCommentaire());
+        String action = request.getAction() != null ? request.getAction().trim().toUpperCase() : "";
+        String commentaire = request.getCommentaire() != null ? request.getCommentaire().trim() : "";
+        String current = normalizeSujetStatut(etape.getStatut());
 
-        if ("APPROUVER".equals(action)) {
-            etape.setStatut("VALIDEE");
+        String eventType;
+        String statutApres = current;
 
-            // Trouver l'étape suivante dans le même volet pour la passer à EN_COURS
-            workflowEtapeRepository.findByVoletIdAndOrdre(volet.getId(), etape.getOrdre() + 1)
-                    .ifPresent(nextStep -> {
-                        if ("A_VENIR".equals(nextStep.getStatut())) {
-                            nextStep.setStatut("EN_COURS");
-                            workflowEtapeRepository.save(nextStep);
-                        }
-                    });
-        } else if ("REJETER".equals(action)) {
-            etape.setStatut("REJETEE");
-        } else if ("MODIFIER".equals(action)) {
-            etape.setStatut("EN_COURS");
+        switch (action) {
+            case "MESSAGE" -> {
+                if (isClosed(current)) {
+                    throw new IllegalArgumentException("Ce sujet est approuvé. Rouvrez-le avec un motif pour continuer l'échange.");
+                }
+                if (commentaire.isBlank()) {
+                    throw new IllegalArgumentException("Le message ne peut pas être vide.");
+                }
+                eventType = "MESSAGE";
+            }
+            case "SOUMETTRE_VALIDATION" -> {
+                if (!isEntreprise(currentUser)) {
+                    throw new SecurityException("Seul l'entreprise peut soumettre un sujet à validation.");
+                }
+                if (isClosed(current)) {
+                    throw new IllegalArgumentException("Ce sujet est déjà approuvé. Rouvrez-le pour le modifier.");
+                }
+                statutApres = "EN_ATTENTE_VALIDATION";
+                eventType = "SOUMIS_VALIDATION";
+            }
+            case "APPROUVER" -> {
+                if (!canValidateSujet(etape, currentUser)) {
+                    throw new SecurityException("Vous n'êtes pas habilité à valider ce sujet.");
+                }
+                if (isClosed(current)) {
+                    throw new IllegalArgumentException("Ce sujet est déjà approuvé.");
+                }
+                statutApres = "VALIDEE";
+                eventType = "VALIDE";
+                etape.setDecisionAction("APPROUVER");
+                etape.setDecisionPar(currentUser);
+                etape.setDecisionAt(LocalDateTime.now());
+                etape.setDecisionCommentaire(commentaire.isBlank() ? null : commentaire);
+            }
+            case "ROUVRIR" -> {
+                if (!isClosed(current)) {
+                    throw new IllegalArgumentException("Seuls les sujets approuvés peuvent être rouverts.");
+                }
+                if (commentaire.isBlank()) {
+                    throw new IllegalArgumentException("Un motif est obligatoire pour rouvrir un sujet validé.");
+                }
+                statutApres = "EN_REVISION";
+                eventType = "REOUVERTURE";
+                etape.setDecisionAction("ROUVRIR");
+                etape.setDecisionPar(currentUser);
+                etape.setDecisionAt(LocalDateTime.now());
+                etape.setDecisionCommentaire(commentaire);
+            }
+            case "REJETER", "MODIFIER" -> {
+                if (isClosed(current)) {
+                    throw new IllegalArgumentException("Utilisez « Rouvrir le sujet » avec un motif pour revenir sur un accord.");
+                }
+                statutApres = "EN_COURS";
+                eventType = "MESSAGE";
+            }
+            default -> throw new IllegalArgumentException("Action inconnue: " + action);
         }
 
+        etape.setStatut(statutApres);
         WorkflowEtape saved = workflowEtapeRepository.save(etape);
-        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "WORKFLOW_DECISION", "WORKFLOW_ETAPE",
-                saved.getId(), etape.getNom() + " → " + action);
-        return mapStepToDto(saved);
+        appendEvenement(saved, volet, projet, currentUser, eventType,
+                commentaire.isBlank() ? defaultEventMessage(eventType, saved.getNom()) : commentaire,
+                statutApres, null);
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), eventType, "ECHANGE_SUJET",
+                saved.getId(), saved.getNom() + " → " + statutApres);
+        return mapStepToDto(saved, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(saved.getId()));
+    }
+
+    @Transactional
+    public StepDto createSujet(Long projectId, Long voletId, SujetCreateRequest request, Utilisateur currentUser) {
+        Projet projet = projetRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ID: " + projectId));
+        verifyAccess(projet, currentUser);
+        if (!isEntreprise(currentUser)) {
+            throw new SecurityException("Seul l'entreprise peut ouvrir un nouveau sujet d'échange.");
+        }
+
+        Volet volet = voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
+        if (!volet.getProjet().getId().equals(projectId)) {
+            throw new IllegalArgumentException("Ce volet n'appartient pas à ce projet.");
+        }
+
+        int nextOrdre = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(voletId).stream()
+                .mapToInt(e -> e.getOrdre() != null ? e.getOrdre() : 0)
+                .max()
+                .orElse(0) + 1;
+
+        String role = request.getRoleAutorise() != null && !request.getRoleAutorise().isBlank()
+                ? request.getRoleAutorise().toUpperCase()
+                : ("PARTENAIRE".equalsIgnoreCase(volet.getType()) ? "PARTENAIRE" : "CLIENT");
+
+        WorkflowEtape sujet = WorkflowEtape.builder()
+                .volet(volet)
+                .ordre(nextOrdre)
+                .nom(request.getNom().trim())
+                .roleAutorise(role)
+                .conditionsPassage(request.getDescription())
+                .actionsPossibles("APPROUVER,ROUVRIR")
+                .statut("EN_COURS")
+                .build();
+        WorkflowEtape saved = workflowEtapeRepository.save(sujet);
+        appendEvenement(saved, volet, projet, currentUser, "SUJET_CREE",
+                "Ouverture du sujet « " + saved.getNom() + " »", "EN_COURS", null);
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "SUJET_CREE", "ECHANGE_SUJET",
+                saved.getId(), saved.getNom());
+        return mapStepToDto(saved, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(saved.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<EchangeEvenementDto> getSujetFil(Long sujetId, Utilisateur currentUser) {
+        WorkflowEtape etape = workflowEtapeRepository.findById(sujetId)
+                .orElseThrow(() -> new IllegalArgumentException("Sujet d'échange introuvable."));
+        verifyAccess(etape.getVolet().getProjet(), currentUser);
+        verifyVoletParticipant(etape.getVolet(), currentUser);
+        return echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(sujetId).stream()
+                .map(this::mapEvenementToDto)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -470,6 +574,7 @@ public class ProjectService {
         List<PartnerSummaryDto> partners = new ArrayList<>();
         int totalSteps = 0;
         int validatedSteps = 0;
+        int waitingSteps = 0;
         int totalProjectTasks = 0;
 
         if (projet.getVolets() != null) {
@@ -502,15 +607,22 @@ public class ProjectService {
                             .build());
                 }
 
-                // Étapes
+                List<EchangeEvenement> voletEvents = echangeEvenementRepository.findByVoletIdOrderByCreatedAtAsc(volet.getId());
+                Map<Long, List<EchangeEvenement>> eventsBySujet = voletEvents.stream()
+                        .filter(ev -> ev.getSujet() != null)
+                        .collect(Collectors.groupingBy(ev -> ev.getSujet().getId()));
+
                 List<StepDto> sDtos = new ArrayList<>();
                 if (volet.getEtapes() != null) {
                     for (WorkflowEtape e : volet.getEtapes()) {
                         totalSteps++;
-                        if ("VALIDEE".equalsIgnoreCase(e.getStatut())) {
+                        String st = normalizeSujetStatut(e.getStatut());
+                        if ("VALIDEE".equals(st)) {
                             validatedSteps++;
+                        } else if ("EN_ATTENTE_VALIDATION".equals(st)) {
+                            waitingSteps++;
                         }
-                        sDtos.add(mapStepToDto(e));
+                        sDtos.add(mapStepToDto(e, eventsBySujet.getOrDefault(e.getId(), Collections.emptyList())));
                     }
                 }
                 vDto.setEtapes(sDtos);
@@ -550,6 +662,9 @@ public class ProjectService {
                 .managers(managerNom.isEmpty() ? Collections.emptyList() : List.of(managerNom))
                 .tachesCount(totalProjectTasks)
                 .messagesCount(0)
+                .sujetsTotal(totalSteps)
+                .sujetsApprouves(validatedSteps)
+                .sujetsEnAttente(waitingSteps)
                 .volets(voletDtos)
                 .partenaires(currentUser != null && "CLIENT".equalsIgnoreCase(currentUser.getRole()) ? Collections.emptyList() : partners)
                 .createdAt(projet.getCreatedAt())
@@ -589,6 +704,10 @@ public class ProjectService {
     }
 
     private StepDto mapStepToDto(WorkflowEtape e) {
+        return mapStepToDto(e, Collections.emptyList());
+    }
+
+    private StepDto mapStepToDto(WorkflowEtape e, List<EchangeEvenement> evenements) {
         String validator = "Entreprise";
         if ("CLIENT".equalsIgnoreCase(e.getRoleAutorise())) validator = "Client";
         if ("PARTENAIRE".equalsIgnoreCase(e.getRoleAutorise())) validator = "Partenaire";
@@ -606,12 +725,126 @@ public class ProjectService {
                 .validateur(validator)
                 .conditionsPassage(e.getConditionsPassage())
                 .actionsPossibles(e.getActionsPossibles())
-                .statut(e.getStatut())
+                .statut(normalizeSujetStatut(e.getStatut()))
                 .decisionAction(e.getDecisionAction())
                 .decisionCommentaire(e.getDecisionCommentaire())
                 .decisionParNom(decisionParNom)
                 .decisionAt(e.getDecisionAt() != null ? e.getDecisionAt().toString() : null)
+                .evenements(evenements.stream().map(this::mapEvenementToDto).collect(Collectors.toList()))
                 .build();
+    }
+
+    private EchangeEvenementDto mapEvenementToDto(EchangeEvenement ev) {
+        Utilisateur auteur = ev.getAuteur();
+        String auteurNom = auteur != null
+                ? ((auteur.getPrenom() != null ? auteur.getPrenom() : "") + " " + (auteur.getNom() != null ? auteur.getNom() : "")).trim()
+                : "";
+        String role = "ENTREPRISE";
+        if (auteur != null && auteur.getRole() != null) {
+            role = auteur.getRole().toUpperCase();
+        }
+        return EchangeEvenementDto.builder()
+                .id(ev.getId())
+                .sujetId(ev.getSujet() != null ? ev.getSujet().getId() : null)
+                .type(ev.getType())
+                .contenu(ev.getContenu())
+                .statutApres(ev.getStatutApres())
+                .documentId(ev.getDocumentId())
+                .auteurId(auteur != null ? auteur.getId() : null)
+                .auteurNom(auteurNom)
+                .auteurRole(role)
+                .createdAt(ev.getCreatedAt() != null ? ev.getCreatedAt().toString() : null)
+                .build();
+    }
+
+    private void seedSujetCreationEvents(Projet projet, Utilisateur auteur) {
+        if (projet.getVolets() == null) return;
+        for (Volet volet : projet.getVolets()) {
+            if (volet.getEtapes() == null) continue;
+            for (WorkflowEtape sujet : volet.getEtapes()) {
+                appendEvenement(sujet, volet, projet, auteur, "SUJET_CREE",
+                        "Ouverture du sujet « " + sujet.getNom() + " »", "EN_COURS", null);
+            }
+        }
+    }
+
+    public void appendEvenement(WorkflowEtape sujet, Volet volet, Projet projet, Utilisateur auteur,
+                                String type, String contenu, String statutApres, Long documentId) {
+        EchangeEvenement event = EchangeEvenement.builder()
+                .sujet(sujet)
+                .volet(volet)
+                .projet(projet)
+                .auteur(auteur)
+                .type(type)
+                .contenu(contenu)
+                .statutApres(statutApres)
+                .documentId(documentId)
+                .build();
+        echangeEvenementRepository.save(event);
+    }
+
+    private String defaultEventMessage(String type, String sujetNom) {
+        return switch (type) {
+            case "SOUMIS_VALIDATION" -> "Le sujet « " + sujetNom + " » a été soumis à validation.";
+            case "VALIDE" -> "Le sujet « " + sujetNom + " » a été approuvé.";
+            case "REOUVERTURE" -> "Le sujet « " + sujetNom + " » a été rouvert.";
+            default -> "Mise à jour du sujet « " + sujetNom + " ».";
+        };
+    }
+
+    private String normalizeProjectStatut(String raw) {
+        if (raw == null || raw.isBlank()) return "ACTIF";
+        String s = raw.trim().toUpperCase()
+                .replace("É", "E")
+                .replace(" ", "_")
+                .replace("-", "_");
+        if (s.contains("PAUSE")) return "EN_PAUSE";
+        if (s.contains("ARCHIV") || s.contains("CLOTUR") || s.contains("TERMIN")) return "ARCHIVE";
+        return "ACTIF";
+    }
+
+    private String normalizeSujetStatut(String raw) {
+        if (raw == null || raw.isBlank()) return "EN_COURS";
+        String s = raw.trim().toUpperCase();
+        if ("APPROUVE".equals(s) || "CLOTURE".equals(s)) return "VALIDEE";
+        if ("A_VENIR".equals(s)) return "EN_COURS";
+        if ("REJETEE".equals(s)) return "EN_REVISION";
+        return s;
+    }
+
+    private boolean isClosed(String statut) {
+        return "VALIDEE".equals(normalizeSujetStatut(statut));
+    }
+
+    private boolean isEntreprise(Utilisateur user) {
+        return user != null && "ENTREPRISE".equalsIgnoreCase(user.getRole());
+    }
+
+    private void verifyEnterpriseOnly(Utilisateur currentUser) {
+        if (!isEntreprise(currentUser)) {
+            throw new SecurityException("Seul l'entreprise peut modifier le statut global du projet.");
+        }
+    }
+
+    private boolean canValidateSujet(WorkflowEtape etape, Utilisateur user) {
+        if (user == null) return false;
+        if (isEntreprise(user)) return true;
+        String expected = etape.getRoleAutorise() != null ? etape.getRoleAutorise().toUpperCase() : "CLIENT";
+        return expected.equalsIgnoreCase(user.getRole());
+    }
+
+    private void verifyVoletParticipant(Volet volet, Utilisateur currentUser) {
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+        if ("CLIENT".equals(role) && !"CLIENT".equalsIgnoreCase(volet.getType())) {
+            throw new SecurityException("Vous n'avez pas accès à ce volet.");
+        }
+        if ("PARTENAIRE".equals(role)) {
+            if (!"PARTENAIRE".equalsIgnoreCase(volet.getType())
+                    || volet.getPartenaire() == null
+                    || !volet.getPartenaire().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Vous n'avez pas accès à ce volet.");
+            }
+        }
     }
 
     public String suggestNextCode(Utilisateur currentUser) {

@@ -2,12 +2,16 @@ package com.spring.backend.service;
 
 import com.spring.backend.dto.document.DocumentResponse;
 import com.spring.backend.entity.Document;
+import com.spring.backend.entity.EchangeEvenement;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
+import com.spring.backend.entity.WorkflowEtape;
 import com.spring.backend.repository.DocumentRepository;
+import com.spring.backend.repository.EchangeEvenementRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.VoletRepository;
+import com.spring.backend.repository.WorkflowEtapeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +39,8 @@ public class DocumentService {
     private final DocumentRepository documentRepository;
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
+    private final WorkflowEtapeRepository workflowEtapeRepository;
+    private final EchangeEvenementRepository echangeEvenementRepository;
     private final JournalAuditService auditService;
 
     @Value("${app.upload.dir:uploads/documents}")
@@ -42,7 +48,7 @@ public class DocumentService {
 
     @Transactional
     public DocumentResponse upload(Utilisateur currentUser, Long projetId, Long voletId, Long tacheId,
-                                   MultipartFile file) throws IOException {
+                                   Long sujetId, MultipartFile file) throws IOException {
         Projet projet = requireProjectAccess(currentUser, projetId);
 
         // Create upload directory
@@ -68,8 +74,28 @@ public class DocumentService {
             Volet volet = voletRepository.findById(voletId).orElse(null);
             doc.setVolet(volet);
         }
+        if (sujetId != null) {
+            doc.setSujetId(sujetId);
+        }
 
         doc = documentRepository.save(doc);
+
+        if (sujetId != null) {
+            WorkflowEtape sujet = workflowEtapeRepository.findById(sujetId).orElse(null);
+            if (sujet != null && !"VALIDEE".equalsIgnoreCase(sujet.getStatut())) {
+                Volet volet = sujet.getVolet();
+                echangeEvenementRepository.save(EchangeEvenement.builder()
+                        .sujet(sujet)
+                        .volet(volet)
+                        .projet(projet)
+                        .auteur(currentUser)
+                        .type("DOCUMENT_DEPOSE")
+                        .contenu("Dépôt du document « " + originalName + " »")
+                        .statutApres(sujet.getStatut())
+                        .documentId(doc.getId())
+                        .build());
+            }
+        }
 
         auditService.logAction(currentUser.getEntreprise().getId(), currentUser.getId(),
                 projetId, voletId, "UPLOAD", "DOCUMENT", doc.getId(),
