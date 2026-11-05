@@ -398,7 +398,15 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       (p.volets || []).forEach((v) => {
         if (v.type === 'CLIENT') {
           (v.etapes || []).forEach((e) => {
-            if (e.statut === 'EN_ATTENTE_VALIDATION' && (e.roleAutorise === 'CLIENT' || !e.roleAutorise)) count++;
+            const st = (e.statut || '').toUpperCase();
+            if (st === 'VALIDEE' || st === 'REFUSEE') return;
+            const r = (e.roleAutorise || '').toUpperCase();
+            const val = (e.validateur || '').toUpperCase();
+            if (r.includes('DOUBLE') || val.includes('DOUBLE')) {
+              if (!e.valideParTiers) count++;
+            } else if (r === 'CLIENT' || val.includes('CLIENT')) {
+              count++;
+            }
           });
         }
       });
@@ -649,7 +657,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h1 className="client-page-title">Mes Projets</h1>
                   <p className="client-page-subtitle">
-                    Suivez vos échanges et validez les sujets soumis par l'entreprise.
+                    Suivez vos échanges et validez les étapes soumises par l'entreprise.
                   </p>
                 </div>
                 <button type="button" className="client-btn-primary" onClick={() => setIsRequestModalOpen(true)}>
@@ -1205,7 +1213,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h2>Bienvenue, {clientFullName} 👋</h2>
                   <p>
-                    Suivez en temps réel vos projets, validez les sujets d'échange et rouvrez un fil si besoin.
+                    Suivez en temps réel vos projets, validez les étapes de validation et rouvrez un fil si besoin.
                     et collaborez en toute sécurité avec votre équipe CBE dédiée.
                   </p>
                 </div>

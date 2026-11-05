@@ -37,13 +37,28 @@ export default function ProjectDetailPage({
   const canSeeProjectHistory = ['ADMIN', 'MANAGER'].includes(
     (currentUser?.profil || '').toUpperCase()
   );
-  const [project, setProject] = useState(initialProject || null);
-  const [loading, setLoading] = useState(!initialProject);
-  const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'documents' | 'history'
   const isClient = currentUser?.role?.toUpperCase() === 'CLIENT';
   const isEntreprise = currentUser?.role?.toUpperCase() === 'ENTREPRISE';
   const isPartenaire = currentUser?.role?.toUpperCase() === 'PARTENAIRE';
+
+  function canUserValidate(step) {
+    if (!step) return false;
+    const r = (step.roleAutorise || '').toUpperCase();
+    if (r === 'ENTREPRISE') return isEntreprise;
+    if (r === 'CLIENT') return isClient;
+    if (r === 'PARTENAIRE') return isPartenaire;
+    if (r === 'DOUBLE_VALIDATION') {
+      if (isEntreprise) return !step.valideParEntreprise;
+      if (isClient || isPartenaire) return !step.valideParTiers;
+    }
+    return isEntreprise; // défaut
+  }
+  const defaultTab = isClient ? 'volet-client' : (isPartenaire ? 'volet-partenaire' : 'overview');
+
+  const [project, setProject] = useState(initialProject || null);
+  const [loading, setLoading] = useState(!initialProject);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState(defaultTab); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'documents' | 'history'
 
   // Modals state
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
@@ -311,7 +326,7 @@ export default function ProjectDetailPage({
       await fetchProjectDetails();
     } catch (err) {
       console.error('Erreur action sujet:', err);
-      alert(err.response?.data?.error || 'Erreur lors de l’action sur le sujet.');
+      alert(err.response?.data?.error || 'Erreur lors de l’action sur l’étape.');
     } finally {
       setIsSubmittingDecision(false);
     }
@@ -346,7 +361,7 @@ export default function ProjectDetailPage({
       setSelectedSujetId(created.data?.id || null);
       await fetchProjectDetails();
     } catch (err) {
-      alert(err.response?.data?.error || 'Impossible de créer le sujet.');
+      alert(err.response?.data?.error || 'Impossible de créer l’étape.');
     } finally {
       setIsSubmittingSujet(false);
     }
@@ -587,9 +602,9 @@ export default function ProjectDetailPage({
             <div className="prj-volet-hero-right">
               <div className="prj-volet-progression-box">
                 <div className="prj-volet-progression-percent">{voletProgress}%</div>
-                <div className="prj-volet-progression-label">Sujets approuvés</div>
+                <div className="prj-volet-progression-label">Étapes validées</div>
                 <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                  {approvedSujets}/{totalSteps} sujets validés
+                  {approvedSujets}/{totalSteps} étapes validées
                 </div>
               </div>
 
@@ -607,7 +622,7 @@ export default function ProjectDetailPage({
                 <div className="prj-volet-kpi-value">
                   {approvedSujets} / {totalSteps || 0}
                 </div>
-                <div className="prj-volet-kpi-label">Sujets validés</div>
+                <div className="prj-volet-kpi-label">Étapes validées</div>
               </div>
             </div>
 
@@ -619,7 +634,7 @@ export default function ProjectDetailPage({
                 <div className="prj-volet-kpi-value">
                   {waitingSujets} / {totalSteps || 0}
                 </div>
-                <div className="prj-volet-kpi-label">Sujets à valider</div>
+                <div className="prj-volet-kpi-label">Étapes à valider</div>
               </div>
             </div>
 
@@ -1115,7 +1130,7 @@ export default function ProjectDetailPage({
                           </div>
                         </div>
                         <div className="ov-volet-row-right">
-                          <span className="ov-status-pill encours">● {vPct}% approuvés</span>
+                          <span className="ov-status-pill encours">● {vPct}% validées</span>
                           <span className="ov-chevron">›</span>
                         </div>
                       </div>
@@ -1132,7 +1147,7 @@ export default function ProjectDetailPage({
             <div className="ov-bottom-row">
 
               <div className="ov-card ov-card-workflow">
-                <div className="ov-card-title">Sujets du volet client</div>
+                <div className="ov-card-title">Étapes du volet client</div>
                 {clientSteps.length > 0 ? (
                   <div className="ov-sujets-preview">
                     {clientSteps.map((step) => {
@@ -1146,7 +1161,7 @@ export default function ProjectDetailPage({
                     })}
                   </div>
                 ) : (
-                  <div className="ov-empty-msg">Aucun sujet d'échange défini.</div>
+                  <div className="ov-empty-msg">Aucune étape définie.</div>
                 )}
               </div>
 
@@ -1447,7 +1462,7 @@ export default function ProjectDetailPage({
                   <label>Ordre du jour / Précisions</label>
                   <textarea
                     rows={3}
-                    placeholder="Sujets abordés..."
+                    placeholder="Points abordés et ordre du jour..."
                     value={newMeetingData.description}
                     onChange={(e) => setNewMeetingData({ ...newMeetingData, description: e.target.value })}
                   />
@@ -1642,13 +1657,13 @@ export default function ProjectDetailPage({
         <div className="prj-modal-backdrop" onClick={() => setIsSujetModalOpen(false)}>
           <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="prj-detail-modal-header">
-              <h3>Nouveau sujet d'échange</h3>
+              <h3>Nouvelle étape</h3>
               <button type="button" className="prj-detail-modal-close-btn" onClick={() => setIsSujetModalOpen(false)}><Icon name="close" size={14} /></button>
             </div>
             <form onSubmit={handleCreateSujet}>
               <div className="prj-detail-modal-body-pad">
                 <div>
-                  <label>Titre du sujet *</label>
+                  <label>Intitulé de l'étape *</label>
                   <input
                     type="text"
                     required
@@ -1669,7 +1684,7 @@ export default function ProjectDetailPage({
               <div className="prj-detail-modal-footer">
                 <button type="button" className="prj-btn-outline" onClick={() => setIsSujetModalOpen(false)}>Annuler</button>
                 <button type="submit" className="prj-btn-primary-action" disabled={isSubmittingSujet}>
-                  {isSubmittingSujet ? 'Création...' : 'Ouvrir le sujet'}
+                  {isSubmittingSujet ? 'Création...' : 'Créer l’étape'}
                 </button>
               </div>
             </form>

@@ -113,7 +113,7 @@ public class ProjectService {
                 voletClient.addEtape(etape);
             }
         } else {
-            String[] defaultClientSujets = {"Cadrage", "Validation des livrables", "Recette", "Clôture du sujet"};
+            String[] defaultClientSujets = {"Cadrage", "Validation des livrables", "Recette", "Clôture et recette finale"};
             String[] defaultClientRoles = {"ENTREPRISE", "CLIENT", "CLIENT", "CLIENT"};
             for (int i = 0; i < defaultClientSujets.length; i++) {
                 int order = i + 1;
@@ -255,7 +255,7 @@ public class ProjectService {
     @Transactional
     public StepDto makeStepDecision(Long stepId, StepDecisionRequest request, Utilisateur currentUser) {
         WorkflowEtape etape = workflowEtapeRepository.findById(stepId)
-                .orElseThrow(() -> new IllegalArgumentException("Sujet d'échange introuvable avec l'ID: " + stepId));
+                .orElseThrow(() -> new IllegalArgumentException("Étape introuvable avec l'ID: " + stepId));
 
         Volet volet = etape.getVolet();
         Projet projet = volet.getProjet();
@@ -284,7 +284,7 @@ public class ProjectService {
         switch (action) {
             case "MESSAGE" -> {
                 if (isClosed(current)) {
-                    throw new IllegalArgumentException("Ce sujet est approuvé. Rouvrez-le avec un motif pour continuer l'échange.");
+                    throw new IllegalArgumentException("Cette étape est validée. Rouvrez-la avec un motif pour continuer l'échange.");
                 }
                 if (commentaire.isBlank()) {
                     throw new IllegalArgumentException("Le message ne peut pas être vide.");
@@ -293,38 +293,77 @@ public class ProjectService {
             }
             case "SOUMETTRE_VALIDATION" -> {
                 if (!isEntreprise(currentUser)) {
-                    throw new SecurityException("Seul l'entreprise peut soumettre un sujet à validation.");
+                    throw new SecurityException("Seule l'entreprise peut soumettre une étape à validation.");
                 }
                 if (isClosed(current)) {
-                    throw new IllegalArgumentException("Ce sujet est déjà approuvé. Rouvrez-le pour le modifier.");
+                    throw new IllegalArgumentException("Cette étape est déjà validée. Rouvrez-la pour la modifier.");
                 }
                 statutApres = "EN_ATTENTE_VALIDATION";
                 eventType = "SOUMIS_VALIDATION";
             }
             case "APPROUVER" -> {
                 if (!canValidateSujet(etape, currentUser)) {
-                    throw new SecurityException("Vous n'êtes pas habilité à valider cette étape.");
+                    throw new SecurityException("Vous n'êtes pas habilité à valider cette étape ou vous avez déjà validé votre composante.");
                 }
                 if (isClosed(current)) {
                     throw new IllegalArgumentException("Cette étape est déjà clôturée.");
                 }
-                statutApres = "VALIDEE";
-                eventType = "VALIDE";
-                etape.setDecisionAction("APPROUVER");
-                etape.setDecisionPar(currentUser);
-                etape.setDecisionAt(LocalDateTime.now());
-                etape.setDecisionCommentaire(commentaire.isBlank() ? null : commentaire);
 
-                // Débloque ou prépare la prochaine étape si applicable
-                List<WorkflowEtape> allVoletSteps = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
-                for (WorkflowEtape nextCandidate : allVoletSteps) {
-                    if (nextCandidate.getOrdre() > etape.getOrdre() && !"VALIDEE".equalsIgnoreCase(nextCandidate.getStatut())) {
-                        if ("EN_ATTENTE".equalsIgnoreCase(nextCandidate.getStatut()) || "A_VENIR".equalsIgnoreCase(nextCandidate.getStatut())) {
-                            nextCandidate.setStatut("EN_COURS");
-                            workflowEtapeRepository.save(nextCandidate);
-                        }
-                        break;
+                String roleAut = etape.getRoleAutorise() != null ? etape.getRoleAutorise().toUpperCase() : "ENTREPRISE";
+                boolean isEnt = isEntreprise(currentUser);
+                String userFullName = (currentUser.getPrenom() + " " + currentUser.getNom()).trim();
+
+                if ("DOUBLE_VALIDATION".equals(roleAut)) {
+                    if (isEnt) {
+                        etape.setValideParEntreprise(true);
+                        etape.setEntrepriseValidateurNom(userFullName);
+                        etape.setEntrepriseValideAt(LocalDateTime.now());
+                    } else {
+                        etape.setValideParTiers(true);
+                        etape.setTiersValidateurNom(userFullName);
+                        etape.setTiersValideAt(LocalDateTime.now());
                     }
+
+                    boolean entOk = Boolean.TRUE.equals(etape.getValideParEntreprise());
+                    boolean tiersOk = Boolean.TRUE.equals(etape.getValideParTiers());
+
+                    if (entOk && tiersOk) {
+                        statutApres = "VALIDEE";
+                        eventType = "VALIDE";
+                        etape.setDecisionAction("APPROUVER");
+                        etape.setDecisionPar(currentUser);
+                        etape.setDecisionAt(LocalDateTime.now());
+                        etape.setDecisionCommentaire(commentaire.isBlank() ? "Double validation finalisée (Entreprise & " + (volet.getType().equals("CLIENT") ? "Client" : "Partenaire") + ")." : commentaire);
+                        unlockNextStep(volet, etape);
+                    } else {
+                        statutApres = "EN_ATTENTE_VALIDATION";
+                        eventType = "VALIDATION_PARTIELLE";
+                        etape.setDecisionAction("APPROUVER_PARTIEL");
+                        etape.setDecisionPar(currentUser);
+                        etape.setDecisionAt(LocalDateTime.now());
+                        String signataire = isEnt ? "l'Entreprise (" + userFullName + ")" : (volet.getType().equals("CLIENT") ? "le Client" : "le Partenaire") + " (" + userFullName + ")";
+                        String enAttenteDe = isEnt ? (volet.getType().equals("CLIENT") ? "du Client" : "du Partenaire") : "de l'Entreprise";
+                        etape.setDecisionCommentaire("Validé par " + signataire + ". En attente de la seconde validation " + enAttenteDe + ".");
+                    }
+                } else {
+                    statutApres = "VALIDEE";
+                    eventType = "VALIDE";
+                    etape.setDecisionAction("APPROUVER");
+                    etape.setDecisionPar(currentUser);
+                    etape.setDecisionAt(LocalDateTime.now());
+                    etape.setDecisionCommentaire(commentaire.isBlank() ? null : commentaire);
+
+                    if (isEnt) {
+                        etape.setValideParEntreprise(true);
+                        etape.setEntrepriseValidateurNom(userFullName);
+                        etape.setEntrepriseValideAt(LocalDateTime.now());
+                    } else {
+                        etape.setValideParTiers(true);
+                        etape.setTiersValidateurNom(userFullName);
+                        etape.setTiersValideAt(LocalDateTime.now());
+                    }
+
+                    unlockNextStep(volet, etape);
                 }
             }
             case "REFUSER" -> {
@@ -343,6 +382,8 @@ public class ProjectService {
                 etape.setDecisionPar(currentUser);
                 etape.setDecisionAt(LocalDateTime.now());
                 etape.setDecisionCommentaire(commentaire);
+                etape.setValideParEntreprise(false);
+                etape.setValideParTiers(false);
             }
             case "RENVOYER" -> {
                 if (!canValidateSujet(etape, currentUser)) {
@@ -367,6 +408,8 @@ public class ProjectService {
                 etape.setDecisionPar(currentUser);
                 etape.setDecisionAt(LocalDateTime.now());
                 etape.setDecisionCommentaire("Renvoi vers « " + cible.getNom() + " » : " + commentaire);
+                etape.setValideParEntreprise(false);
+                etape.setValideParTiers(false);
 
                 // 2. Création immuable de la nouvelle ligne de réouverture sous l'étape cible
                 List<WorkflowEtape> stepsInVolet = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
@@ -428,7 +471,7 @@ public class ProjectService {
             }
             case "REJETER", "MODIFIER" -> {
                 if (isClosed(current)) {
-                    throw new IllegalArgumentException("Utilisez « Rouvrir le sujet » avec un motif pour revenir sur un accord.");
+                    throw new IllegalArgumentException("Utilisez « Rouvrir l'étape » avec un motif pour revenir sur un accord.");
                 }
                 statutApres = "EN_COURS";
                 eventType = "MESSAGE";
@@ -452,7 +495,7 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ID: " + projectId));
         verifyAccess(projet, currentUser);
         if (!isEntreprise(currentUser)) {
-            throw new SecurityException("Seul l'entreprise peut ouvrir un nouveau sujet d'échange.");
+            throw new SecurityException("Seule l'entreprise peut ouvrir une nouvelle étape.");
         }
 
         String projetStatut = (projet.getStatut() != null) ? projet.getStatut().toUpperCase() : "";
@@ -489,7 +532,7 @@ public class ProjectService {
                 .build();
         WorkflowEtape saved = workflowEtapeRepository.save(sujet);
         appendEvenement(saved, volet, projet, currentUser, "SUJET_CREE",
-                "Ouverture du sujet « " + saved.getNom() + " »", "EN_COURS", null);
+                "Création de l'étape « " + saved.getNom() + " »", "EN_COURS", null);
         journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "SUJET_CREE", "ECHANGE_SUJET",
                 saved.getId(), saved.getNom());
         return mapStepToDto(saved, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(saved.getId()));
@@ -498,7 +541,7 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public List<EchangeEvenementDto> getSujetFil(Long sujetId, Utilisateur currentUser) {
         WorkflowEtape etape = workflowEtapeRepository.findById(sujetId)
-                .orElseThrow(() -> new IllegalArgumentException("Sujet d'échange introuvable."));
+                .orElseThrow(() -> new IllegalArgumentException("Étape introuvable."));
         verifyAccess(etape.getVolet().getProjet(), currentUser);
         verifyVoletParticipant(etape.getVolet(), currentUser);
         return echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(sujetId).stream()
@@ -827,7 +870,8 @@ public class ProjectService {
     private StepDto mapStepToDto(WorkflowEtape e, List<EchangeEvenement> evenements) {
         String validator = "Entreprise";
         if ("CLIENT".equalsIgnoreCase(e.getRoleAutorise())) validator = "Client";
-        if ("PARTENAIRE".equalsIgnoreCase(e.getRoleAutorise())) validator = "Partenaire";
+        else if ("PARTENAIRE".equalsIgnoreCase(e.getRoleAutorise())) validator = "Partenaire";
+        else if ("DOUBLE_VALIDATION".equalsIgnoreCase(e.getRoleAutorise())) validator = "Double validation";
 
         String decisionParNom = "";
         if (e.getDecisionPar() != null) {
@@ -847,6 +891,12 @@ public class ProjectService {
                 .decisionCommentaire(e.getDecisionCommentaire())
                 .decisionParNom(decisionParNom)
                 .decisionAt(e.getDecisionAt() != null ? e.getDecisionAt().toString() : null)
+                .valideParEntreprise(Boolean.TRUE.equals(e.getValideParEntreprise()))
+                .entrepriseValidateurNom(e.getEntrepriseValidateurNom())
+                .entrepriseValideAt(e.getEntrepriseValideAt() != null ? e.getEntrepriseValideAt().toString() : null)
+                .valideParTiers(Boolean.TRUE.equals(e.getValideParTiers()))
+                .tiersValidateurNom(e.getTiersValidateurNom())
+                .tiersValideAt(e.getTiersValideAt() != null ? e.getTiersValideAt().toString() : null)
                 .evenements(evenements.stream().map(this::mapEvenementToDto).collect(Collectors.toList()))
                 .build();
     }
@@ -880,7 +930,7 @@ public class ProjectService {
             if (volet.getEtapes() == null) continue;
             for (WorkflowEtape sujet : volet.getEtapes()) {
                 appendEvenement(sujet, volet, projet, auteur, "SUJET_CREE",
-                        "Ouverture du sujet « " + sujet.getNom() + " »", "EN_COURS", null);
+                        "Création de l'étape « " + sujet.getNom() + " »", "EN_COURS", null);
             }
         }
     }
@@ -902,10 +952,10 @@ public class ProjectService {
 
     private String defaultEventMessage(String type, String sujetNom) {
         return switch (type) {
-            case "SOUMIS_VALIDATION" -> "Le sujet « " + sujetNom + " » a été soumis à validation.";
-            case "VALIDE" -> "Le sujet « " + sujetNom + " » a été approuvé.";
-            case "REOUVERTURE" -> "Le sujet « " + sujetNom + " » a été rouvert.";
-            default -> "Mise à jour du sujet « " + sujetNom + " ».";
+            case "SOUMIS_VALIDATION" -> "L'étape « " + sujetNom + " » a été soumise à validation.";
+            case "VALIDE" -> "L'étape « " + sujetNom + " » a été validée.";
+            case "REOUVERTURE" -> "L'étape « " + sujetNom + " » a été rouverte.";
+            default -> "Mise à jour de l'étape « " + sujetNom + " ».";
         };
     }
 
@@ -944,11 +994,42 @@ public class ProjectService {
         }
     }
 
+    private void unlockNextStep(Volet volet, WorkflowEtape etape) {
+        List<WorkflowEtape> allVoletSteps = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
+        for (WorkflowEtape nextCandidate : allVoletSteps) {
+            if (nextCandidate.getOrdre() > etape.getOrdre() && !"VALIDEE".equalsIgnoreCase(nextCandidate.getStatut())) {
+                if ("EN_ATTENTE".equalsIgnoreCase(nextCandidate.getStatut()) || "A_VENIR".equalsIgnoreCase(nextCandidate.getStatut())) {
+                    nextCandidate.setStatut("EN_COURS");
+                    workflowEtapeRepository.save(nextCandidate);
+                }
+                break;
+            }
+        }
+    }
+
     private boolean canValidateSujet(WorkflowEtape etape, Utilisateur user) {
         if (user == null) return false;
+        String roleAut = etape.getRoleAutorise() != null ? etape.getRoleAutorise().toUpperCase() : "ENTREPRISE";
+        String userRole = user.getRole() != null ? user.getRole().toUpperCase() : "ENTREPRISE";
+
+        if ("DOUBLE_VALIDATION".equals(roleAut)) {
+            // Entreprise valide la composante Entreprise (si pas déjà fait)
+            if (isEntreprise(user)) {
+                return !Boolean.TRUE.equals(etape.getValideParEntreprise());
+            }
+            // Client valide la composante Client sur le volet Client (si pas déjà fait)
+            if ("CLIENT".equals(userRole) && "CLIENT".equalsIgnoreCase(etape.getVolet().getType())) {
+                return !Boolean.TRUE.equals(etape.getValideParTiers());
+            }
+            // Partenaire valide la composante Partenaire sur le volet Partenaire (si pas déjà fait)
+            if ("PARTENAIRE".equals(userRole) && "PARTENAIRE".equalsIgnoreCase(etape.getVolet().getType())) {
+                return !Boolean.TRUE.equals(etape.getValideParTiers());
+            }
+            return false;
+        }
+
         if (isEntreprise(user)) return true;
-        String expected = etape.getRoleAutorise() != null ? etape.getRoleAutorise().toUpperCase() : "CLIENT";
-        return expected.equalsIgnoreCase(user.getRole());
+        return roleAut.equalsIgnoreCase(userRole);
     }
 
     private void verifyVoletParticipant(Volet volet, Utilisateur currentUser) {
@@ -1007,15 +1088,11 @@ public class ProjectService {
     }
 
     private String normalizeRole(String validateur, String roleAutorise, String defaultRole) {
-        if (validateur != null && !validateur.isBlank()) {
-            String v = validateur.trim();
-            if (v.equalsIgnoreCase("Client") || v.equalsIgnoreCase("Validation client")) return "CLIENT";
-            if (v.equalsIgnoreCase("Partenaire") || v.toLowerCase().contains("partenaire")) return "PARTENAIRE";
-            if (v.equalsIgnoreCase("Entreprise")) return "ENTREPRISE";
-        }
-        if (roleAutorise != null && !roleAutorise.isBlank()) {
-            return roleAutorise.toUpperCase();
-        }
+        String combined = ((validateur != null ? validateur : "") + " " + (roleAutorise != null ? roleAutorise : "")).trim().toUpperCase();
+        if (combined.contains("DOUBLE")) return "DOUBLE_VALIDATION";
+        if (combined.contains("CLIENT")) return "CLIENT";
+        if (combined.contains("PARTENAIRE")) return "PARTENAIRE";
+        if (combined.contains("ENTREPRISE")) return "ENTREPRISE";
         return defaultRole;
     }
 
