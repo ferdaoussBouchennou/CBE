@@ -13,7 +13,7 @@ export default function ClientSidebar({ activeTab, onSelectTab, onLogout }) {
 
       {/* ── Sidebar Navigation Body ── */}
       <div className="client-sidebar-body">
-        <div className="client-sidebar-section-title">ESPACE ENTREPRISE</div>
+        <div className="client-sidebar-section-title">ESPACE CLIENT</div>
 
         <nav className="client-sidebar-nav">
           <button
@@ -31,7 +31,7 @@ export default function ClientSidebar({ activeTab, onSelectTab, onLogout }) {
             onClick={() => onSelectTab('projets')}
           >
             <Icon name="folder" size={18} />
-            <span>Projets</span>
+            <span>Mes projets</span>
           </button>
 
           <button
@@ -40,7 +40,7 @@ export default function ClientSidebar({ activeTab, onSelectTab, onLogout }) {
             onClick={() => onSelectTab('reunions')}
           >
             <Icon name="calendar" size={18} />
-            <span>Réunions</span>
+            <span>Mes réunions</span>
           </button>
 
           <button
@@ -49,7 +49,16 @@ export default function ClientSidebar({ activeTab, onSelectTab, onLogout }) {
             onClick={() => onSelectTab('demandes')}
           >
             <Icon name="send" size={18} />
-            <span>Demandes</span>
+            <span>Mes demandes</span>
+          </button>
+
+          <button
+            type="button"
+            className={`client-sidebar-item ${activeTab === 'ajout' ? 'active' : ''}`}
+            onClick={() => onSelectTab('ajout')}
+          >
+            <Icon name="plus" size={18} />
+            <span>Nouvelle demande</span>
           </button>
 
           <button
@@ -66,11 +75,11 @@ export default function ClientSidebar({ activeTab, onSelectTab, onLogout }) {
         <div className="client-sidebar-footer">
           <button
             type="button"
-            className={`client-sidebar-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => onSelectTab('settings')}
+            className={`client-sidebar-item ${activeTab === 'profil' || activeTab === 'settings' ? 'active' : ''}`}
+            onClick={() => onSelectTab('profil')}
           >
-            <Icon name="settings" size={18} />
-            <span>Paramètres</span>
+            <Icon name="user" size={18} />
+            <span>Profil</span>
           </button>
 
           <button

@@ -435,7 +435,7 @@ export default function ProjectDetailPage({
             className={`prj-detail-tab-btn ${activeTab === 'volet-client' ? 'active' : ''}`}
             onClick={() => setActiveTab('volet-client')}
           >
-            Volet client {activeTab === 'volet-client' && '(actif)'}
+            {isClient ? 'Mon Volet' : 'Volet client'} {activeTab === 'volet-client' && '(actif)'}
           </button>
         )}
 
@@ -463,13 +463,15 @@ export default function ProjectDetailPage({
           )
         )}
 
-        <button
-          type="button"
-          className={`prj-detail-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
-          onClick={() => setActiveTab('tasks')}
-        >
-          Tâches ({project.tachesCount || totalVoletTasks})
-        </button>
+        {!isClient && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
+            onClick={() => setActiveTab('tasks')}
+          >
+            Tâches ({project.tachesCount || totalVoletTasks})
+          </button>
+        )}
 
         <button
           type="button"
@@ -510,7 +512,7 @@ export default function ProjectDetailPage({
               <div>
                 <div className="prj-volet-hero-tag">
                   {activeVolet.type === 'CLIENT'
-                    ? 'VOLET CLIENT'
+                    ? (isClient ? 'MON VOLET' : 'VOLET CLIENT')
                     : 'VOLET PARTENAIRE · ACCÈS ISOLÉ'}
                 </div>
                 <h2 className="prj-volet-hero-title">
@@ -585,7 +587,7 @@ export default function ProjectDetailPage({
             {/* Left Box: Workflow Stepper */}
             <div className="prj-detail-box">
               <div className="prj-detail-box-header">
-                <h3 className="prj-detail-box-title">Workflow du volet</h3>
+                <h3 className="prj-detail-box-title">{isClient ? "Aides & étapes de Mon Volet" : "Workflow du volet"}</h3>
                 <button
                   type="button"
                   className="prj-btn-text-action"
@@ -865,7 +867,7 @@ export default function ProjectDetailPage({
                           </div>
                           <div>
                             <div className={`ov-volet-name ${isClient ? 'client' : 'partner'}`}>
-                              {isClient ? 'Volet client' : 'Volet partenaire'}
+                              {currentUser?.role === 'CLIENT' ? 'Mon Volet' : (isClient ? 'Volet client' : 'Volet partenaire')}
                             </div>
                             <div className="ov-volet-sub">{voletName} · {vPct}%</div>
                           </div>
@@ -938,7 +940,7 @@ export default function ProjectDetailPage({
                         {nextStep ? nextStep.nom : 'Échéance du projet'}
                       </div>
                       <div className="ov-deadline-sub">
-                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? 'Volet client' : 'Volet partenaire'}
+                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? (isClient ? 'Mon Volet' : 'Volet client') : 'Volet partenaire'}
                       </div>
                     </div>
                   </div>
