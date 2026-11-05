@@ -291,10 +291,10 @@ public class ProjectService {
             }
             case "APPROUVER" -> {
                 if (!canValidateSujet(etape, currentUser)) {
-                    throw new SecurityException("Vous n'êtes pas habilité à valider ce sujet.");
+                    throw new SecurityException("Vous n'êtes pas habilité à valider cette étape.");
                 }
                 if (isClosed(current)) {
-                    throw new IllegalArgumentException("Ce sujet est déjà approuvé.");
+                    throw new IllegalArgumentException("Cette étape est déjà clôturée.");
                 }
                 statutApres = "VALIDEE";
                 eventType = "VALIDE";
@@ -302,20 +302,117 @@ public class ProjectService {
                 etape.setDecisionPar(currentUser);
                 etape.setDecisionAt(LocalDateTime.now());
                 etape.setDecisionCommentaire(commentaire.isBlank() ? null : commentaire);
+
+                // Débloque ou prépare la prochaine étape si applicable
+                List<WorkflowEtape> allVoletSteps = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
+                for (WorkflowEtape nextCandidate : allVoletSteps) {
+                    if (nextCandidate.getOrdre() > etape.getOrdre() && !"VALIDEE".equalsIgnoreCase(nextCandidate.getStatut())) {
+                        if ("EN_ATTENTE".equalsIgnoreCase(nextCandidate.getStatut()) || "A_VENIR".equalsIgnoreCase(nextCandidate.getStatut())) {
+                            nextCandidate.setStatut("EN_COURS");
+                            workflowEtapeRepository.save(nextCandidate);
+                        }
+                        break;
+                    }
+                }
             }
-            case "ROUVRIR" -> {
-                if (!isClosed(current)) {
-                    throw new IllegalArgumentException("Seuls les sujets approuvés peuvent être rouverts.");
+            case "REFUSER" -> {
+                if (!canValidateSujet(etape, currentUser)) {
+                    throw new SecurityException("Vous n'êtes pas habilité à refuser cette étape.");
+                }
+                if (isClosed(current)) {
+                    throw new IllegalArgumentException("Cette étape est déjà clôturée.");
                 }
                 if (commentaire.isBlank()) {
-                    throw new IllegalArgumentException("Un motif est obligatoire pour rouvrir un sujet validé.");
+                    throw new IllegalArgumentException("Un motif de refus est obligatoire.");
                 }
-                statutApres = "EN_REVISION";
-                eventType = "REOUVERTURE";
-                etape.setDecisionAction("ROUVRIR");
+                statutApres = "REFUSEE";
+                eventType = "REFUS";
+                etape.setDecisionAction("REFUSER");
                 etape.setDecisionPar(currentUser);
                 etape.setDecisionAt(LocalDateTime.now());
                 etape.setDecisionCommentaire(commentaire);
+            }
+            case "RENVOYER" -> {
+                if (!canValidateSujet(etape, currentUser)) {
+                    throw new SecurityException("Vous n'êtes pas habilité à renvoyer cette étape.");
+                }
+                if (commentaire.isBlank()) {
+                    throw new IllegalArgumentException("Un motif de renvoi est obligatoire.");
+                }
+                if (request.getCibleStepId() == null) {
+                    throw new IllegalArgumentException("L'étape cible du renvoi est obligatoire.");
+                }
+                WorkflowEtape cible = workflowEtapeRepository.findById(request.getCibleStepId())
+                        .orElseThrow(() -> new IllegalArgumentException("Étape cible introuvable."));
+                if (!cible.getVolet().getId().equals(volet.getId())) {
+                    throw new IllegalArgumentException("L'étape cible doit appartenir au même volet.");
+                }
+
+                // 1. L'étape courante est refusée/renvoyée avec motif
+                statutApres = "REFUSEE";
+                eventType = "RENVOI_PRECEDENT";
+                etape.setDecisionAction("REFUSER");
+                etape.setDecisionPar(currentUser);
+                etape.setDecisionAt(LocalDateTime.now());
+                etape.setDecisionCommentaire("Renvoi vers « " + cible.getNom() + " » : " + commentaire);
+
+                // 2. Création immuable de la nouvelle ligne de réouverture sous l'étape cible
+                List<WorkflowEtape> stepsInVolet = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
+                long countReopenings = stepsInVolet.stream()
+                        .filter(s -> s.getNom().contains(cible.getNom()))
+                        .count();
+                int maxOrdre = stepsInVolet.stream().mapToInt(WorkflowEtape::getOrdre).max().orElse(0);
+
+                String nouveauNom = cible.getNom() + " [Réouverture #" + countReopenings + "]";
+                WorkflowEtape reopenedStep = WorkflowEtape.builder()
+                        .volet(volet)
+                        .ordre(maxOrdre + 1)
+                        .nom(nouveauNom)
+                        .roleAutorise(cible.getRoleAutorise())
+                        .conditionsPassage("Suite au refus de l'étape « " + etape.getNom() + " » : " + commentaire)
+                        .actionsPossibles("APPROUVER,REFUSER,RENVOYER")
+                        .statut("EN_COURS")
+                        .build();
+                WorkflowEtape savedReopened = workflowEtapeRepository.save(reopenedStep);
+
+                appendEvenement(savedReopened, volet, projet, currentUser, "REOUVERTURE",
+                        "Étape rouverte suite au refus de l'étape « " + etape.getNom() + " » : " + commentaire,
+                        "EN_COURS", null);
+            }
+            case "ROUVRIR" -> {
+                if (!isClosed(current)) {
+                    throw new IllegalArgumentException("Seules les étapes closes peuvent être rouvertes.");
+                }
+                if (commentaire.isBlank()) {
+                    throw new IllegalArgumentException("Un motif est obligatoire pour rouvrir une étape validée.");
+                }
+
+                // Pour respecter l'immuabilité : on crée une nouvelle occurrence [Réouverture #N]
+                List<WorkflowEtape> stepsInVolet = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
+                long countReopenings = stepsInVolet.stream()
+                        .filter(s -> s.getNom().contains(etape.getNom()))
+                        .count();
+                int maxOrdre = stepsInVolet.stream().mapToInt(WorkflowEtape::getOrdre).max().orElse(0);
+
+                String nouveauNom = etape.getNom() + " [Réouverture #" + countReopenings + "]";
+                WorkflowEtape reopenedStep = WorkflowEtape.builder()
+                        .volet(volet)
+                        .ordre(maxOrdre + 1)
+                        .nom(nouveauNom)
+                        .roleAutorise(etape.getRoleAutorise())
+                        .conditionsPassage("Réouverture demandée : " + commentaire)
+                        .actionsPossibles("APPROUVER,REFUSER,RENVOYER")
+                        .statut("EN_COURS")
+                        .build();
+                WorkflowEtape savedReopened = workflowEtapeRepository.save(reopenedStep);
+
+                appendEvenement(savedReopened, volet, projet, currentUser, "REOUVERTURE",
+                        "Réouverture : " + commentaire, "EN_COURS", null);
+
+                journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "REOUVERTURE", "ECHANGE_SUJET",
+                        savedReopened.getId(), savedReopened.getNom() + " créé");
+
+                return mapStepToDto(savedReopened, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(savedReopened.getId()));
             }
             case "REJETER", "MODIFIER" -> {
                 if (isClosed(current)) {
@@ -808,12 +905,13 @@ public class ProjectService {
         String s = raw.trim().toUpperCase();
         if ("APPROUVE".equals(s) || "CLOTURE".equals(s)) return "VALIDEE";
         if ("A_VENIR".equals(s)) return "EN_COURS";
-        if ("REJETEE".equals(s)) return "EN_REVISION";
+        if ("REFUSE".equals(s) || "REFUSEE".equals(s) || "REJETEE".equals(s)) return "REFUSEE";
         return s;
     }
 
     private boolean isClosed(String statut) {
-        return "VALIDEE".equals(normalizeSujetStatut(statut));
+        String s = normalizeSujetStatut(statut);
+        return "VALIDEE".equals(s) || "REFUSEE".equals(s);
     }
 
     private boolean isEntreprise(Utilisateur user) {

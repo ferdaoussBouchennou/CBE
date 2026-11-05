@@ -13,10 +13,11 @@ function projectStatusLabel(statut) {
 
 function sujetStatusMeta(statut) {
   const s = (statut || '').toUpperCase();
-  if (s === 'EN_ATTENTE_VALIDATION') return { label: 'En attente de validation', cls: 'attente' };
-  if (s === 'VALIDEE' || s === 'APPROUVE') return { label: 'Approuvé', cls: 'approuve' };
-  if (s === 'EN_REVISION') return { label: 'En révision', cls: 'revision' };
-  return { label: 'En cours', cls: 'encours' };
+  if (s === 'EN_ATTENTE_VALIDATION') return { label: 'En attente', cls: 'attente', iconName: 'clock' };
+  if (s === 'VALIDEE' || s === 'APPROUVE') return { label: 'Validé', cls: 'approuve', iconName: 'checkCircle' };
+  if (s === 'REFUSEE' || s === 'REFUSE') return { label: 'Refusé', cls: 'refuse', iconName: 'xCircle' };
+  if (s === 'EN_REVISION') return { label: 'En révision', cls: 'revision', iconName: 'refresh' };
+  return { label: 'En cours', cls: 'encours', iconName: 'alertCircle' };
 }
 
 function formatFilDate(iso) {
@@ -50,6 +51,7 @@ export default function ProjectDetailPage({
   const [selectedStepForDecision, setSelectedStepForDecision] = useState(null);
   const [decisionAction, setDecisionAction] = useState('APPROUVER');
   const [decisionComment, setDecisionComment] = useState('');
+  const [targetStepIdForRenvoi, setTargetStepIdForRenvoi] = useState('');
   const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
   const [selectedSujetId, setSelectedSujetId] = useState(null);
   const [messageDraft, setMessageDraft] = useState('');
@@ -325,20 +327,32 @@ export default function ProjectDetailPage({
     setSelectedStepForDecision(step);
     setDecisionAction(action);
     setDecisionComment('');
+    setTargetStepIdForRenvoi('');
     setIsDecisionModalOpen(true);
   };
 
   const handleSubmitDecision = async () => {
     if (!selectedStepForDecision) return;
-    if (decisionAction === 'ROUVRIR' && !decisionComment.trim()) {
-      alert('Un motif est obligatoire pour rouvrir un sujet validé.');
+    if ((decisionAction === 'ROUVRIR' || decisionAction === 'REFUSER') && !decisionComment.trim()) {
+      alert('Un motif est obligatoire pour cette action.');
       return;
+    }
+    if (decisionAction === 'RENVOYER') {
+      if (!targetStepIdForRenvoi) {
+        alert('Veuillez sélectionner l’étape précédente cible.');
+        return;
+      }
+      if (!decisionComment.trim()) {
+        alert('Un motif de renvoi est obligatoire.');
+        return;
+      }
     }
     try {
       setIsSubmittingDecision(true);
       await api.patch(`/projects/steps/${selectedStepForDecision.id}/decision`, {
         action: decisionAction,
-        commentaire: decisionComment.trim()
+        commentaire: decisionComment.trim(),
+        cibleStepId: targetStepIdForRenvoi ? Number(targetStepIdForRenvoi) : null
       });
       setIsDecisionModalOpen(false);
       setSelectedStepForDecision(null);
@@ -411,7 +425,24 @@ export default function ProjectDetailPage({
   const selectedSujet = voletSteps.find((s) => s.id === selectedSujetId) || voletSteps[0] || null;
   const selectedFil = selectedSujet?.evenements || [];
   const selectedStatut = (selectedSujet?.statut || '').toUpperCase();
-  const selectedIsClosed = selectedStatut === 'VALIDEE' || selectedStatut === 'APPROUVE';
+  const selectedIsApproved = selectedStatut === 'VALIDEE' || selectedStatut === 'APPROUVE';
+  const selectedIsRefused = selectedStatut === 'REFUSEE' || selectedStatut === 'REFUSE';
+  const selectedIsClosed = selectedIsApproved || selectedIsRefused;
+
+  // Documents rattachés à ce volet / cette étape
+  const documentsForCurrentStep = useMemo(() => {
+    return documents.filter((d) => {
+      if (selectedSujet && d.sujetId && String(d.sujetId) === String(selectedSujet.id)) return true;
+      if (activeVolet && d.voletId && String(d.voletId) === String(activeVolet.id)) return true;
+      return false;
+    });
+  }, [documents, selectedSujet, activeVolet]);
+
+  // Étapes précédentes pour le renvoi
+  const previousStepsForRenvoi = useMemo(() => {
+    if (!selectedSujet) return [];
+    return voletSteps.filter((s) => (s.ordre || 0) < (selectedSujet.ordre || 0));
+  }, [voletSteps, selectedSujet]);
 
   const voletProgress = totalSteps > 0
     ? Math.round((approvedSujets / totalSteps) * 100)
@@ -486,7 +517,7 @@ export default function ProjectDetailPage({
         </div>
 
         <div className="prj-detail-header-actions">
-          
+
           {isClient ? (
             <button
               type="button"
@@ -623,17 +654,13 @@ export default function ProjectDetailPage({
             <div className="prj-volet-hero-right">
               <div className="prj-volet-progression-box">
                 <div className="prj-volet-progression-percent">{voletProgress}%</div>
-                <div className="prj-volet-progression-label">Progression</div>
+                <div className="prj-volet-progression-label">Sujets approuvés</div>
+                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
+                  {approvedSujets}/{totalSteps} sujets validés
+                </div>
               </div>
 
-              <button
-                type="button"
-                className="prj-btn-outline"
-                style={{ fontSize: '12px', padding: '6px 12px' }}
-                onClick={() => setIsTaskModalOpen(true)}
-              >
-                ⚙ Configurer
-              </button>
+
             </div>
           </div>
 
@@ -675,9 +702,15 @@ export default function ProjectDetailPage({
           </div>
 
           <div className="prj-volet-content-grid prj-sujets-layout">
-            <div className="prj-detail-box">
+            {/* 1. Frise chronologique (Timeline professionnelle immuable) */}
+            <div className="prj-detail-box prj-timeline-column">
               <div className="prj-detail-box-header">
-                <h3 className="prj-detail-box-title">Sujets d'échange</h3>
+                <div>
+                  <h3 className="prj-detail-box-title">Chronologie des étapes</h3>
+                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                    Traçabilité séquentielle et journal d'audit immuable
+                  </div>
+                </div>
                 {isEntreprise && (
                   <button
                     type="button"
@@ -688,134 +721,327 @@ export default function ProjectDetailPage({
                     }}
                   >
                     <Icon name="plus" size={13} />
-                    <span>Nouveau sujet</span>
+                    <span>Nouvelle étape</span>
                   </button>
                 )}
               </div>
-              <div className="prj-sujets-list">
+
+              <div className="prj-timeline-list">
                 {voletSteps.length > 0 ? (
-                  voletSteps.map((step) => {
+                  voletSteps.map((step, idx) => {
                     const meta = sujetStatusMeta(step.statut);
                     const isActive = (selectedSujet?.id || selectedSujetId) === step.id;
+                    const dateDecision = step.decisionAt ? formatFilDate(step.decisionAt) : null;
+                    const decisionAuteur = step.decisionParNom || '';
+                    const isReopened = (step.nom || '').includes('[Réouverture');
+
                     return (
                       <button
                         type="button"
                         key={step.id}
-                        className={`prj-sujet-item ${isActive ? 'active' : ''}`}
+                        className={`prj-timeline-item ${isActive ? 'active' : ''} ${meta.cls}`}
                         onClick={() => setSelectedSujetId(step.id)}
                       >
-                        <span className="prj-sujet-item-title">{step.nom}</span>
-                        <span className={`prj-sujet-status ${meta.cls}`}>{meta.label}</span>
+                        <div className="prj-timeline-axis">
+                          <div className={`prj-timeline-node-circle ${meta.cls}`}>
+                            <Icon name={meta.iconName} size={14} />
+                          </div>
+                          {idx < voletSteps.length - 1 && <div className="prj-timeline-line" />}
+                        </div>
+                        <div className="prj-timeline-content">
+                          <div className="prj-timeline-header-row">
+                            <span className="prj-timeline-step-ordinal">
+                              Étape {step.ordre || idx + 1}
+                            </span>
+                            <span className={`prj-sujet-status ${meta.cls}`}>
+                              <Icon name={meta.iconName} size={11} />
+                              <span>{meta.label}</span>
+                            </span>
+                          </div>
+                          <div className="prj-timeline-step-name">
+                            {step.nom}
+                          </div>
+                          <div className="prj-timeline-step-meta">
+                            {step.statut === 'VALIDEE' && dateDecision && (
+                              <span>Validé le {dateDecision} {decisionAuteur && `· ${decisionAuteur}`}</span>
+                            )}
+                            {step.statut === 'REFUSEE' && (
+                              <span className="text-danger">
+                                Refusé {dateDecision ? `le ${dateDecision}` : ''} {decisionAuteur && `· ${decisionAuteur}`}
+                              </span>
+                            )}
+                            {(step.statut === 'EN_COURS' || step.statut === 'EN_REVISION') && (
+                              <span className="text-warning">
+                                {isReopened ? 'Occurrence active suite au renvoi' : 'En cours d’évaluation'}
+                              </span>
+                            )}
+                            {step.statut === 'EN_ATTENTE_VALIDATION' && (
+                              <span>En attente de validation ({step.validateur || step.roleAutorise})</span>
+                            )}
+                          </div>
+                        </div>
                       </button>
                     );
                   })
                 ) : (
-                  <div className="prj-empty-list">Aucun sujet d'échange sur ce volet.</div>
+                  <div className="prj-empty-list">Aucune étape définie sur ce volet.</div>
                 )}
               </div>
             </div>
 
-            <div className="prj-detail-box">
+            {/* 2. Composant de "Formulaire d'État" automatisé */}
+            <div className="prj-detail-box prj-state-form-box">
               <div className="prj-detail-box-header">
-                <h3 className="prj-detail-box-title">
-                  {selectedSujet ? selectedSujet.nom : 'Fil d’actualité'}
-                </h3>
+                <div>
+                  <h3 className="prj-detail-box-title">
+                    {selectedSujet ? selectedSujet.nom : 'Formulaire d’état'}
+                  </h3>
+                  {selectedSujet && (
+                    <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
+                      Validateur habilité : <strong>{selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise'}</strong>
+                    </div>
+                  )}
+                </div>
                 {selectedSujet && (
                   <span className={`prj-sujet-status ${sujetStatusMeta(selectedSujet.statut).cls}`}>
-                    {sujetStatusMeta(selectedSujet.statut).label}
+                    <Icon name={sujetStatusMeta(selectedSujet.statut).iconName} size={12} />
+                    <span>{sujetStatusMeta(selectedSujet.statut).label}</span>
                   </span>
                 )}
               </div>
 
               {selectedSujet ? (
-                <>
-                  <div className="prj-fil">
-                    {selectedFil.length > 0 ? (
-                      selectedFil.map((ev) => (
-                        <div key={ev.id} className={`prj-fil-item ${ev.type === 'MESSAGE' ? 'msg' : 'action'}`}>
-                          <div className="prj-fil-meta">
-                            <strong>{ev.auteurNom || 'Utilisateur'}</strong>
-                            <span>{ev.auteurRole === 'CLIENT' ? 'Client' : ev.auteurRole === 'PARTENAIRE' ? 'Partenaire' : 'Entreprise'}</span>
-                            <span>{formatFilDate(ev.createdAt)}</span>
-                          </div>
-                          <div className="prj-fil-body">
-                            {ev.type === 'SUJET_CREE' && 'a ouvert ce sujet.'}
-                            {ev.type === 'SOUMIS_VALIDATION' && 'a soumis ce sujet à validation.'}
-                            {ev.type === 'VALIDE' && 'a approuvé ce sujet.'}
-                            {ev.type === 'REOUVERTURE' && 'a demandé une révision.'}
-                            {ev.type === 'DOCUMENT_DEPOSE' && (ev.contenu || 'a déposé un document.')}
-                            {ev.type === 'MESSAGE' && (ev.contenu || '')}
-                            {ev.type !== 'MESSAGE' && ev.contenu && ev.type !== 'DOCUMENT_DEPOSE' && (
-                              <p className="prj-fil-motif">{ev.contenu}</p>
-                            )}
-                          </div>
+                <div className="prj-state-form-content">
+                  {/* CAS 1 : Étape VALIDÉE -> Récapitulatif figé en lecture seule */}
+                  {selectedIsApproved && (
+                    <div className="prj-state-card prj-state-approved">
+                      <div className="prj-state-banner">
+                        <div className="prj-state-icon-badge approved">
+                          <Icon name="checkCircle" size={20} />
                         </div>
-                      ))
-                    ) : (
-                      <div className="prj-empty-list">Le fil de ce sujet est encore vide.</div>
-                    )}
-                  </div>
+                        <div>
+                          <h4 className="prj-state-card-title approved">Étape validée et scellée</h4>
+                          <p className="prj-state-card-desc">
+                            Cette étape a été formellement approuvée. Les accords et livrables sont verrouillés.
+                          </p>
+                        </div>
+                      </div>
 
-                  <div className="prj-sujet-actions">
-                    {selectedIsClosed ? (
-                      <button
-                        type="button"
-                        className="prj-btn-step-reject"
-                        onClick={() => handleOpenDecision(selectedSujet, 'ROUVRIR')}
-                      >
-                        Demander une révision
-                      </button>
-                    ) : (
-                      <>
-                        {isEntreprise && selectedStatut !== 'EN_ATTENTE_VALIDATION' && (
+                      <div className="prj-readonly-details-grid">
+                        <div className="prj-readonly-item">
+                          <label>Signé / Validé par</label>
+                          <div className="prj-readonly-val">{selectedSujet.decisionParNom || 'Utilisateur CBE'}</div>
+                        </div>
+                        <div className="prj-readonly-item">
+                          <label>Date de validation</label>
+                          <div className="prj-readonly-val">{selectedSujet.decisionAt ? formatFilDate(selectedSujet.decisionAt) : 'Non renseignée'}</div>
+                        </div>
+                        {selectedSujet.decisionCommentaire && (
+                          <div className="prj-readonly-item" style={{ gridColumn: 'span 2' }}>
+                            <label>Remarques de validation</label>
+                            <div className="prj-readonly-val prj-quote-box">{selectedSujet.decisionCommentaire}</div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Documents liés (RG-05) */}
+                      <div className="prj-linked-documents-section">
+                        <div className="prj-linked-docs-header">
+                          <Icon name="file" size={14} />
+                          <h5>Documents associés à l’étape</h5>
+                        </div>
+                        {documentsForCurrentStep.length > 0 ? (
+                          <div className="prj-linked-docs-list">
+                            {documentsForCurrentStep.map((doc) => (
+                              <div key={doc.id} className="prj-linked-doc-item">
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                  <Icon name="file" size={14} />
+                                  <strong>{doc.nom}</strong>
+                                </span>
+                                <button
+                                  type="button"
+                                  className="prj-btn-outline"
+                                  style={{ padding: '4px 10px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  onClick={() => handleDownloadDoc(doc)}
+                                >
+                                  <Icon name="download" size={12} />
+                                  <span>Télécharger</span>
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic', padding: '6px 0' }}>
+                            Aucun document rattaché spécifiquement à cette étape.
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Option de réouverture exceptionnelle */}
+                      {(isEntreprise || (isClient && (selectedSujet.roleAutorise || '').toUpperCase() === 'CLIENT')) && (
+                        <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #e2e8f0', textAlign: 'right' }}>
                           <button
                             type="button"
                             className="prj-btn-outline"
-                            onClick={() => handleOpenDecision(selectedSujet, 'SOUMETTRE_VALIDATION')}
+                            style={{ fontSize: '12px', color: '#d97706', borderColor: '#fde68a', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            onClick={() => handleOpenDecision(selectedSujet, 'ROUVRIR')}
                           >
-                            Soumettre à validation
+                            <Icon name="refresh" size={13} />
+                            <span>Demander une réouverture exceptionnelle</span>
                           </button>
-                        )}
-                        {(isEntreprise
-                          || (isClient && (selectedSujet.roleAutorise || '').toUpperCase() === 'CLIENT')
-                          || (isPartenaire && (selectedSujet.roleAutorise || '').toUpperCase() === 'PARTENAIRE')) && (
-                          <button
-                            type="button"
-                            className="prj-btn-step-validate"
-                            onClick={() => handleOpenDecision(selectedSujet, 'APPROUVER')}
-                          >
-                            <Icon name="check" size={12} />
-                            <span>Approuver</span>
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  {!selectedIsClosed && (
-                    <div className="prj-fil-composer">
-                      <textarea
-                        rows={2}
-                        placeholder="Écrire un message dans ce sujet…"
-                        value={messageDraft}
-                        onChange={(e) => {
-                          setSelectedSujetId(selectedSujet.id);
-                          setMessageDraft(e.target.value);
-                        }}
-                      />
-                      <button type="button" className="prj-btn-primary-action" onClick={() => handleSendMessage(selectedSujet.id)}>
-                        Envoyer
-                      </button>
+                        </div>
+                      )}
                     </div>
                   )}
-                </>
+
+                  {/* CAS 2 : Étape REFUSÉE -> Motif du refus et fige la ligne */}
+                  {selectedIsRefused && (
+                    <div className="prj-state-card prj-state-refused">
+                      <div className="prj-state-banner">
+                        <div className="prj-state-icon-badge refused">
+                          <Icon name="xCircle" size={20} />
+                        </div>
+                        <div>
+                          <h4 className="prj-state-card-title refused">Étape refusée / renvoyée</h4>
+                          <p className="prj-state-card-desc">
+                            Cette étape a été rejetée ou renvoyée à une phase antérieure. La décision est scellée dans l'audit.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="prj-readonly-details-grid">
+                        <div className="prj-readonly-item">
+                          <label>Refusé par</label>
+                          <div className="prj-readonly-val">{selectedSujet.decisionParNom || 'Client'}</div>
+                        </div>
+                        <div className="prj-readonly-item">
+                          <label>Date d’enregistrement</label>
+                          <div className="prj-readonly-val">{selectedSujet.decisionAt ? formatFilDate(selectedSujet.decisionAt) : 'Non renseignée'}</div>
+                        </div>
+                        <div className="prj-readonly-item" style={{ gridColumn: 'span 2' }}>
+                          <label>Motif formel du refus / renvoi</label>
+                          <div className="prj-readonly-val prj-motif-box">
+                            {selectedSujet.decisionCommentaire || selectedSujet.conditionsPassage || 'Aucun motif renseigné.'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="prj-state-info-note">
+                        <Icon name="clock" size={14} />
+                        <span>Une nouvelle occurrence de travail a été générée dans la chronologie pour intégrer les corrections requises.</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* CAS 3 : Étape EN COURS / EN RÉVISION -> Gros boutons professionnels */}
+                  {!selectedIsClosed && (
+                    <div className="prj-state-card prj-state-in-progress">
+                      <div className="prj-state-banner">
+                        <div className="prj-state-icon-badge in-progress">
+                          <Icon name="alertCircle" size={20} />
+                        </div>
+                        <div>
+                          <h4 className="prj-state-card-title in-progress">Étape en cours d’évaluation</h4>
+                          <p className="prj-state-card-desc">
+                            Veuillez statuer sur les livrables de cette étape pour valider le jalon ou renvoyer en révision.
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Motif de réouverture précédente s'il y a lieu */}
+                      {selectedSujet.conditionsPassage && (
+                        <div className="prj-state-context-box">
+                          <div className="prj-state-context-header">
+                            <Icon name="file" size={13} />
+                            <strong>Contexte et motif de réouverture</strong>
+                          </div>
+                          <span>{selectedSujet.conditionsPassage}</span>
+                        </div>
+                      )}
+
+                      {/* Les deux gros boutons d'action professionnels (RG-03) */}
+                      <div className="prj-dual-action-buttons-container">
+                        <button
+                          type="button"
+                          className="prj-big-btn-validate"
+                          onClick={() => handleOpenDecision(selectedSujet, 'APPROUVER')}
+                        >
+                          <div className="prj-big-btn-icon-wrap validate">
+                            <Icon name="checkCircle" size={20} />
+                          </div>
+                          <div className="prj-big-btn-text">
+                            <strong>Valider et clore l’étape</strong>
+                            <span>Approuver formellement et débloquer l’étape suivante</span>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          className="prj-big-btn-return"
+                          onClick={() => handleOpenDecision(selectedSujet, 'RENVOYER')}
+                        >
+                          <div className="prj-big-btn-icon-wrap return">
+                            <Icon name="cornerUpLeft" size={20} />
+                          </div>
+                          <div className="prj-big-btn-text">
+                            <strong>Renvoyer à une étape antérieure</strong>
+                            <span>Refuser l’étape actuelle et ouvrir une réouverture ciblée</span>
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Zone de discussion / commentaires préparatoires */}
+                      <div className="prj-step-comments-section" style={{ marginTop: '24px' }}>
+                        <div className="prj-step-comments-header">
+                          <Icon name="message" size={14} />
+                          <h5>Notes & échanges préparatoires</h5>
+                        </div>
+                        <div className="prj-fil" style={{ maxHeight: '200px' }}>
+                          {selectedFil.length > 0 ? (
+                            selectedFil.map((ev) => (
+                              <div key={ev.id} className={`prj-fil-item ${ev.type === 'MESSAGE' ? 'msg' : 'action'}`}>
+                                <div className="prj-fil-meta">
+                                  <strong>{ev.auteurNom || 'Utilisateur'}</strong>
+                                  <span>{ev.auteurRole === 'CLIENT' ? 'Client' : ev.auteurRole === 'PARTENAIRE' ? 'Partenaire' : 'Entreprise'}</span>
+                                  <span>{formatFilDate(ev.createdAt)}</span>
+                                </div>
+                                <div className="prj-fil-body">{ev.contenu}</div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="prj-empty-list" style={{ padding: '16px' }}>Aucune note enregistrée pour le moment.</div>
+                          )}
+                        </div>
+
+                        <div className="prj-fil-composer" style={{ marginTop: '10px' }}>
+                          <textarea
+                            rows={2}
+                            placeholder="Ajouter une note ou consigner un point d'attention…"
+                            value={messageDraft}
+                            onChange={(e) => {
+                              setSelectedSujetId(selectedSujet.id);
+                              setMessageDraft(e.target.value);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="prj-btn-primary-action"
+                            style={{ alignSelf: 'flex-end', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            onClick={() => handleSendMessage(selectedSujet.id)}
+                          >
+                            <Icon name="send" size={13} />
+                            <span>Enregistrer la note</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
-                <div className="prj-empty-list">Sélectionnez un sujet pour voir le fil d'échange.</div>
+                <div className="prj-empty-list">Sélectionnez une étape dans la chronologie de gauche.</div>
               )}
             </div>
           </div>
-
-          
         </>
       )}
 
@@ -1046,9 +1272,8 @@ export default function ProjectDetailPage({
                     </div>
                   </div>
                   <span
-                    className={`prj-task-status-pill ${
-                      t.statut === 'TERMINEE' ? 'cloture' : t.statut === 'EN_COURS' ? 'encours' : 'afaire'
-                    }`}
+                    className={`prj-task-status-pill ${t.statut === 'TERMINEE' ? 'cloture' : t.statut === 'EN_COURS' ? 'encours' : 'afaire'
+                      }`}
                   >
                     {t.statut}
                   </span>
@@ -1234,7 +1459,7 @@ export default function ProjectDetailPage({
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
             <h3 className="prj-detail-box-title">Historique du projet</h3>
-           
+
           </div>
           {loadingHistory ? (
             <div className="prj-empty-list">Chargement du journal d'audit...</div>
@@ -1508,35 +1733,64 @@ export default function ProjectDetailPage({
           <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="prj-detail-modal-header">
               <h3>
-                {decisionAction === 'APPROUVER' && 'Approuver le sujet'}
+                {decisionAction === 'APPROUVER' && 'Valider l’étape'}
+                {decisionAction === 'REFUSER' && 'Refuser l’étape'}
+                {decisionAction === 'RENVOYER' && 'Renvoyer à une étape précédente'}
+                {decisionAction === 'ROUVRIR' && 'Réouverture de l’étape'}
                 {decisionAction === 'SOUMETTRE_VALIDATION' && 'Soumettre à validation'}
-                {decisionAction === 'ROUVRIR' && 'Rouvrir le sujet'}
               </h3>
               <button
                 type="button"
                 className="prj-detail-modal-close-btn"
                 onClick={() => setIsDecisionModalOpen(false)}
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             <div className="prj-detail-modal-body-pad">
               <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
-                {decisionAction === 'ROUVRIR'
-                  ? `Expliquez pourquoi le sujet « ${selectedStepForDecision.nom} » doit être rouvert. L'historique reste intact.`
-                  : `Action sur le sujet « ${selectedStepForDecision.nom} ».`}
+                {decisionAction === 'APPROUVER' && `Confirmez-vous l'approbation de l'étape « ${selectedStepForDecision.nom} » ? Le statut sera marqué comme validé et l'étape suivante sera débloquée.`}
+                {decisionAction === 'REFUSER' && `L'étape « ${selectedStepForDecision.nom} » sera marquée comme refusée et scellée dans l'audit.`}
+                {decisionAction === 'RENVOYER' && `Sélectionnez l'étape cible antérieure. Une nouvelle ligne d'étape [Réouverture #N] sera créée dans la chronologie sans altérer le passé.`}
+                {decisionAction === 'ROUVRIR' && `Une nouvelle occurrence de réouverture sera ajoutée sous « ${selectedStepForDecision.nom} » dans la chronologie.`}
               </p>
+
+              {/* Sélection de l'étape cible si RENVOYER */}
+              {decisionAction === 'RENVOYER' && (
+                <div>
+                  <label>Étape cible du renvoi *</label>
+                  <select
+                    value={targetStepIdForRenvoi}
+                    onChange={(e) => setTargetStepIdForRenvoi(e.target.value)}
+                    required
+                  >
+                    <option value="">-- Choisir l'étape précédente --</option>
+                    {previousStepsForRenvoi.map((prevStep) => (
+                      <option key={prevStep.id} value={prevStep.id}>
+                        Étape {prevStep.ordre} : {prevStep.nom} ({prevStep.statut})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label>
-                  {decisionAction === 'ROUVRIR' ? 'Motif de révision *' : 'Commentaire'}
+                  {(decisionAction === 'ROUVRIR' || decisionAction === 'REFUSER' || decisionAction === 'RENVOYER')
+                    ? 'Motif explicatif obligatoire *'
+                    : 'Commentaire de validation (optionnel)'}
                 </label>
                 <textarea
                   rows={3}
-                  required={decisionAction === 'ROUVRIR'}
+                  required={decisionAction === 'ROUVRIR' || decisionAction === 'REFUSER' || decisionAction === 'RENVOYER'}
                   placeholder={
-                    decisionAction === 'ROUVRIR'
-                      ? 'Ex: contrainte technique, les plans précédents ne sont plus valides…'
-                      : 'Commentaire optionnel'
+                    decisionAction === 'RENVOYER'
+                      ? 'Ex: Ajustements requis suite aux tests fonctionnels…'
+                      : decisionAction === 'REFUSER'
+                        ? 'Ex: Livrables non conformes au cahier des charges…'
+                        : decisionAction === 'ROUVRIR'
+                          ? 'Ex: Nouvelle contrainte technique nécessitant révision…'
+                          : 'Commentaire optionnel pour le récapitulatif…'
                   }
                   value={decisionComment}
                   onChange={(e) => setDecisionComment(e.target.value)}
@@ -1553,17 +1807,27 @@ export default function ProjectDetailPage({
               </button>
               <button
                 type="button"
-                className={decisionAction === 'ROUVRIR' ? 'prj-btn-step-reject' : 'prj-btn-step-validate'}
+                className={
+                  decisionAction === 'APPROUVER'
+                    ? 'prj-btn-step-validate'
+                    : decisionAction === 'REFUSER'
+                      ? 'prj-btn-step-reject'
+                      : 'prj-btn-primary-action'
+                }
                 disabled={isSubmittingDecision}
                 onClick={handleSubmitDecision}
               >
                 {isSubmittingDecision
                   ? 'Traitement...'
-                  : decisionAction === 'ROUVRIR'
-                  ? 'Confirmer la réouverture'
-                  : decisionAction === 'SOUMETTRE_VALIDATION'
-                  ? 'Soumettre'
-                  : 'Confirmer l’approbation'}
+                  : decisionAction === 'APPROUVER'
+                    ? 'Confirmer la validation'
+                    : decisionAction === 'REFUSER'
+                      ? 'Confirmer le refus'
+                      : decisionAction === 'RENVOYER'
+                        ? 'Confirmer le renvoi'
+                        : decisionAction === 'ROUVRIR'
+                          ? 'Confirmer la réouverture'
+                          : 'Valider'}
               </button>
             </div>
           </div>
@@ -1575,7 +1839,7 @@ export default function ProjectDetailPage({
           <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="prj-detail-modal-header">
               <h3>Nouveau sujet d'échange</h3>
-              <button type="button" className="prj-detail-modal-close-btn" onClick={() => setIsSujetModalOpen(false)}>✕</button>
+              <button type="button" className="prj-detail-modal-close-btn" onClick={() => setIsSujetModalOpen(false)}><Icon name="close" size={14} /></button>
             </div>
             <form onSubmit={handleCreateSujet}>
               <div className="prj-detail-modal-body-pad">
