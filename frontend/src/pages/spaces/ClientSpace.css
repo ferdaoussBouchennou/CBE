@@ -15,9 +15,28 @@
 .client-space-main {
   flex: 1;
   min-width: 0;
+  margin-left: 240px;
   display: flex;
   flex-direction: column;
   background-color: #f8fafc;
+}
+
+/* Bouton hamburger (mobile uniquement) */
+.client-topbar-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #334155;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  margin-right: 10px;
+}
+
+.client-topbar-menu-btn:hover {
+  background-color: #f1f5f9;
 }
 
 /* ── Topbar (Figma Navigation Header) ───────────────────────── */
@@ -33,6 +52,12 @@
   position: sticky;
   top: 0;
   z-index: 40;
+}
+
+.client-topbar-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .client-topbar-breadcrumb {
@@ -1379,6 +1404,36 @@
 .client-demande-status.refusee {
   background: #fef2f2;
   color: #b91c1c;
+}
+
+.client-demande-type {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #0284c7;
+  margin-bottom: 4px;
+}
+
+.client-demande-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.client-demandes-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.client-demandes-filters .client-form-select {
+  min-width: 190px;
+  width: auto;
 }
 
 .client-docs-list {
@@ -2778,4 +2833,29 @@
 .client-crumb-link:hover {
   color: #0284c7;
   text-decoration: underline;
+}
+
+/* ── Responsive : layout espace client (sidebar repliable) ─────── */
+@media (max-width: 992px) {
+  .client-space-main {
+    margin-left: 0;
+  }
+
+  .client-topbar-menu-btn {
+    display: inline-flex;
+  }
+
+  .client-topbar {
+    padding: 0 16px;
+  }
+
+  .client-content-view {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .client-search-box {
+    display: none;
+  }
 }
