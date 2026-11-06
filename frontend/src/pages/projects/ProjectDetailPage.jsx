@@ -577,15 +577,6 @@ export default function ProjectDetailPage({
           )
         )}
 
-        {!isClient && (
-          <button
-            type="button"
-            className={`prj-detail-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
-            onClick={() => setActiveTab('tasks')}
-          >
-            Tâches ({project.tachesCount || totalVoletTasks})
-          </button>
-        )}
         <button
           type="button"
           className={`prj-detail-tab-btn ${activeTab === 'meetings' ? 'active' : ''}`}
