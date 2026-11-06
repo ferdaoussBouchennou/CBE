@@ -120,6 +120,38 @@
 .dem-status.acceptee { background: #ecfdf5; color: #047857; }
 .dem-status.refusee  { background: #fef2f2; color: #b91c1c; }
 .dem-status.reunion  { background: #eff6ff; color: #1d4ed8; }
+.dem-status.convertie { background: #f5f3ff; color: #6d28d9; }
+
+/* ── Type pill ───────────────────────────────────────── */
+.dem-type {
+  font-size: 11px;
+  font-weight: 650;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.dem-type.nouveau  { background: #f0f9ff; color: #0369a1; }
+.dem-type.evolution { background: #fef3c7; color: #92400e; }
+
+/* ── Projet créé (conversion) ────────────────────────── */
+.dem-convert-info {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+}
+
+.dem-convert-label {
+  font-weight: 600;
+}
 
 /* ── Reunion / Refus info blocks ─────────────────────── */
 .dem-reunion-info,
@@ -173,7 +205,8 @@
 
 .dem-btn-accept,
 .dem-btn-refuse,
-.dem-btn-reunion {
+.dem-btn-reunion,
+.dem-btn-convert {
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 13px;
@@ -189,7 +222,8 @@
 
 .dem-btn-accept,
 .dem-btn-refuse,
-.dem-btn-reunion {
+.dem-btn-reunion,
+.dem-btn-convert {
   width: 100%;
 }
 
@@ -209,9 +243,15 @@
   border-color: #fecaca;
 }
 
+.dem-btn-convert {
+  background: #7c3aed;
+  color: #ffffff;
+}
+
 .dem-btn-accept:disabled,
 .dem-btn-reunion:disabled,
-.dem-btn-refuse:disabled {
+.dem-btn-refuse:disabled,
+.dem-btn-convert:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }

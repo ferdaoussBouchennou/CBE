@@ -20,7 +20,13 @@ public class DemandeResponse {
     private String besoin;
     private LocalDate echeanceSouhaitee;
     private String statut;
+    private String type;
     private String commentaire;
+
+    /** Projet issu de la conversion (null tant que la demande n'est pas convertie). */
+    private Long projetCreeId;
+    private String projetCreeNom;
+    private String projetCreeCode;
 
     private Long reunionId;
     private String reunionTitre;

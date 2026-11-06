@@ -2,11 +2,13 @@ package com.spring.backend.service;
 
 import com.spring.backend.dto.notification.NotificationResponse;
 import com.spring.backend.entity.DemandeProjet;
+import com.spring.backend.entity.LuMarquage;
 import com.spring.backend.entity.Reunion;
 import com.spring.backend.entity.ReunionParticipant;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.WorkflowEtape;
 import com.spring.backend.repository.DemandeProjetRepository;
+import com.spring.backend.repository.LuMarquageRepository;
 import com.spring.backend.repository.ReunionParticipantRepository;
 import com.spring.backend.repository.ReunionRepository;
 import com.spring.backend.repository.WorkflowEtapeRepository;
@@ -17,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +30,7 @@ public class NotificationService {
     private final ReunionRepository reunionRepository;
     private final ReunionParticipantRepository reunionParticipantRepository;
     private final WorkflowEtapeRepository workflowEtapeRepository;
+    private final LuMarquageRepository luMarquageRepository;
 
     @Transactional(readOnly = true)
     public List<NotificationResponse> listForUser(Utilisateur currentUser) {
@@ -38,6 +43,8 @@ public class NotificationService {
                 String message;
                 if ("ACCEPTEE".equals(statut)) {
                     message = "Votre demande a été acceptée par l'équipe CBE.";
+                } else if ("CONVERTIE_EN_PROJET".equals(statut)) {
+                    message = "Votre demande a été convertie en projet.";
                 } else if ("REUNION_PLANIFIEE".equals(statut)) {
                     message = "Une réunion de cadrage a été fixée pour votre demande.";
                 } else if ("REFUSEE".equals(statut)) {
@@ -108,7 +115,58 @@ public class NotificationService {
                     });
         }
 
+        Set<String> lues = luMarquageRepository.findByUtilisateurId(currentUser.getId())
+                .stream()
+                .map(LuMarquage::getRef)
+                .collect(Collectors.toSet());
+        items.forEach(item -> item.setLu(lues.contains(item.getId())));
+
         items.sort(Comparator.comparing(NotificationResponse::getDate, Comparator.nullsLast(Comparator.reverseOrder())));
         return items;
+    }
+
+    /**
+     * Marque une notification de l'utilisateur connecté comme lue.
+     * Seules les notifications de cet utilisateur peuvent être marquées (sinon 403).
+     */
+    @Transactional
+    public void marquerLu(Utilisateur currentUser, String notificationId) {
+        NotificationResponse target = listForUser(currentUser).stream()
+                .filter(n -> notificationId != null && notificationId.equals(n.getId()))
+                .findFirst()
+                .orElseThrow(() -> new SecurityException("Notification introuvable ou non accessible."));
+
+        enregistrerMarquage(currentUser, target);
+    }
+
+    /**
+     * Marque toutes les notifications de l'utilisateur connecté comme lues.
+     * @return le nombre de notifications nouvellement marquées.
+     */
+    @Transactional
+    public int marquerToutLu(Utilisateur currentUser) {
+        int count = 0;
+        for (NotificationResponse n : listForUser(currentUser)) {
+            if (enregistrerMarquage(currentUser, n)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private boolean enregistrerMarquage(Utilisateur currentUser, NotificationResponse notification) {
+        if (notification == null || notification.getId() == null) return false;
+        String type = notification.getType() != null ? notification.getType() : "NOTIFICATION";
+        if (luMarquageRepository
+                .findByUtilisateurIdAndTypeAndRef(currentUser.getId(), type, notification.getId())
+                .isPresent()) {
+            return false;
+        }
+        luMarquageRepository.save(LuMarquage.builder()
+                .utilisateur(currentUser)
+                .type(type)
+                .ref(notification.getId())
+                .build());
+        return true;
     }
 }

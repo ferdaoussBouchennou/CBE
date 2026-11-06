@@ -45,6 +45,25 @@ public class MessageController {
         }
     }
 
+    @GetMapping("/projet/{projetId}/non-lus")
+    public ResponseEntity<?> countNonLus(
+            @PathVariable Long projetId,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            long nonLus = messageService.countNonLus(projetId, currentUser);
+            return ResponseEntity.ok(Map.of("nonLus", nonLus));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping("/projet/{projetId}")
     public ResponseEntity<?> createMessage(
             @PathVariable Long projetId,

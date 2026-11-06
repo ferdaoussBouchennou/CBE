@@ -391,3 +391,28 @@ SELECT a.id, a.projet_id, a.volet_id, a.created_at, a.action,
 FROM journal_audit a
 JOIN utilisateur u ON u.id = a.utilisateur_id
 WHERE a.projet_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------
+-- Espace client
+-- ---------------------------------------------------------------------
+CREATE TABLE lu_marquage (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  utilisateur_id BIGINT UNSIGNED NOT NULL,
+  type           VARCHAR(50)     NOT NULL,
+  ref            VARCHAR(100)    NOT NULL,
+  lu_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_lu_marquage (utilisateur_id, type, ref),
+  CONSTRAINT fk_lu_marquage_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id)
+) ENGINE=InnoDB;
+
+CREATE TABLE message_lecture (
+  id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  utilisateur_id      BIGINT UNSIGNED NOT NULL,
+  projet_id           BIGINT UNSIGNED NOT NULL,
+  derniere_lecture_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_message_lecture (utilisateur_id, projet_id),
+  CONSTRAINT fk_message_lecture_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id),
+  CONSTRAINT fk_message_lecture_projet      FOREIGN KEY (projet_id)      REFERENCES projet (id)
+) ENGINE=InnoDB;

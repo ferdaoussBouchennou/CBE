@@ -16,4 +16,10 @@ public class CreateDemandeRequest {
     private String besoin;
 
     private LocalDate echeanceSouhaitee;
+
+    /** NOUVEAU_PROJET (défaut si absent) ou EVOLUTION. */
+    private String type;
+
+    /** Projet concerné : obligatoire (et appartenant au client) pour le type EVOLUTION. */
+    private Long projetId;
 }

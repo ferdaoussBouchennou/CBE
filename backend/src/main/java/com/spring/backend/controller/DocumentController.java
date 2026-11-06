@@ -114,6 +114,8 @@ public class DocumentController {
             Utilisateur user = resolveUser(principal, authHeader);
             documentService.softDelete(user, id);
             return ResponseEntity.ok(Map.of("message", "Document supprimé."));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

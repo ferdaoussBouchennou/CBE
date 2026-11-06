@@ -283,6 +283,8 @@ public class ProjectController {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
             List<com.spring.backend.dto.project.TaskResponseDto> tasks = projectService.getTasksForVolet(voletId, currentUser);
             return ResponseEntity.ok(tasks);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", e.getMessage()));
@@ -305,6 +307,8 @@ public class ProjectController {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
             com.spring.backend.dto.project.TaskResponseDto task = projectService.createTask(projectId, voletId, request, currentUser);
             return ResponseEntity.status(HttpStatus.CREATED).body(task);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", e.getMessage()));
@@ -327,6 +331,8 @@ public class ProjectController {
             String newStatus = body.get("statut");
             com.spring.backend.dto.project.TaskResponseDto updated = projectService.updateTaskStatus(taskId, newStatus, currentUser);
             return ResponseEntity.ok(updated);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", e.getMessage()));

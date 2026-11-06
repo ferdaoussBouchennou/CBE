@@ -575,6 +575,15 @@ export default function ProjectDetailPage({
           )
         )}
 
+        {!isClient && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
+            onClick={() => setActiveTab('tasks')}
+          >
+            Tâches ({project.tachesCount || totalVoletTasks})
+          </button>
+        )}
         <button
           type="button"
           className={`prj-detail-tab-btn ${activeTab === 'meetings' ? 'active' : ''}`}
@@ -1065,7 +1074,7 @@ export default function ProjectDetailPage({
                           <div>
                             {isSelectedDouble ? (
                               (isEntreprise && selectedSujet.valideParEntreprise) ||
-                              ((isClient || isPartenaire) && selectedSujet.valideParTiers) ? (
+                                ((isClient || isPartenaire) && selectedSujet.valideParTiers) ? (
                                 <span>
                                   <strong>Votre validation est enregistrée.</strong> Cette étape attend la validation de l'autre partie pour être définitivement clôturée.
                                 </span>
