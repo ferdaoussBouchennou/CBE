@@ -158,6 +158,7 @@ public class JournalAuditService {
             case "MANAGER_MDP_REINITIALISE" -> actor + " a réinitialisé le mot de passe du manager" + suffix(cible) + ".";
             case "MANAGER_SUPPRIME" -> actor + " a supprimé ou désactivé le manager" + suffix(cible) + ".";
             case "PROJET_CREE" -> actor + " a créé le projet" + suffix(cible) + ".";
+            case "DEMANDE_CONVERTIE" -> actor + " a converti la demande" + suffix(cible) + " en projet.";
             case "PROJET_STATUT" -> actor + " a changé le statut du projet" + suffix(cible != null ? cible : projetNom) + ".";
             case "WORKFLOW_DECISION" -> actor + " a pris une décision de workflow" + suffix(cible) + projet + ".";
             case "SUJET_CREE" -> actor + " a ouvert le sujet d'échange" + suffix(cible) + projet + ".";
