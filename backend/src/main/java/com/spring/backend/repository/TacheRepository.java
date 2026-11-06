@@ -13,6 +13,10 @@ public interface TacheRepository extends JpaRepository<Tache, Long> {
 
     List<Tache> findByProjetIdOrderByCreatedAtDesc(Long projetId);
 
+    List<Tache> findByResponsableIdOrderByCreatedAtDesc(Long responsableId);
+
+    List<Tache> findByAuteurIdOrderByCreatedAtDesc(Long auteurId);
+
     long countByVoletId(Long voletId);
 
     long countByVoletIdAndStatut(Long voletId, String statut);

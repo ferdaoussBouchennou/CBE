@@ -268,7 +268,7 @@ CREATE TABLE reunion_participant (
 
 -- ---------------------------------------------------------------------
 -- 10. message (fil = volet ; tache_id renseigné = commentaire de tâche)
--- Non modifiable (RG-18) : pas de updated_at.
+-- Modifications tracées par edited_at ; suppressions logiques par supprime_at/supprime_par.
 -- ---------------------------------------------------------------------
 CREATE TABLE message (
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -279,6 +279,7 @@ CREATE TABLE message (
   supprime      TINYINT(1)      NOT NULL DEFAULT 0,
   supprime_par  BIGINT UNSIGNED NULL,
   supprime_at   DATETIME        NULL,
+  edited_at     DATETIME        NULL,
   created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_message_volet (volet_id, created_at),

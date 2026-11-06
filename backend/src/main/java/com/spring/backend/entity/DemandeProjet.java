@@ -60,6 +60,11 @@ public class DemandeProjet {
     @JoinColumn(name = "projet_cree_id")
     private Projet projetCree;
 
+    /** Tâche issue de la conversion d'une demande d'évolution (statut CONVERTIE_EN_TACHE). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tache_creee_id")
+    private Tache tacheCreee;
+
     @Column(columnDefinition = "TEXT")
     private String commentaire;
 

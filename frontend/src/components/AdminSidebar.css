@@ -108,6 +108,26 @@
   color: inherit;
 }
 
+.admin-sidebar-item > span:first-of-type {
+  flex: 1;
+}
+
+.admin-sidebar-badge {
+  flex-shrink: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 10px;
+  line-height: 1;
+}
+
 /* ── Sidebar Footer & Bottom Actions ── */
 .admin-sidebar-footer {
   margin-top: auto;

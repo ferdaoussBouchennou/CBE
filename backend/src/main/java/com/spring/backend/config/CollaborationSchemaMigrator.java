@@ -62,8 +62,30 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("ALTER TABLE demande_projet ADD COLUMN type VARCHAR(30) NULL DEFAULT 'NOUVEAU_PROJET'");
         runQuiet("ALTER TABLE demande_projet ADD COLUMN projet_id BIGINT UNSIGNED NULL");
         runQuiet("ALTER TABLE demande_projet ADD COLUMN projet_cree_id BIGINT UNSIGNED NULL");
+        runQuiet("ALTER TABLE demande_projet ADD COLUMN tache_creee_id BIGINT UNSIGNED NULL");
         runQuiet("UPDATE demande_projet SET type = 'NOUVEAU_PROJET' WHERE type IS NULL OR type = ''");
         runQuiet("ALTER TABLE demande_projet MODIFY COLUMN type VARCHAR(30) NOT NULL DEFAULT 'NOUVEAU_PROJET'");
+
+        // Espace entreprise : dernière lecture d'un fil de discussion par volet.
+        runQuiet("CREATE TABLE IF NOT EXISTS message_lecture_volet ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "utilisateur_id BIGINT UNSIGNED NOT NULL, "
+                + "volet_id BIGINT UNSIGNED NOT NULL, "
+                + "derniere_lecture_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "UNIQUE KEY uq_message_lecture_volet (utilisateur_id, volet_id), "
+                + "CONSTRAINT fk_message_lecture_volet_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id), "
+                + "CONSTRAINT fk_message_lecture_volet_volet FOREIGN KEY (volet_id) REFERENCES volet (id)"
+                + ") ENGINE=InnoDB");
+        runQuiet("ALTER TABLE message ADD COLUMN edited_at DATETIME NULL");
+
+        // Fiabilité : les colonnes de tache doivent rester nullable pour ne pas
+        // bloquer une base existante (ddl-auto=update ne rétrograde jamais une colonne).
+        runQuiet("ALTER TABLE tache MODIFY COLUMN titre VARCHAR(255) NULL");
+        runQuiet("ALTER TABLE tache MODIFY COLUMN statut VARCHAR(50) NULL DEFAULT 'A_FAIRE'");
+        runQuiet("ALTER TABLE tache MODIFY COLUMN priorite VARCHAR(50) NULL DEFAULT 'NORMALE'");
+        runQuiet("ALTER TABLE tache MODIFY COLUMN auteur_id BIGINT UNSIGNED NULL");
+        runQuiet("ALTER TABLE tache MODIFY COLUMN responsable_id BIGINT UNSIGNED NULL");
 
         log.info("Schéma collaboration (sujets d'échange) aligné.");
     }
@@ -72,7 +94,7 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         try {
             jdbcTemplate.execute(sql);
         } catch (Exception e) {
-            log.debug("Migration ignorée (déjà appliquée ou non applicable): {} — {}", sql, e.getMessage());
+            log.warn("Migration ignorée (déjà appliquée ou non applicable): {} — {}", sql, e.getMessage());
         }
     }
 }

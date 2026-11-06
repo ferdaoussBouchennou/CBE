@@ -49,6 +49,9 @@ public class Message {
     @Column(name = "supprime_at")
     private LocalDateTime supprimeAt;
 
+    @Column(name = "edited_at")
+    private LocalDateTime editedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

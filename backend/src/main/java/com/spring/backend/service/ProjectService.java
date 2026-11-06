@@ -34,6 +34,13 @@ public class ProjectService {
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy",
             Locale.FRENCH);
 
+    /** Statuts autorisés pour une tâche. */
+    private static final Set<String> TASK_STATUTS = Set.of(
+            "A_FAIRE", "EN_COURS", "EN_ATTENTE_VALIDATION", "TERMINEE");
+
+    /** Priorités autorisées pour une tâche. */
+    private static final Set<String> TASK_PRIORITES = Set.of("BASSE", "NORMALE", "HAUTE");
+
     /**
      * Crée un nouveau projet avec ses volets (Client et Partenaires) et ses étapes
      * de workflow.
@@ -653,15 +660,29 @@ public class ProjectService {
 
     /**
      * Crée une tâche rattachée à un volet spécifique du projet.
+     *
+     * <p>Réservé à l'Admin et au Manager assigné au projet. La tâche est
+     * toujours adressée à l'interlocuteur unique du volet (le client pour un
+     * volet client, le partenaire pour un volet partenaire).</p>
      */
     @Transactional
     public TaskResponseDto createTask(Long projectId, Long voletId, TaskCreateRequest request,
             Utilisateur currentUser) {
         Projet projet = projetRepository.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ID: " + projectId));
+        // verifyAccess : Admin OK, Manager uniquement sur ses projets, Client/Partenaires
+        // bloqués plus bas.
         verifyAccess(projet, currentUser);
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            throw new SecurityException("Les clients ne sont pas autorisés à créer des tâches directes.");
+
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "";
+        if (!"ENTREPRISE".equals(role)) {
+            throw new SecurityException("Seuls l'Admin et le Manager assigné peuvent créer une tâche.");
+        }
+
+        // Projet clôturé : aucune écriture, quelle que soit la suite.
+        String projetStatut = projet.getStatut() != null ? projet.getStatut().toUpperCase() : "";
+        if ("ARCHIVE".equals(projetStatut) || "CLOTURE".equals(projetStatut) || "TERMINE".equals(projetStatut)) {
+            throw new IllegalStateException("Ce projet est clôturé : aucune création de tâche n'est autorisée.");
         }
 
         Volet volet = voletRepository.findById(voletId)
@@ -669,22 +690,43 @@ public class ProjectService {
         if (!volet.getProjet().getId().equals(projectId)) {
             throw new IllegalArgumentException("Ce volet n'appartient pas à ce projet.");
         }
-
-        Utilisateur responsable = currentUser;
-        if (request.getResponsableId() != null) {
-            responsable = utilisateurRepository.findById(request.getResponsableId()).orElse(currentUser);
+        if ("FERME".equalsIgnoreCase(volet.getStatut())) {
+            throw new IllegalStateException("Ce volet est fermé : aucune création de tâche n'est autorisée.");
         }
+
+        // Un seul responsable possible : l'interlocuteur du volet.
+        Utilisateur interlocuteur = "PARTENAIRE".equalsIgnoreCase(volet.getType())
+                ? volet.getPartenaire()
+                : projet.getClient();
+        if (interlocuteur == null) {
+            throw new IllegalArgumentException("Aucun interlocuteur n'est rattaché à ce volet.");
+        }
+        if (request.getResponsableId() != null && !request.getResponsableId().equals(interlocuteur.getId())) {
+            throw new IllegalArgumentException(
+                    "Le responsable doit être l'interlocuteur du volet sélectionné.");
+        }
+
+        if (request.getDateEcheance() != null && request.getDateEcheance().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("L'échéance ne peut pas être dans le passé.");
+        }
+
+        String priorite = request.getPriorite() != null ? request.getPriorite().trim().toUpperCase() : "NORMALE";
+        if (!TASK_PRIORITES.contains(priorite)) {
+            throw new IllegalArgumentException("Priorité invalide. Utilisez BASSE, NORMALE ou HAUTE.");
+        }
+
+        String statut = "A_FAIRE";
 
         Tache tache = Tache.builder()
                 .projet(projet)
                 .volet(volet)
                 .titre(request.getTitre().trim())
                 .description(request.getDescription())
-                .statut(request.getStatut() != null ? request.getStatut() : "A_FAIRE")
-                .priorite(request.getPriorite() != null ? request.getPriorite() : "NORMALE")
+                .statut(statut)
+                .priorite(priorite)
                 .dateEcheance(request.getDateEcheance())
                 .auteur(currentUser)
-                .responsable(responsable)
+                .responsable(interlocuteur)
                 .build();
 
         Tache saved = tacheRepository.save(tache);
@@ -724,31 +766,75 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable ID: " + taskId));
         verifyAccess(tache.getProjet(), currentUser);
 
-        boolean projetCloture = "CLOTURE".equalsIgnoreCase(tache.getProjet().getStatut())
-                || "TERMINE".equalsIgnoreCase(tache.getProjet().getStatut());
+        String projetStatut = tache.getProjet().getStatut() != null
+                ? tache.getProjet().getStatut().toUpperCase() : "";
+        boolean projetCloture = "CLOTURE".equals(projetStatut) || "TERMINE".equals(projetStatut)
+                || "ARCHIVE".equals(projetStatut);
 
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            // Le client ne peut modifier que le statut de ses propres tâches, et jamais sur
-            // un projet clôturé.
-            if (projetCloture) {
-                throw new SecurityException("Le projet est clôturé, modification impossible.");
-            }
-            if (tache.getResponsable() == null || !tache.getResponsable().getId().equals(currentUser.getId())) {
-                throw new SecurityException("Vous ne pouvez modifier que le statut de vos propres tâches.");
-            }
+        verifyTaskStatusAccess(tache, currentUser, projetCloture);
+
+        String statut = newStatus != null ? newStatus.trim().toUpperCase() : "";
+        if (!TASK_STATUTS.contains(statut)) {
+            throw new IllegalArgumentException(
+                    "Statut de tâche invalide. Utilisez A_FAIRE, EN_COURS, EN_ATTENTE_VALIDATION ou TERMINEE.");
         }
-
-        if (projetCloture) {
-            throw new IllegalStateException("Le projet est clôturé, modification impossible.");
-        }
-
-        tache.setStatut(newStatus);
+        String ancienStatut = tache.getStatut();
+        if (Objects.equals(ancienStatut, statut)) return mapTaskToDto(tache);
+        tache.setStatut(statut);
         Tache saved = tacheRepository.save(tache);
         journalAuditService.logUserAction(currentUser,
-                tache.getProjet() != null ? tache.getProjet().getId() : null, null,
-                "TACHE_STATUT", "TACHE", saved.getId(), saved.getTitre() + " → " + newStatus);
+                tache.getProjet().getId(), tache.getVolet().getId(),
+                "TACHE_STATUT", "TACHE", saved.getId(), ancienStatut + " → " + statut);
         return mapTaskToDto(saved);
     }
+
+    @Transactional
+    public TaskResponseDto managerTaskTransition(Long taskId, String targetStatus, String motif, Utilisateur user) {
+        Tache task = tacheRepository.findById(taskId)
+                .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable."));
+        if (!isManager(user) || task.getAuteur() == null || !Objects.equals(task.getAuteur().getId(), user.getId()))
+            throw new SecurityException("Seul le manager créateur peut effectuer cette action.");
+        verifyTaskOpen(task);
+        String old = task.getStatut();
+        if ("ANNULEE".equals(targetStatus)) {
+            if ("TERMINEE".equalsIgnoreCase(old)) throw new IllegalArgumentException("Une tâche terminée ne peut pas être annulée.");
+        } else if ("EN_COURS".equals(targetStatus)) {
+            if (!"TERMINEE".equalsIgnoreCase(old)) throw new IllegalArgumentException("Seule une tâche terminée peut être rouverte.");
+            if (motif == null || motif.isBlank()) throw new IllegalArgumentException("Le motif de réouverture est obligatoire.");
+        } else throw new IllegalArgumentException("Transition de tâche invalide.");
+        task.setStatut(targetStatus);
+        Tache saved = tacheRepository.save(task);
+        journalAuditService.logUserAction(user, task.getProjet().getId(), task.getVolet().getId(),
+                "TACHE_STATUT", "TACHE", task.getId(), old + " → " + targetStatus + (motif == null || motif.isBlank() ? "" : " | Motif : " + motif.trim()));
+        return mapTaskToDto(saved);
+    }
+
+    private void verifyTaskStatusAccess(Tache task, Utilisateur user, boolean closed) {
+        if (closed || task.getVolet() == null || "FERME".equalsIgnoreCase(task.getVolet().getStatut()))
+            throw new SecurityException("Le projet est clôturé ou le volet fermé, modification impossible.");
+        if (isManager(user) || isAdmin(user)) throw new SecurityException("Seul le responsable de la tâche peut modifier son statut.");
+        if (!Set.of("CLIENT", "PARTENAIRE").contains(user.getRole().toUpperCase(Locale.ROOT))
+                || task.getResponsable() == null || !Objects.equals(task.getResponsable().getId(), user.getId()))
+            throw new SecurityException("Seul le responsable de la tâche peut modifier son statut.");
+        if ("PARTENAIRE".equalsIgnoreCase(user.getRole()) && (task.getVolet().getPartenaire() == null
+                || !Objects.equals(task.getVolet().getPartenaire().getId(), user.getId())))
+            throw new SecurityException("Seul le responsable de la tâche peut modifier son statut.");
+        if ("CLIENT".equalsIgnoreCase(user.getRole()) && (task.getVolet().getType() != null
+                && "PARTENAIRE".equalsIgnoreCase(task.getVolet().getType())))
+            throw new SecurityException("Seul le responsable de la tâche peut modifier son statut.");
+    }
+
+    private void verifyTaskOpen(Tache task) {
+        String status = task.getProjet() != null && task.getProjet().getStatut() != null
+                ? task.getProjet().getStatut().toUpperCase(Locale.ROOT) : "";
+        if (task.getProjet() == null || task.getVolet() == null
+                || Set.of("CLOTURE", "TERMINE", "ARCHIVE").contains(status)
+                || "FERME".equalsIgnoreCase(task.getVolet().getStatut()))
+            throw new SecurityException("Le projet est clôturé ou le volet fermé.");
+    }
+
+    private boolean isManager(Utilisateur user) { return user != null && "MANAGER".equalsIgnoreCase(user.getProfil()); }
+    private boolean isAdmin(Utilisateur user) { return user != null && "ADMIN".equalsIgnoreCase(user.getProfil()); }
 
     // ────────────────────── Helpers de Mapping ──────────────────────
 
