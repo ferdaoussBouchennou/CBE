@@ -60,7 +60,8 @@ export function getMeetingEndDate(meeting) {
 
 export function isMeetingClosedOrEnded(meeting, now = new Date()) {
   const status = (meeting?.statut || '').toUpperCase();
-  if (status === 'ANNULEE' || status === 'CLOTUREE') return true;
+  if (status === 'ANNULEE') return true;
   const end = getMeetingEndDate(meeting);
-  return Boolean(end && end <= now);
+  if (end) return end <= now;
+  return status === 'CLOTUREE';
 }

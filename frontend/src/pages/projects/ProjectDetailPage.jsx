@@ -1638,8 +1638,8 @@ export default function ProjectDetailPage({
             && (meetingFilterStatut === 'ALL' || (meeting.statut || '').toUpperCase() === meetingFilterStatut)
             && (meetingFilterType === 'ALL' || ((meeting.type || '').toUpperCase() === 'PRESENTIEL' ? 'PRESENTIEL' : 'EN_LIGNE') === meetingFilterType)
             && (meetingFilterPeriode === 'ALL'
-              || (meetingFilterPeriode === 'UPCOMING' && !['CLOTUREE', 'ANNULEE'].includes((meeting.statut || '').toUpperCase()) && getMeetingEndDate(meeting) > new Date())
-              || (meetingFilterPeriode === 'PAST' && (['CLOTUREE', 'ANNULEE'].includes((meeting.statut || '').toUpperCase()) || getMeetingEndDate(meeting) <= new Date())))
+              || (meetingFilterPeriode === 'UPCOMING' && (meeting.statut || '').toUpperCase() !== 'ANNULEE' && getMeetingEndDate(meeting) > new Date())
+              || (meetingFilterPeriode === 'PAST' && ((meeting.statut || '').toUpperCase() === 'ANNULEE' || getMeetingEndDate(meeting) <= new Date())))
           )) && (
             <div className="prj-meeting-filter-notice" role="status">
               La réunion a bien été créée, mais elle est masquée par les filtres actifs.
@@ -1661,11 +1661,11 @@ export default function ProjectDetailPage({
               }
               if (meetingFilterPeriode === 'UPCOMING') {
                 const end = getMeetingEndDate(m);
-                if (!end || end < now || ['CLOTUREE', 'ANNULEE'].includes((m.statut || '').toUpperCase())) return false;
+                if (!end || end < now || (m.statut || '').toUpperCase() === 'ANNULEE') return false;
               }
               if (meetingFilterPeriode === 'PAST') {
                 const end = getMeetingEndDate(m);
-                if (!['CLOTUREE', 'ANNULEE'].includes((m.statut || '').toUpperCase()) && (!end || end >= now)) return false;
+                if ((m.statut || '').toUpperCase() !== 'ANNULEE' && (!end || end >= now)) return false;
               }
               return true;
             });
@@ -1689,9 +1689,9 @@ export default function ProjectDetailPage({
             const isInProgress = (meeting) => {
               const start = meeting.dateDebut ? new Date(meeting.dateDebut) : null;
               const end = getMeetingEndDate(meeting);
-              return (meeting.statut || '').toUpperCase() === 'PLANIFIEE' && start && start <= now && end && end > now;
+              return (meeting.statut || '').toUpperCase() !== 'ANNULEE' && start && start <= now && end && end > now;
             };
-            const closed = (meeting) => ['CLOTUREE', 'ANNULEE'].includes((meeting.statut || '').toUpperCase())
+            const closed = (meeting) => (meeting.statut || '').toUpperCase() === 'ANNULEE'
               || (getMeetingEndDate(meeting) && getMeetingEndDate(meeting) <= now);
             const groups = [
               { label: 'En cours', items: filteredMeetings.filter(isInProgress) },

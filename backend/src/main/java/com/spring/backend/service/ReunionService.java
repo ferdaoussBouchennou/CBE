@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -557,7 +558,7 @@ public class ReunionService {
             if (echeanceFin == null) continue;
 
             ZoneId meetingZone = getMeetingZone(r);
-            if (echeanceFin.isAfter(nowInTimeZone(meetingZone))) {
+            if (!isEndReached(r, Instant.now())) {
                 r.setStatut("PLANIFIEE");
                 reunionRepository.save(r);
                 log.warn("Réouverture de la réunion ID {} « {} » : clôture prématurée, fin prévue {} ({})",
@@ -571,12 +572,10 @@ public class ReunionService {
             LocalDateTime echeanceFin = getEcheanceFin(r);
             if (echeanceFin == null) continue;
 
-            // date_debut/date_fin sont stockées comme heures locales du fuseau de la réunion.
-            // Comparer avec le fuseau global du serveur clôturait certaines réunions trop tôt.
+            // date_debut/date_fin sont des heures locales du fuseau de la réunion.
+            // Convertir la fin en instant évite toute dépendance au fuseau du serveur.
             ZoneId meetingZone = getMeetingZone(r);
-            LocalDateTime now = nowInTimeZone(meetingZone);
-
-            if (echeanceFin != null && !echeanceFin.isAfter(now)) {
+            if (isEndReached(r, Instant.now())) {
                 r.setStatut("CLOTUREE");
                 reunionRepository.save(r);
                 log.info("Clôture automatique de la réunion ID {} « {} » (échéance fin {})",
@@ -598,6 +597,20 @@ public class ReunionService {
     private LocalDateTime getEcheanceFin(Reunion reunion) {
         if (reunion.getDateFin() != null) return reunion.getDateFin();
         return reunion.getDateDebut() != null ? reunion.getDateDebut().plusHours(1) : null;
+    }
+
+    private boolean isEndReached(Reunion reunion, Instant now) {
+        LocalDateTime end = getEcheanceFin(reunion);
+        if (end == null) return false;
+        return !end.atZone(getMeetingZone(reunion)).toInstant().isAfter(now);
+    }
+
+    private String getEffectiveMeetingStatus(Reunion reunion) {
+        String status = reunion.getStatut() == null ? "PLANIFIEE" : reunion.getStatut().toUpperCase();
+        if ("ANNULEE".equals(status)) return status;
+        LocalDateTime end = getEcheanceFin(reunion);
+        if (end == null) return status;
+        return isEndReached(reunion, Instant.now()) ? "CLOTUREE" : "PLANIFIEE";
     }
 
     private ZoneId getMeetingZone(Reunion reunion) {
@@ -923,7 +936,7 @@ public class ReunionService {
                 .lieuAdresse(reunion.getLieuAdresse())
                 .lieuVille(reunion.getLieuVille())
                 .lieuComplement(reunion.getLieuComplement())
-                .statut(reunion.getStatut())
+                .statut(getEffectiveMeetingStatus(reunion))
                 .type(reunion.getType())
                 .rappelEnvoye(reunion.getRappelEnvoye())
                 .rappelMinutes(reunion.getRappelMinutes())

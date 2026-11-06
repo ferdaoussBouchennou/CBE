@@ -1,7 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import MeetingJoinLink from './MeetingJoinLink';
-import { getMeetingEndDate } from '../utils/meetings';
+import { getMeetingEndDate, isMeetingClosedOrEnded } from '../utils/meetings';
 import './MeetingCardSummary.css';
 
 export default function MeetingCardSummary({ meeting, isEnterprise = false, inProgress = false, showProject = false, children }) {
@@ -9,7 +9,7 @@ export default function MeetingCardSummary({ meeting, isEnterprise = false, inPr
   const end = getMeetingEndDate(meeting);
   const status = (meeting?.statut || 'PLANIFIEE').toUpperCase();
   const cancelled = status === 'ANNULEE';
-  const closed = status === 'CLOTUREE' || Boolean(end && end <= new Date());
+  const closed = isMeetingClosedOrEnded(meeting);
   const online = !['PRESENTIEL', 'PRESENTIELLE'].includes((meeting?.type || '').toUpperCase());
   const statusLabel = cancelled ? 'Annulée' : closed ? 'Clôturée' : inProgress ? 'En cours' : 'Planifiée';
   const statusStyle = cancelled ? 'cancelled' : closed ? 'closed' : inProgress ? 'ongoing' : 'planned';

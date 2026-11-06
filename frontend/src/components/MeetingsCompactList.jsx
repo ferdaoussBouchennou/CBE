@@ -12,13 +12,15 @@ function startDate(meeting) {
 function isOngoing(meeting, now) {
   const start = startDate(meeting);
   const end = getMeetingEndDate(meeting);
-  return (meeting?.statut || '').toUpperCase() === 'PLANIFIEE' && start && start <= now && end && end > now;
+  const status = (meeting?.statut || '').toUpperCase();
+  return status !== 'ANNULEE' && start && start <= now && end && end > now;
 }
 
 function stateFor(meeting, now) {
   const status = (meeting?.statut || 'PLANIFIEE').toUpperCase();
   if (status === 'ANNULEE') return { label: 'Annulée', tone: 'cancelled', icon: 'xCircle' };
-  if (status === 'CLOTUREE' || (getMeetingEndDate(meeting) && getMeetingEndDate(meeting) <= now)) return { label: 'Clôturée', tone: 'closed', icon: 'checkCircle' };
+  const end = getMeetingEndDate(meeting);
+  if ((status === 'CLOTUREE' && (!end || end <= now)) || (end && end <= now)) return { label: 'Clôturée', tone: 'closed', icon: 'checkCircle' };
   if (isOngoing(meeting, now)) return { label: 'En cours', tone: 'ongoing', icon: 'clock' };
   return { label: 'Planifiée', tone: 'planned', icon: 'clock' };
 }
@@ -47,7 +49,8 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
     const all = [...meetings].sort((a, b) => (startDate(a)?.getTime() || 0) - (startDate(b)?.getTime() || 0));
     const upcoming = all.filter((meeting) => {
       const status = (meeting.statut || '').toUpperCase();
-      return status !== 'ANNULEE' && status !== 'CLOTUREE' && (!getMeetingEndDate(meeting) || getMeetingEndDate(meeting) > now);
+      const end = getMeetingEndDate(meeting);
+      return status !== 'ANNULEE' && end && end > now;
     });
     const past = all.filter((meeting) => !upcoming.some((item) => String(item.id) === String(meeting.id)))
       .sort((a, b) => (startDate(b)?.getTime() || 0) - (startDate(a)?.getTime() || 0));
