@@ -241,7 +241,7 @@ export default function AvancementTab({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onOpenDecision(step, 'REJETER')}
+                          onClick={() => onOpenDecision(step, 'REFUSER')}
                           className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 transition-colors"
                         >
                           <span>Refuser</span>

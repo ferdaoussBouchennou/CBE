@@ -158,7 +158,7 @@ export default function ClientProjectDetail({
 
   const handleSubmitDecision = async () => {
     if (!selectedStepForDecision) return;
-    if (decisionAction === 'REFUSER' && !decisionComment.trim()) {
+    if ((decisionAction === 'REFUSER' || decisionAction === 'REJETER') && !decisionComment.trim()) {
       alert('Un motif est obligatoire pour refuser une étape.');
       return;
     }
@@ -461,6 +461,7 @@ export default function ClientProjectDetail({
       <nav className="client-tabs">
         {[
           { id: 'avancement', label: 'Avancement' },
+          { id: 'taches', label: allTasks.length > 0 ? `Tâches (${allTasks.length})` : 'Tâches' },
           { id: 'reunions', label: 'Réunions' },
           {
             id: 'messages',
@@ -502,6 +503,16 @@ export default function ClientProjectDetail({
               setEvolutionError('');
               setIsEvolutionOpen(true);
             }}
+          />
+        )}
+
+        {activeTab === 'taches' && (
+          <TachesTab
+            tasks={allTasks}
+            isClosed={isClosed}
+            onUpdateStatus={handleUpdateTaskStatus}
+            onAddComment={handleAddTaskComment}
+            onAttachFile={handleAttachTaskFile}
           />
         )}
 

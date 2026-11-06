@@ -390,7 +390,7 @@ public class ProjectService {
                     unlockNextStep(volet, etape);
                 }
             }
-            case "REFUSER" -> {
+            case "REFUSER", "REJETER" -> {
                 if (!canValidateSujet(etape, currentUser)) {
                     throw new SecurityException("Vous n'êtes pas habilité à refuser cette étape.");
                 }
@@ -496,7 +496,7 @@ public class ProjectService {
                 return mapStepToDto(savedReopened,
                         echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(savedReopened.getId()));
             }
-            case "REJETER", "MODIFIER" -> {
+            case "MODIFIER" -> {
                 if (isClosed(current)) {
                     throw new IllegalArgumentException(
                             "Utilisez « Rouvrir l'étape » avec un motif pour revenir sur un accord.");
@@ -1118,8 +1118,9 @@ public class ProjectService {
             return false;
         }
 
-        if (isEntreprise(user))
-            return true;
+        if (isEntreprise(user)) {
+            return roleAut.contains("ENTREPRISE") || (!roleAut.contains("CLIENT") && !roleAut.contains("PARTENAIRE"));
+        }
         if ("CLIENT".equals(userRole)) {
             return roleAut.contains("CLIENT");
         }

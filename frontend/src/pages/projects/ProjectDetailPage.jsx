@@ -37,9 +37,11 @@ export default function ProjectDetailPage({
   const canSeeProjectHistory = ['ADMIN', 'MANAGER'].includes(
     (currentUser?.profil || '').toUpperCase()
   );
-  const isClient = currentUser?.role?.toUpperCase() === 'CLIENT';
-  const isEntreprise = currentUser?.role?.toUpperCase() === 'ENTREPRISE';
-  const isPartenaire = currentUser?.role?.toUpperCase() === 'PARTENAIRE';
+  const userRole = (currentUser?.role || '').toUpperCase();
+  const userProfil = (currentUser?.profil || '').toUpperCase();
+  const isClient = userRole === 'CLIENT';
+  const isPartenaire = userRole === 'PARTENAIRE';
+  const isEntreprise = ['ENTREPRISE', 'ADMIN', 'MANAGER'].includes(userRole) || ['ADMIN', 'MANAGER'].includes(userProfil);
 
   function canUserValidate(step) {
     if (!step) return false;
