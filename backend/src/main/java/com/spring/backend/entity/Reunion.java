@@ -50,8 +50,23 @@ public class Reunion {
     @Column(name = "date_fin")
     private LocalDateTime dateFin;
 
+    @Column(name = "time_zone", length = 64)
+    private String timeZone;
+
     @Column(name = "lien_visio", length = 500)
     private String lienVisio;
+
+    @Column(name = "lieu_nom", length = 255)
+    private String lieuNom;
+
+    @Column(name = "lieu_adresse", length = 255)
+    private String lieuAdresse;
+
+    @Column(name = "lieu_ville", length = 100)
+    private String lieuVille;
+
+    @Column(name = "lieu_complement", length = 255)
+    private String lieuComplement;
 
     @Column(nullable = false, length = 20)
     @Builder.Default
@@ -59,10 +74,21 @@ public class Reunion {
 
     @Column(length = 30)
     @Builder.Default
-    private String type = "CONFERENCE"; // CONFERENCE, PRESENTIELLE
+    private String type = "EN_LIGNE"; // EN_LIGNE, PRESENTIEL
+
+    @Column(name = "rappel_envoye", nullable = false)
+    @Builder.Default
+    private Boolean rappelEnvoye = false;
+
+    @Column(name = "rappel_minutes", nullable = false)
+    @Builder.Default
+    private Integer rappelMinutes = 60; // Par défaut 60 minutes avant
 
     @Column(name = "compte_rendu", columnDefinition = "TEXT")
     private String compteRendu;
+
+    @Column(name = "motif_annulation", columnDefinition = "TEXT")
+    private String motifAnnulation;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "auteur_id", nullable = false)

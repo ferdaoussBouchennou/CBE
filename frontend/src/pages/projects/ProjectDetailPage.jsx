@@ -2,6 +2,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import MeetingJoinLink from '../../components/MeetingJoinLink';
+import { getMeetingEndDate } from '../../utils/meetings';
+import MeetingResponseActions from '../../components/MeetingResponseActions';
 import './ProjectDetail.css';
 
 function projectStatusLabel(statut) {
@@ -27,12 +30,79 @@ function formatFilDate(iso) {
   return d.toLocaleString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+// ── Choix horaires à la minute ───────────────────────────────────
+const TIME_SLOTS = [];
+for (let h = 0; h < 24; h++) {
+  for (let m = 0; m < 60; m++) {
+    const hh = String(h).padStart(2, '0');
+    const mm = String(m).padStart(2, '0');
+    TIME_SLOTS.push(`${hh}:${mm}`);
+  }
+}
+
+function getLocalTodayYmd() {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getNextAvailableStart() {
+  const now = new Date();
+  const next = new Date(now);
+  next.setSeconds(0, 0);
+  if (next <= now) next.setMinutes(next.getMinutes() + 1);
+  const hh = String(next.getHours()).padStart(2, '0');
+  const mm = String(next.getMinutes()).padStart(2, '0');
+  return { date: formatYmd(next), time: `${hh}:${mm}` };
+}
+
+function isSlotPast(slotTime, dateStr) {
+  if (!slotTime || !dateStr) return false;
+  const today = getLocalTodayYmd();
+  if (dateStr < today) return true;
+  if (dateStr > today) return false;
+
+  const now = new Date();
+  now.setSeconds(0, 0);
+  const [h, m] = slotTime.split(':').map(Number);
+  const slotDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+  return slotDate < now;
+}
+
+function isEndSlotDisabled(endSlotTime, startDateStr, endDateStr, startTime) {
+  if (!endSlotTime || !startDateStr || !endDateStr) return false;
+  if (endDateStr < startDateStr) return true;
+  if (endDateStr === startDateStr && startTime) {
+    return endSlotTime <= startTime;
+  }
+  return false;
+}
+
+function formatYmd(d) {
+  if (!d) return '';
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatHhMm(d) {
+  if (!d) return '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export default function ProjectDetailPage({
   project: initialProject,
   projectId: propProjectId,
   onBack,
   onProjectUpdated,
-  currentUser
+  currentUser,
+  initialTab,
+  initialMeetingId
 }) {
   const canSeeProjectHistory = ['ADMIN', 'MANAGER'].includes(
     (currentUser?.profil || '').toUpperCase()
@@ -60,7 +130,7 @@ export default function ProjectDetailPage({
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState(defaultTab); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'documents' | 'history'
+  const [activeTab, setActiveTab] = useState(initialTab || defaultTab); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'documents' | 'history'
 
   // Modals state
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
@@ -82,15 +152,38 @@ export default function ProjectDetailPage({
   const [meetings, setMeetings] = useState([]);
   const [loadingMeetings, setLoadingMeetings] = useState(false);
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
-  const [newMeetingData, setNewMeetingData] = useState({
+  const [editingMeetingId, setEditingMeetingId] = useState(null);
+  const [meetingFilterVolet, setMeetingFilterVolet] = useState('ALL');
+  const [meetingFilterStatut, setMeetingFilterStatut] = useState('ALL');
+  const [meetingFilterType, setMeetingFilterType] = useState('ALL');
+  const [meetingFilterPeriode, setMeetingFilterPeriode] = useState('ALL'); // ALL, UPCOMING, PAST
+  const [expandedMeetingId, setExpandedMeetingId] = useState(initialMeetingId || null);
+  const [compteRenduDrafts, setCompteRenduDrafts] = useState({});
+  const [savingCompteRendu, setSavingCompteRendu] = useState(false);
+
+  const initialMeetingForm = {
+    voletId: '',
     titre: '',
     description: '',
-    dateDebut: '',
-    dateFin: '',
+    startDate: '',
+    startTime: '',
+    endDate: '',
+    endTime: '',
+    type: 'EN_LIGNE', // EN_LIGNE or PRESENTIEL
     lienVisio: '',
-    type: 'CONFERENCE'
-  });
+    lieuNom: '',
+    lieuAdresse: '',
+    lieuVille: '',
+    lieuComplement: '',
+    rappelMinutes: 60,
+    participantIds: []
+  };
+  const [newMeetingData, setNewMeetingData] = useState(initialMeetingForm);
+  const [dateTimeWarning, setDateTimeWarning] = useState('');
+  const [isMeetingOngoing, setIsMeetingOngoing] = useState(false);
   const [isSubmittingMeeting, setIsSubmittingMeeting] = useState(false);
+  const [cancellingMeetingId, setCancellingMeetingId] = useState(null);
+  const [cancellationReason, setCancellationReason] = useState('');
 
   // Documents state
   const [documents, setDocuments] = useState([]);
@@ -172,53 +265,175 @@ export default function ProjectDetailPage({
     if (activeTab === 'history') fetchHistory();
   }, [activeTab, fetchMeetings, fetchDocuments, fetchHistory]);
 
-  const handleCreateMeeting = async (e) => {
+  const handleOpenCreateMeeting = () => {
+    setEditingMeetingId(null);
+    setIsMeetingOngoing(false);
+    setDateTimeWarning('');
+    const nextStart = getNextAvailableStart();
+    const endDate = new Date(`${nextStart.date}T${nextStart.time}:00`);
+    endDate.setHours(endDate.getHours() + 1);
+    const nextEndSlot = `${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}`;
+
+    const defaultVoletId = voletClient ? voletClient.id : (project?.volets?.[0]?.id || '');
+    setNewMeetingData({
+      ...initialMeetingForm,
+      voletId: defaultVoletId,
+      startDate: nextStart.date,
+      startTime: nextStart.time,
+      endDate: formatYmd(endDate),
+      endTime: nextEndSlot,
+      type: 'EN_LIGNE'
+    });
+    setIsMeetingModalOpen(true);
+  };
+
+  const handleOpenEditMeeting = (m) => {
+    setEditingMeetingId(m.id);
+    setDateTimeWarning('');
+    const dDebut = m.dateDebut ? new Date(m.dateDebut) : null;
+    const dFin = m.dateFin ? new Date(m.dateFin) : null;
+
+    const isOngoing = dDebut && dDebut <= new Date();
+    setIsMeetingOngoing(Boolean(isOngoing));
+
+    const startDateStr = dDebut ? formatYmd(dDebut) : '';
+    const startTimeStr = dDebut ? formatHhMm(dDebut) : '';
+    const endDateStr = dFin ? formatYmd(dFin) : '';
+    const endTimeStr = dFin ? formatHhMm(dFin) : '';
+
+    setNewMeetingData({
+      voletId: m.voletId || '',
+      titre: m.titre || '',
+      description: m.description || '',
+      startDate: startDateStr,
+      startTime: startTimeStr,
+      endDate: endDateStr,
+      endTime: endTimeStr,
+      type: (m.type || '').toUpperCase() === 'PRESENTIEL' ? 'PRESENTIEL' : 'EN_LIGNE',
+      lienVisio: m.lienVisio || '',
+      lieuNom: m.lieuNom || '',
+      lieuAdresse: m.lieuAdresse || '',
+      lieuVille: m.lieuVille || '',
+      lieuComplement: m.lieuComplement || '',
+      rappelMinutes: m.rappelMinutes || 60,
+      participantIds: (m.participants || []).map((p) => p.userId)
+    });
+    setIsMeetingModalOpen(true);
+  };
+
+  const handleSaveMeeting = async (e) => {
     e.preventDefault();
-    if (!newMeetingData.titre.trim() || !newMeetingData.dateDebut) return;
+    if (!newMeetingData.titre.trim() || !newMeetingData.startDate || !newMeetingData.startTime) {
+      alert('Le titre, la date et l\'heure de début sont obligatoires.');
+      return;
+    }
+
+    const startIso = `${newMeetingData.startDate}T${newMeetingData.startTime}:00`;
+    const now = new Date();
+    now.setSeconds(0, 0);
+    const startDateTime = new Date(startIso);
+    startDateTime.setSeconds(0, 0);
+
+    if (!isMeetingOngoing && startDateTime < now) {
+      alert("L'heure de début est déjà passée");
+      return;
+    }
+
+    let endIso = null;
+    if (newMeetingData.endDate && newMeetingData.endTime) {
+      endIso = `${newMeetingData.endDate}T${newMeetingData.endTime}:00`;
+      if (new Date(endIso) <= new Date(startIso)) {
+        alert("L'heure de fin doit être postérieure à l'heure de début.");
+        return;
+      }
+    }
+
+    if (newMeetingData.type === 'EN_LIGNE') {
+      if (!newMeetingData.lienVisio || !newMeetingData.lienVisio.trim()) {
+        alert('Le lien de réunion (Meet, Teams, Zoom...) est obligatoire pour une réunion en ligne.');
+        return;
+      }
+    } else {
+      if (!newMeetingData.lieuNom?.trim() || !newMeetingData.lieuAdresse?.trim() || !newMeetingData.lieuVille?.trim()) {
+        alert('Pour une réunion en présentiel, le nom du lieu, l\'adresse et la ville sont obligatoires.');
+        return;
+      }
+    }
+
     try {
       setIsSubmittingMeeting(true);
-      await api.post('/reunions', {
+      const payload = {
         projetId: Number(effectiveProjectId),
+        voletId: newMeetingData.voletId ? Number(newMeetingData.voletId) : null,
         titre: newMeetingData.titre.trim(),
-        description: newMeetingData.description.trim(),
-        dateDebut: newMeetingData.dateDebut,
-        dateFin: newMeetingData.dateFin || null,
-        lienVisio: newMeetingData.lienVisio.trim(),
-        type: newMeetingData.type
-      });
+        description: newMeetingData.description?.trim() || null,
+        dateDebut: startIso,
+        dateFin: endIso,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
+        timeZoneOffsetMinutes: new Date().getTimezoneOffset(),
+        type: newMeetingData.type,
+        lienVisio: newMeetingData.type === 'EN_LIGNE' ? newMeetingData.lienVisio.trim() : null,
+        lieuNom: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuNom.trim() : null,
+        lieuAdresse: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuAdresse.trim() : null,
+        lieuVille: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuVille.trim() : null,
+        lieuComplement: (newMeetingData.type === 'PRESENTIEL' && newMeetingData.lieuComplement?.trim()) ? newMeetingData.lieuComplement.trim() : null,
+        rappelMinutes: Number(newMeetingData.rappelMinutes) || 60,
+        participantIds: newMeetingData.participantIds
+      };
+
+      if (editingMeetingId) {
+        await api.put(`/reunions/${editingMeetingId}`, payload);
+      } else {
+        await api.post('/reunions', payload);
+      }
+
       setIsMeetingModalOpen(false);
-      setNewMeetingData({
-        titre: '',
-        description: '',
-        dateDebut: '',
-        dateFin: '',
-        lienVisio: '',
-        type: 'CONFERENCE'
-      });
+      setEditingMeetingId(null);
+      setNewMeetingData(initialMeetingForm);
       fetchMeetings();
     } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de la création de la réunion.');
+      alert(err.response?.data?.error || 'Erreur lors de l\'enregistrement de la réunion.');
     } finally {
       setIsSubmittingMeeting(false);
     }
   };
 
-  const handleRespondMeeting = async (meetingId, reponse) => {
+  const handleSaveCompteRendu = async (meetingId) => {
+    const text = compteRenduDrafts[meetingId];
+    if (text === undefined) return;
     try {
-      await api.patch(`/reunions/${meetingId}/repondre`, { reponse });
+      setSavingCompteRendu(true);
+      await api.put(`/reunions/${meetingId}`, { compteRendu: text.trim() });
       fetchMeetings();
+      alert('Compte-rendu enregistré avec succès.');
     } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de la réponse.');
+      alert(err.response?.data?.error || 'Erreur lors de l\'enregistrement du compte-rendu.');
+    } finally {
+      setSavingCompteRendu(false);
     }
   };
 
-  const handleDeleteMeeting = async (meetingId) => {
-    if (!window.confirm('Voulez-vous annuler cette réunion ?')) return;
+  const handleRespondMeeting = async (meetingId, reponse, motif = null) => {
     try {
-      await api.delete(`/reunions/${meetingId}`);
+      await api.patch(`/reunions/${meetingId}/repondre`, { reponse, motif });
+      fetchMeetings();
+      return true;
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors de la réponse.');
+      return false;
+    }
+  };
+
+  const handleDeleteMeeting = async (e) => {
+    e.preventDefault();
+    if (!cancellingMeetingId || !cancellationReason.trim()) return;
+    try {
+      await api.patch(`/reunions/${cancellingMeetingId}/annuler`, { motif: cancellationReason.trim() });
+      setCancellingMeetingId(null);
+      setCancellationReason('');
       fetchMeetings();
     } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de l’annulation.');
+      alert(err.response?.data?.error || 'Erreur lors de l\'annulation.');
     }
   };
 
@@ -516,20 +731,7 @@ export default function ProjectDetailPage({
           </div>
         </div>
 
-        <div className="prj-detail-header-actions">
 
-          <button
-            type="button"
-            className="prj-btn-primary-action"
-            onClick={() => {
-              setActiveTab('meetings');
-              setIsMeetingModalOpen(true);
-            }}
-          >
-            <Icon name="calendar" size={15} />
-            <span>Planifier une réunion</span>
-          </button>
-        </div>
       </div>
 
       {/* ── Navigation Tabs ────────────────────────────────────── */}
@@ -1338,88 +1540,317 @@ export default function ProjectDetailPage({
       {activeTab === 'meetings' && (
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
-            <h3 className="prj-detail-box-title">Réunions de coordination du projet</h3>
-            <button
-              type="button"
-              className="prj-btn-primary-action"
-              onClick={() => setIsMeetingModalOpen(true)}
-            >
-              <Icon name="plus" size={14} />
-              <span>Planifier une réunion</span>
-            </button>
+            <div>
+              <h3 className="prj-detail-box-title">Réunions de coordination du projet</h3>
+              <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#64748b' }}>
+                Planifiées par volet (client ou partenaire) · Clôture automatique à l'échéance et rappels programmés
+              </p>
+            </div>
+            {!isProjectFrozen && (
+              <button
+                type="button"
+                className="prj-btn-primary-action"
+                onClick={handleOpenCreateMeeting}
+              >
+                <Icon name="calendar" size={15} />
+                <span>Planifier une réunion</span>
+              </button>
+            )}
           </div>
+
+          {/* Barre d'outils et de filtres (Volet, Statut, Période, Type) */}
+          <div className="prj-meetings-toolbar">
+            <div className="prj-meetings-filters">
+              {/* Filtre Volet */}
+              <select
+                className="prj-meeting-filter-select"
+                value={meetingFilterVolet}
+                onChange={(e) => setMeetingFilterVolet(e.target.value)}
+              >
+                <option value="ALL">Tous les volets</option>
+                {project.volets?.map((v) => (
+                  <option key={v.id} value={String(v.id)}>
+                    {v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire : ${v.partenaireNom || v.partenaireId}`}
+                  </option>
+                ))}
+              </select>
+
+              {/* Filtre Statut */}
+              <select
+                className="prj-meeting-filter-select"
+                value={meetingFilterStatut}
+                onChange={(e) => setMeetingFilterStatut(e.target.value)}
+              >
+                <option value="ALL">Tous les statuts</option>
+                <option value="PLANIFIEE">Planifiée</option>
+                <option value="CLOTUREE">Clôturée</option>
+                <option value="ANNULEE">Annulée</option>
+              </select>
+
+              {/* Filtre Période */}
+              <select
+                className="prj-meeting-filter-select"
+                value={meetingFilterPeriode}
+                onChange={(e) => setMeetingFilterPeriode(e.target.value)}
+              >
+                <option value="ALL">Toutes les périodes</option>
+                <option value="UPCOMING">À venir</option>
+                <option value="PAST">Passées</option>
+              </select>
+
+              {/* Filtre Format / Type */}
+              <select
+                className="prj-meeting-filter-select"
+                value={meetingFilterType}
+                onChange={(e) => setMeetingFilterType(e.target.value)}
+              >
+                <option value="ALL">Tous formats</option>
+                <option value="EN_LIGNE">En ligne (Visio)</option>
+                <option value="PRESENTIEL">Présentiel</option>
+              </select>
+            </div>
+
+            <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+              {meetings.length} réunion{meetings.length > 1 ? 's' : ''} au total
+            </span>
+          </div>
+
           {loadingMeetings ? (
             <div className="prj-empty-list">Chargement des réunions...</div>
-          ) : meetings.length > 0 ? (
-            <div className="prj-tasks-list">
-              {meetings.map((m) => {
-                const d = m.dateDebut ? new Date(m.dateDebut) : null;
-                const formattedDate = d ? d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'N/D';
-                return (
-                  <div key={m.id} className="prj-task-row" style={{ alignItems: 'center' }}>
-                    <div className="prj-task-left">
-                      <div className="prj-task-info">
-                        <span className="prj-task-title" style={{ fontSize: '15px' }}>{m.titre}</span>
-                        <span className="prj-task-due">
-                          {formattedDate} · {m.type === 'PRESENTIELLE' ? 'Présentielle' : 'Conférence Visio'} · Par {m.auteurNom || 'Manager'}
-                        </span>
-                        {m.description && (
-                          <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
-                            {m.description}
+          ) : (() => {
+            const now = new Date();
+            const filteredMeetings = meetings.filter((m) => {
+              if (meetingFilterVolet !== 'ALL' && String(m.voletId) !== meetingFilterVolet) return false;
+              if (meetingFilterStatut !== 'ALL' && (m.statut || '').toUpperCase() !== meetingFilterStatut) return false;
+              if (meetingFilterType !== 'ALL') {
+                const normType = (m.type || '').toUpperCase() === 'PRESENTIEL' ? 'PRESENTIEL' : 'EN_LIGNE';
+                if (normType !== meetingFilterType) return false;
+              }
+              if (meetingFilterPeriode === 'UPCOMING') {
+                const end = getMeetingEndDate(m);
+                if (!end || end < now || ['CLOTUREE', 'ANNULEE'].includes((m.statut || '').toUpperCase())) return false;
+              }
+              if (meetingFilterPeriode === 'PAST') {
+                const end = getMeetingEndDate(m);
+                if (!['CLOTUREE', 'ANNULEE'].includes((m.statut || '').toUpperCase()) && (!end || end >= now)) return false;
+              }
+              return true;
+            });
+
+            if (filteredMeetings.length === 0) {
+              return (
+                <div className="prj-empty-list">
+                  Aucune réunion ne correspond aux filtres sélectionnés.
+                </div>
+              );
+            }
+
+            return (
+              <div className="prj-tasks-list">
+                {filteredMeetings.map((m) => {
+                  const dDebut = m.dateDebut ? new Date(m.dateDebut) : null;
+                  const dFin = m.dateFin ? new Date(m.dateFin) : null;
+                  const formattedDebut = dDebut ? dDebut.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'N/D';
+                  const formattedFin = dFin ? dFin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : null;
+
+                  const isOnline = (m.type || '').toUpperCase() !== 'PRESENTIEL';
+                  const isPlanifiee = (m.statut || '').toUpperCase() === 'PLANIFIEE';
+                  const isCloturee = (m.statut || '').toUpperCase() === 'CLOTUREE';
+                  const isAnnulee = (m.statut || '').toUpperCase() === 'ANNULEE';
+
+                  const canManage = !isProjectFrozen && !isAnnulee && (currentUser?.profil === 'ADMIN' || m.auteurId === currentUser?.id);
+                  const canEdit = canManage && isPlanifiee;
+                  const isExpanded = expandedMeetingId === m.id;
+
+                  const statusClass = isAnnulee ? 'afaire' : (isCloturee ? 'cloture' : 'encours');
+
+                  return (
+                    <div key={m.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '14px', background: isAnnulee ? '#f8fafc' : '#ffffff' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>{m.titre}</span>
+                            <span className={`prj-meeting-badge-type ${isOnline ? 'online' : 'presential'}`}>
+                              <Icon name={isOnline ? 'external' : 'pin'} size={12} />
+                              <span>{isOnline ? 'En ligne' : 'Présentiel'}</span>
+                            </span>
+                            <span className={`prj-task-status-pill ${statusClass}`}>
+                              {isAnnulee ? 'Annulée' : isCloturee ? 'Clôturée' : 'Planifiée'}
+                            </span>
+                            <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '12px', background: '#f1f5f9', color: '#475569' }}>
+                              {m.voletNom || (m.voletType === 'PARTENAIRE' ? 'Volet Partenaire' : 'Volet Client')}
+                            </span>
                           </div>
-                        )}
+
+                          <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '4px' }}>
+                            <strong>{formattedDebut}</strong> {formattedFin && `à ${formattedFin}`} · Organisé par <strong>{m.auteurNom || 'Manager'}</strong>
+                          </div>
+                          {isAnnulee && m.motifAnnulation && (
+                            <div style={{ fontSize: '12px', color: '#991b1b', marginTop: '5px' }}>
+                              <strong>Motif d’annulation :</strong> {m.motifAnnulation}
+                            </div>
+                          )}
+
+                          {/* Lien cliquable ou Lieu affiché directement */}
+                          <div style={{ marginTop: '6px', fontSize: '12.5px' }}>
+                            {isOnline ? (
+                              m.lienVisio && !isAnnulee ? (
+                                <MeetingJoinLink meeting={m} style={{ color: '#0284c7', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                  <Icon name="external" size={13} />
+                                  <span>Rejoindre la visio : {m.lienVisio}</span>
+                                </MeetingJoinLink>
+                              ) : isAnnulee ? null : (
+                                <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Aucun lien de visio renseigné</span>
+                              )
+                            ) : (
+                              <div style={{ color: '#334155', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                                <Icon name="pin" size={13} />
+                                <span><strong>Lieu :</strong> {m.lieuNom} – {m.lieuAdresse}, {m.lieuVille} {m.lieuComplement && `(${m.lieuComplement})`}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Actions à droite */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          {(() => {
+                            const me = (m.participants || []).find((p) => String(p.userId) === String(currentUser?.id));
+                            if (!me || !isPlanifiee || isProjectFrozen) return null;
+                            const response = (me.reponse || 'EN_ATTENTE').toUpperCase();
+                            return (
+                              <div className="prj-meeting-rsvp-panel">
+                                <span className={`prj-meeting-rsvp-badge ${response === 'ACCEPTE' ? 'accepted' : response === 'REFUSE' ? 'declined' : 'pending'}`}>
+                                  {response === 'ACCEPTE' ? 'Votre réponse : acceptée' : response === 'REFUSE' ? 'Votre réponse : déclinée' : 'Réponse attendue'}
+                                </span>
+                                {response === 'REFUSE' && (
+                                  <p className="meeting-refusal-note"><strong>Votre motif :</strong> {me.motifRefus || 'Motif non renseigné.'}</p>
+                                )}
+                                <MeetingResponseActions meetingId={m.id} response={response} onRespond={handleRespondMeeting} />
+                              </div>
+                            );
+                          })()}
+
+                          <button
+                            type="button"
+                            className="prj-btn-outline"
+                            style={{ fontSize: '12px', padding: '4px 10px' }}
+                            onClick={() => setExpandedMeetingId(isExpanded ? null : m.id)}
+                          >
+                            <span>{isExpanded ? 'Réduire' : 'Détails & CR'}</span>
+                          </button>
+
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="prj-btn-outline"
+                              style={{ fontSize: '12px', padding: '4px 10px', color: '#0284c7', borderColor: '#bae6fd' }}
+                              onClick={() => handleOpenEditMeeting(m)}
+                              title="Modifier la réunion"
+                            >
+                              Modifier
+                            </button>
+                          )}
+
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="prj-btn-outline"
+                              style={{ fontSize: '12px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
+                              onClick={() => { setCancellingMeetingId(m.id); setCancellationReason(''); }}
+                              title="Annuler la réunion"
+                            >
+                              <Icon name="close" size={13} />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      {m.lienVisio && (
-                        <a
-                          href={m.lienVisio}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="prj-btn-outline"
-                          style={{ textDecoration: 'none', fontSize: '12px', padding: '4px 10px' }}
-                        >
-                          Visio
-                        </a>
+
+                      {/* Description courte si présente */}
+                      {m.description && !isExpanded && (
+                        <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
+                          {m.description}
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        className="prj-btn-outline"
-                        style={{ fontSize: '12px', padding: '4px 10px', color: '#059669', borderColor: '#a7f3d0' }}
-                        onClick={() => handleRespondMeeting(m.id, 'ACCEPTE')}
-                      >
-                        Accepter
-                      </button>
-                      <button
-                        type="button"
-                        className="prj-btn-outline"
-                        style={{ fontSize: '12px', padding: '4px 10px', color: '#dc2626', borderColor: '#fecaca' }}
-                        onClick={() => handleRespondMeeting(m.id, 'REFUSE')}
-                      >
-                        Refuser
-                      </button>
-                      <span className={`prj-task-status-pill ${m.statut === 'ANNULEE' ? 'afaire' : 'cloture'}`}>
-                        {m.statut}
-                      </span>
-                      {m.statut !== 'ANNULEE' && (
-                        <button
-                          type="button"
-                          className="prj-btn-outline"
-                          style={{ fontSize: '12px', padding: '4px 8px' }}
-                          onClick={() => handleDeleteMeeting(m.id)}
-                          title="Annuler la réunion"
-                        ><Icon name="close" size={13} /></button>
+
+                      {/* Panneau de détail dépliable : Participants & Réponses + Compte-rendu */}
+                      {isExpanded && (
+                        <div className="prj-meeting-detail-card">
+                          {m.description && (
+                            <div style={{ marginBottom: '12px' }}>
+                              <strong style={{ color: '#334155', display: 'block', marginBottom: '2px' }}>Ordre du jour :</strong>
+                              <p style={{ margin: 0, color: '#475569', whiteMount: 'pre-wrap' }}>{m.description}</p>
+                            </div>
+                          )}
+
+                          {/* Participants et leurs réponses (Règle 6) */}
+                          <div style={{ marginBottom: '14px' }}>
+                            <strong style={{ color: '#334155', display: 'block', marginBottom: '4px' }}>
+                              Participants invités ({m.participants?.length || 0}) :
+                            </strong>
+                            <div className="prj-participants-chips">
+                              {m.participants?.map((p) => {
+                                const st = (p.reponse || 'EN_ATTENTE').toUpperCase();
+                                const chipCls = st === 'ACCEPTE' ? 'accept' : (st === 'REFUSE' ? 'refuse' : 'pending');
+                                const repLabel = st === 'ACCEPTE' ? 'Accepté' : (st === 'REFUSE' ? 'Refusé' : 'En attente');
+                                return (
+                                  <span key={p.userId} className={`prj-participant-chip ${chipCls}`}>
+                                    <span>{p.prenom} {p.nom}</span>
+                                    <strong>· {repLabel}</strong>
+                                    {st === 'REFUSE' && (
+                                      <small className="meeting-refusal-note"><strong>Motif :</strong> {p.motifRefus || 'Motif non renseigné.'}</small>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Compte-rendu de réunion (Règle 3 & 7) */}
+                          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
+                            <strong style={{ color: '#0f172a', display: 'block', marginBottom: '4px' }}>
+                              Compte rendu de la réunion
+                            </strong>
+
+                            {m.compteRendu ? (
+                              <div className="prj-meeting-cr-box">
+                                {m.compteRendu}
+                              </div>
+                            ) : (
+                              <p style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic', margin: '4px 0' }}>
+                                Aucun compte rendu rédigé pour le moment.
+                              </p>
+                            )}
+
+                            {/* Formulaire d'ajout / mise à jour du compte rendu (réservé à l'auteur ou Admin) */}
+                            {!isProjectFrozen && !isAnnulee && canManage && (
+                              <div style={{ marginTop: '10px' }}>
+                                <textarea
+                                  rows={3}
+                                  placeholder="Rédigez ou complétez le compte rendu de réunion..."
+                                  value={compteRenduDrafts[m.id] !== undefined ? compteRenduDrafts[m.id] : (m.compteRendu || '')}
+                                  onChange={(e) => setCompteRenduDrafts({ ...compteRenduDrafts, [m.id]: e.target.value })}
+                                  style={{ width: '100%', padding: '8px 10px', fontSize: '12.5px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                />
+                                <button
+                                  type="button"
+                                  className="prj-btn-primary-action"
+                                  style={{ marginTop: '6px', fontSize: '12px', padding: '5px 12px' }}
+                                  disabled={savingCompteRendu}
+                                  onClick={() => handleSaveCompteRendu(m.id)}
+                                >
+                                  {savingCompteRendu ? 'Enregistrement...' : 'Enregistrer le compte-rendu'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       )}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="prj-empty-list">
-              Aucune réunion programmée pour ce projet. Cliquez sur <strong>+ Planifier une réunion</strong> pour en fixer une.
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -1536,85 +1967,387 @@ export default function ProjectDetailPage({
         </div>
       )}
 
-      {/* ── Modal: Planifier une réunion ─────────────────────── */}
+      {/* ── Modal: Planifier / Modifier une réunion ─────────────────────── */}
       {isMeetingModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
-          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="prj-detail-modal-card prj-meeting-modal" style={{ maxWidth: '620px' }} onClick={(e) => e.stopPropagation()}>
             <div className="prj-detail-modal-header">
-              <h3>Planifier une réunion sur ce projet</h3>
+              <h3>{editingMeetingId ? 'Modifier la réunion' : 'Planifier une réunion sur ce projet'}</h3>
               <button
                 type="button"
                 className="prj-detail-modal-close-btn"
                 onClick={() => setIsMeetingModalOpen(false)}
               ><Icon name="close" size={13} /></button>
             </div>
-            <form onSubmit={handleCreateMeeting}>
+            <form onSubmit={handleSaveMeeting}>
               <div className="prj-detail-modal-body-pad">
+                {/* 1. Choix du volet (Client ou Partenaire concerné) */}
+                <div>
+                  <label>Volet concerné *</label>
+                  <select
+                    value={newMeetingData.voletId}
+                    onChange={(e) => {
+                      const vId = e.target.value;
+                      setNewMeetingData({
+                        ...newMeetingData,
+                        voletId: vId,
+                        participantIds: [] // Réinitialiser les participants pour respecter la règle de non-mélange
+                      });
+                    }}
+                    required
+                  >
+                    <option value="">-- Sélectionner le volet concerné --</option>
+                    {project.volets?.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire : ${v.partenaireNom || v.partenaireId}`}
+                      </option>
+                    ))}
+                  </select>
+                  <span style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', display: 'block' }}>
+                    Une réunion est planifiée dans un seul volet précis (soit le client, soit un seul partenaire).
+                  </span>
+                </div>
+
+                {/* 2. Titre */}
                 <div>
                   <label>Intitulé de la réunion *</label>
                   <input
                     type="text"
                     required
-                    placeholder="Ex: Point d'avancement technique"
+                    placeholder="Ex: Cadrage technique initial"
                     value={newMeetingData.titre}
                     onChange={(e) => setNewMeetingData({ ...newMeetingData, titre: e.target.value })}
                   />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label>Date & Heure début *</label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={newMeetingData.dateDebut}
-                      onChange={(e) => setNewMeetingData({ ...newMeetingData, dateDebut: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label>Date & Heure fin</label>
-                    <input
-                      type="datetime-local"
-                      value={newMeetingData.dateFin}
-                      onChange={(e) => setNewMeetingData({ ...newMeetingData, dateFin: e.target.value })}
-                    />
+
+                {/* 3. Dates et Heures avec interdiction du passé */}
+                <div>
+                  {isMeetingOngoing && (
+                    <div style={{
+                      marginBottom: '12px',
+                      padding: '8px 12px',
+                      background: '#fffbeb',
+                      border: '1px solid #fef3c7',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      color: '#b45309',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}>
+                      <Icon name="alertCircle" size={14} />
+                      <span>
+                        <strong>Réunion en cours :</strong> la date et l'heure de début ne sont plus modifiables. Vous pouvez toutefois ajuster l'horaire de fin.
+                      </span>
+                    </div>
+                  )}
+
+                  {dateTimeWarning && (
+                    <div style={{
+                      marginBottom: '12px',
+                      padding: '8px 12px',
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      color: '#1d4ed8'
+                    }}>
+                      {dateTimeWarning}
+                    </div>
+                  )}
+
+                  <div className="prj-meeting-date-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+                    {/* Début */}
+                    <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      <label style={{ fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+                        Début de la réunion *
+                      </label>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <div>
+                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Date *</span>
+                          <input
+                            type="date"
+                            required
+                            disabled={isMeetingOngoing}
+                            min={getLocalTodayYmd()}
+                            value={newMeetingData.startDate}
+                            onChange={(e) => {
+                              const newDate = e.target.value;
+                              let nextTime = newMeetingData.startTime;
+                              let warning = '';
+
+                              if (newDate && isSlotPast(nextTime, newDate)) {
+                                nextTime = '';
+                                warning = "L'heure sélectionnée étant déjà passée pour aujourd'hui, elle a été réinitialisée. Veuillez en choisir une autre.";
+                              }
+
+                              let nextEndDate = newMeetingData.endDate;
+                              let nextEndTime = newMeetingData.endTime;
+                              if (nextEndDate && nextEndDate < newDate) {
+                                nextEndDate = newDate;
+                                if (nextEndTime && isEndSlotDisabled(nextEndTime, newDate, nextEndDate, nextTime)) {
+                                  nextEndTime = '';
+                                  warning = "L'horaire de fin a été réinitialisé car il était antérieur au nouveau début.";
+                                }
+                              }
+
+                              setDateTimeWarning(warning);
+                              setNewMeetingData({
+                                ...newMeetingData,
+                                startDate: newDate,
+                                startTime: nextTime,
+                                endDate: nextEndDate,
+                                endTime: nextEndTime
+                              });
+                            }}
+                          />
+                        </div>
+
+                        <div>
+                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Heure *</span>
+                          <select
+                            required
+                            disabled={isMeetingOngoing}
+                            value={newMeetingData.startTime}
+                            onChange={(e) => {
+                              const newTime = e.target.value;
+                              let warning = '';
+                              let nextEndDate = newMeetingData.endDate;
+                              let nextEndTime = newMeetingData.endTime;
+
+                              if (nextEndDate === newMeetingData.startDate && nextEndTime && nextEndTime <= newTime) {
+                                nextEndTime = '';
+                                warning = "L'heure de fin a été réinitialisée car elle était antérieure ou égale à la nouvelle heure de début.";
+                              }
+
+                              setDateTimeWarning(warning);
+                              setNewMeetingData({
+                                ...newMeetingData,
+                                startTime: newTime,
+                                endTime: nextEndTime
+                              });
+                            }}
+                          >
+                            <option value="">-- Choisir une heure --</option>
+                            {TIME_SLOTS.map((slot) => {
+                              const isPast = isSlotPast(slot, newMeetingData.startDate);
+                              return (
+                                <option key={slot} value={slot} disabled={isPast}>
+                                  {slot} {isPast ? '(passé)' : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Fin (optionnelle) */}
+                    <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                      <label style={{ fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
+                        Fin de la réunion (optionnelle)
+                      </label>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <div>
+                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Date de fin</span>
+                          <input
+                            type="date"
+                            min={newMeetingData.startDate || getLocalTodayYmd()}
+                            value={newMeetingData.endDate}
+                            onChange={(e) => {
+                              const newEndDate = e.target.value;
+                              let nextEndTime = newMeetingData.endTime;
+                              let warning = '';
+
+                              if (newEndDate === newMeetingData.startDate && nextEndTime && nextEndTime <= newMeetingData.startTime) {
+                                nextEndTime = '';
+                                warning = "L'heure de fin a été réinitialisée car elle doit être postérieure à l'heure de début.";
+                              }
+
+                              setDateTimeWarning(warning);
+                              setNewMeetingData({
+                                ...newMeetingData,
+                                endDate: newEndDate,
+                                endTime: nextEndTime
+                              });
+                            }}
+                          />
+                        </div>
+
+                        <div>
+                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Heure de fin</span>
+                          <select
+                            value={newMeetingData.endTime}
+                            onChange={(e) => {
+                              setDateTimeWarning('');
+                              setNewMeetingData({ ...newMeetingData, endTime: e.target.value });
+                            }}
+                          >
+                            <option value="">-- Par défaut (+1 heure) --</option>
+                            {TIME_SLOTS.map((slot) => {
+                              const isBefore = isEndSlotDisabled(
+                                slot,
+                                newMeetingData.startDate,
+                                newMeetingData.endDate,
+                                newMeetingData.startTime
+                              );
+                              return (
+                                <option key={slot} value={slot} disabled={isBefore}>
+                                  {slot} {isBefore ? '(non disponible)' : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+                      </div>
+                      <span style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'block' }}>
+                        Si non renseignée, la durée par défaut est d'1 heure.
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label>Format</label>
-                    <select
-                      value={newMeetingData.type}
-                      onChange={(e) => setNewMeetingData({ ...newMeetingData, type: e.target.value })}
-                    >
-                      <option value="CONFERENCE">Conférence visio</option>
-                      <option value="PRESENTIELLE">Présentielle</option>
-                    </select>
+
+                {/* 4. Type : EN LIGNE ou PRÉSENTIEL */}
+                <div>
+                  <label>Format de la réunion *</label>
+                  <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
+                      <input
+                        type="radio"
+                        name="meetingType"
+                        value="EN_LIGNE"
+                        checked={newMeetingData.type === 'EN_LIGNE'}
+                        onChange={() => {
+                          setNewMeetingData({
+                            ...newMeetingData,
+                            type: 'EN_LIGNE',
+                            // Vider les champs présentiels au changement de type
+                            lieuNom: '',
+                            lieuAdresse: '',
+                            lieuVille: '',
+                            lieuComplement: ''
+                          });
+                        }}
+                      />
+                      <span>En ligne (Visio)</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
+                      <input
+                        type="radio"
+                        name="meetingType"
+                        value="PRESENTIEL"
+                        checked={newMeetingData.type === 'PRESENTIEL'}
+                        onChange={() => {
+                          setNewMeetingData({
+                            ...newMeetingData,
+                            type: 'PRESENTIEL',
+                            // Vider le lien visio au changement de type
+                            lienVisio: ''
+                          });
+                        }}
+                      />
+                      <span>Présentiel</span>
+                    </label>
                   </div>
+                </div>
+
+                {/* 5. Champs conditionnels selon le type */}
+                {newMeetingData.type === 'EN_LIGNE' ? (
                   <div>
-                    <label>Lien Visio</label>
+                    <label>Lien de visioconférence (Meet, Teams, Zoom...) *</label>
                     <input
                       type="url"
-                      placeholder="https://..."
+                      required
+                      placeholder="https://meet.google.com/... ou https://teams.microsoft.com/..."
                       value={newMeetingData.lienVisio}
                       onChange={(e) => setNewMeetingData({ ...newMeetingData, lienVisio: e.target.value })}
                     />
                   </div>
-                </div>
+                ) : (
+                  <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>Informations du lieu (Présentiel)</span>
+                    <div>
+                      <label>Nom du lieu ou de la salle *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ex: Siège CBE - Salle Horizon (2e étage)"
+                        value={newMeetingData.lieuNom}
+                        onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuNom: e.target.value })}
+                      />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '10px' }}>
+                      <div>
+                        <label>Adresse *</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: 12 Boulevard de la Liberté"
+                          value={newMeetingData.lieuAdresse}
+                          onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuAdresse: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label>Ville *</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Casablanca"
+                          value={newMeetingData.lieuVille}
+                          onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuVille: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label>Complément d'accès (optionnel)</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Bâtiment B, interphone CBE, parking visiteur disponible"
+                        value={newMeetingData.lieuComplement}
+                        onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuComplement: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 6. Délai du rappel automatique */}
                 <div>
-                  <label>Ordre du jour / Précisions</label>
+                  <label>Rappel automatique par notification</label>
+                  <select
+                    value={newMeetingData.rappelMinutes}
+                    onChange={(e) => setNewMeetingData({ ...newMeetingData, rappelMinutes: Number(e.target.value) })}
+                  >
+                    <option value={15}>15 minutes avant le début</option>
+                    <option value={30}>30 minutes avant le début</option>
+                    <option value={60}>1 heure avant le début (recommandé)</option>
+                    <option value={120}>2 heures avant le début</option>
+                    <option value={1440}>24 heures avant le début</option>
+                  </select>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>
+                    Chaque participant (sauf ceux ayant refusé) recevra un rappel unique.
+                  </span>
+                </div>
+
+                {/* 7. Ordre du jour */}
+                <div>
+                  <label>Ordre du jour / Précisions (optionnel)</label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     placeholder="Points abordés et ordre du jour..."
                     value={newMeetingData.description}
                     onChange={(e) => setNewMeetingData({ ...newMeetingData, description: e.target.value })}
                   />
                 </div>
               </div>
+
               <div className="prj-detail-modal-footer">
                 <button
                   type="button"
                   className="prj-btn-outline"
-                  onClick={() => setIsMeetingModalOpen(false)}
+                  onClick={() => {
+                    setIsMeetingModalOpen(false);
+                    setEditingMeetingId(null);
+                  }}
                 >
                   Annuler
                 </button>
@@ -1623,8 +2356,31 @@ export default function ProjectDetailPage({
                   className="prj-btn-primary-action"
                   disabled={isSubmittingMeeting}
                 >
-                  {isSubmittingMeeting ? 'Création...' : 'Créer la réunion'}
+                  {isSubmittingMeeting ? 'Enregistrement...' : (editingMeetingId ? 'Mettre à jour la réunion' : 'Planifier la réunion')}
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {cancellingMeetingId && (
+        <div className="prj-modal-backdrop" onClick={() => setCancellingMeetingId(null)}>
+          <div className="prj-detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="meeting-cancel-title" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
+              <h3 id="meeting-cancel-title">Annuler la réunion</h3>
+              <button type="button" className="prj-detail-modal-close-btn" onClick={() => setCancellingMeetingId(null)}><Icon name="close" size={13} /></button>
+            </div>
+            <form onSubmit={handleDeleteMeeting}>
+              <div className="prj-detail-modal-body-pad">
+                <div>
+                  <label htmlFor="meeting-cancellation-reason">Motif d’annulation *</label>
+                  <textarea id="meeting-cancellation-reason" required rows="4" maxLength="1000" value={cancellationReason} onChange={(e) => setCancellationReason(e.target.value)} placeholder="Indiquez pourquoi cette réunion est annulée." />
+                </div>
+              </div>
+              <div className="prj-detail-modal-footer">
+                <button type="button" className="prj-btn-outline" onClick={() => setCancellingMeetingId(null)}>Retour</button>
+                <button type="submit" className="prj-btn-primary-action" disabled={!cancellationReason.trim()}>Confirmer l’annulation</button>
               </div>
             </form>
           </div>

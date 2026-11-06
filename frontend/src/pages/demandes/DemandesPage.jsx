@@ -60,6 +60,8 @@ function ReunionModal({ demandeId, demandeTitle, onClose, onSuccess }) {
         titre: form.titre.trim(),
         dateDebut: form.dateDebut,
         dateFin: form.dateFin || null,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
+        timeZoneOffsetMinutes: new Date().getTimezoneOffset(),
         lienVisio: form.lienVisio.trim() || null,
         type: form.type,
         description: form.description.trim() || null,

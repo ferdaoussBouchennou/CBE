@@ -32,6 +32,7 @@ server:
   port: 8083
 
 app:
+  time-zone: ${APP_TIME_ZONE:Africa/Casablanca}
   upload:
     dir: uploads/documents
 

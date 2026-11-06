@@ -654,7 +654,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 16px;
+  overflow-y: auto;
+  box-sizing: border-box;
 }
 
 .prj-detail-modal-card {
@@ -662,9 +664,27 @@
   border-radius: 14px;
   width: 100%;
   max-width: 500px;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   animation: prjModalScale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  margin: auto;
+  box-sizing: border-box;
+}
+
+.prj-detail-modal-card form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Keep the long meeting form within the viewport; its body scrolls independently. */
+.prj-meeting-modal {
+  height: min(900px, calc(100dvh - 32px));
 }
 
 @keyframes prjModalScale {
@@ -673,11 +693,12 @@
 }
 
 .prj-detail-modal-header {
-  padding: 18px 24px;
+  padding: 16px 24px;
   border-bottom: 1px solid #f1f5f9;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .prj-detail-modal-header h3 {
@@ -709,6 +730,14 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.prj-meeting-modal .prj-detail-modal-body-pad {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .prj-detail-modal-body-pad label {
@@ -749,6 +778,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 /* ── Overview Tab Styling ────────────────────────────────────── */
@@ -1842,4 +1872,168 @@
   font-size: 13px;
   color: #0f172a;
   font-weight: 500;
+}
+
+/* Styles complets pour l'onglet Réunions (Filtres, Badges Type, Compte-rendu, Détails) */
+.prj-meetings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #f8fafc;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  border: 1px solid #e2e8f0;
+}
+
+.prj-meetings-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.prj-meeting-filter-select {
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+.prj-meeting-filter-select:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+}
+
+.prj-meeting-badge-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.prj-meeting-badge-type.online {
+  background: #e0f2fe;
+  color: #0284c7;
+  border: 1px solid #bae6fd;
+}
+.prj-meeting-badge-type.presential {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.prj-meeting-detail-card {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  font-size: 12.5px;
+}
+
+.prj-meeting-cr-box {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #0284c7;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.prj-participants-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.prj-participant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 2px 10px;
+  font-size: 11.5px;
+}
+.prj-participant-chip.accept {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #15803d;
+}
+.prj-participant-chip.refuse {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.prj-participant-chip.pending {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.prj-meeting-rsvp-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 300px;
+}
+
+.prj-meeting-rsvp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.prj-meeting-rsvp-badge.accepted { background: #ecfdf5; border-color: #bbf7d0; color: #047857; }
+.prj-meeting-rsvp-badge.declined { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+.prj-meeting-rsvp-badge.pending { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+
+@media (max-width: 640px) {
+  .prj-meeting-rsvp-panel {
+    align-items: flex-start;
+    max-width: 100%;
+  }
+
+  .prj-meeting-modal {
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    height: calc(100dvh - 16px);
+    border-radius: 10px;
+  }
+
+  .prj-meeting-modal .prj-detail-modal-header,
+  .prj-meeting-modal .prj-detail-modal-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .prj-meeting-modal .prj-detail-modal-body-pad {
+    padding: 16px;
+  }
+
+  .prj-meeting-date-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .prj-meeting-modal .prj-detail-modal-footer {
+    flex-wrap: wrap;
+  }
 }

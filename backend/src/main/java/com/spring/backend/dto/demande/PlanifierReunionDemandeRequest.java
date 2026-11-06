@@ -23,6 +23,10 @@ public class PlanifierReunionDemandeRequest {
 
     private LocalDateTime dateFin;
 
+    private String timeZone;
+
+    private Integer timeZoneOffsetMinutes;
+
     private String lienVisio;
 
     private String type; // CONFERENCE ou PRESENTIELLE

@@ -26,10 +26,18 @@ public class ReunionResponse {
     private String description;
     private LocalDateTime dateDebut;
     private LocalDateTime dateFin;
+    private String timeZone;
     private String lienVisio;
+    private String lieuNom;
+    private String lieuAdresse;
+    private String lieuVille;
+    private String lieuComplement;
     private String statut;
     private String type;
+    private Boolean rappelEnvoye;
+    private Integer rappelMinutes;
     private String compteRendu;
+    private String motifAnnulation;
     private Long auteurId;
     private String auteurNom;
     private List<ParticipantDto> participants;

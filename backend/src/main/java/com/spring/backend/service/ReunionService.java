@@ -8,18 +8,28 @@ import com.spring.backend.entity.*;
 import com.spring.backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ReunionService {
+
+    @Value("${app.time-zone:Africa/Casablanca}")
+    private String appTimeZone;
 
     private final ReunionRepository reunionRepository;
     private final ReunionParticipantRepository reunionParticipantRepository;
@@ -28,66 +38,130 @@ public class ReunionService {
     private final UtilisateurRepository utilisateurRepository;
     private final JournalAuditService journalAuditService;
 
+    // ──────────────────────────────────────────────────────────────────────────
+    // CRÉATION D'UNE RÉUNION
+    // ──────────────────────────────────────────────────────────────────────────
     @Transactional
     public ReunionResponse createReunion(Utilisateur currentUser, CreateReunionRequest req) {
-        requireEntrepriseTeam(currentUser, "La planification de réunion est réservée à l'équipe CBE.");
+        requireEntrepriseTeam(currentUser, "La planification de réunion est réservée à l'équipe CBE (Admin ou Manager assigné).");
+
+        if (req.getProjetId() == null) {
+            throw new IllegalArgumentException("Le projet rattaché est obligatoire.");
+        }
 
         Projet projet = projetRepository.findByIdAndEntrepriseId(req.getProjetId(), currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
 
+        if (isProjetCloture(projet)) {
+            throw new IllegalStateException("Ce projet est clôturé ou archivé. Impossible d'y planifier de nouvelles réunions.");
+        }
+
+        // Règle : Manager limité aux projets qui lui sont assignés
         if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
             if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
                 throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné à ce projet.");
             }
         }
 
+        // Validation du volet
         Volet volet = null;
         if (req.getVoletId() != null) {
-            volet = voletRepository.findById(req.getVoletId()).orElse(null);
-            if (volet != null && (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId()))) {
+            volet = voletRepository.findById(req.getVoletId())
+                    .orElseThrow(() -> new IllegalArgumentException("Volet spécifié introuvable."));
+            if (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId())) {
                 throw new IllegalArgumentException("Le volet sélectionné n'appartient pas à ce projet.");
             }
-        }
-        if (volet == null) {
+        } else {
             String voletType = "PARTENAIRE".equalsIgnoreCase(req.getVoletType()) ? "PARTENAIRE" : "CLIENT";
             volet = voletRepository.findByProjetIdAndType(projet.getId(), voletType)
-                    .orElse(voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT").orElse(null));
+                    .orElse(voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
+                            .orElseThrow(() -> new IllegalArgumentException("Aucun volet client disponible pour ce projet.")));
         }
 
-        // Calculate dateFin if not provided
-        LocalDateTime dateFin = req.getDateFin();
-        if (dateFin == null && req.getDateDebut() != null) {
-            dateFin = req.getDateDebut().plusMinutes(60);
+        if (isVoletFerme(volet)) {
+            throw new IllegalStateException("Le volet sélectionné est fermé. Impossible d'y planifier une réunion.");
         }
+
+        // Validation des dates
+        if (req.getDateDebut() == null) {
+            throw new IllegalArgumentException("La date et heure de début sont obligatoires.");
+        }
+        ZoneId meetingZone = resolveTimeZone(req.getTimeZone(), req.getTimeZoneOffsetMinutes());
+        LocalDateTime nowInMeetingZone = nowInTimeZone(meetingZone);
+        if (req.getDateDebut().isBefore(nowInMeetingZone)) {
+            log.warn("Début de réunion refusé: dateDebut={}, fuseau={}, décalage appareil={} min, heure de référence={}",
+                    req.getDateDebut(), meetingZone, req.getTimeZoneOffsetMinutes(), nowInMeetingZone);
+            throw new IllegalArgumentException("L'heure de début est déjà passée.");
+        }
+
+        LocalDateTime dateFin = req.getDateFin();
+        if (dateFin != null) {
+            if (!dateFin.isAfter(req.getDateDebut())) {
+                throw new IllegalArgumentException("L'heure de fin doit être postérieure à l'heure de début.");
+            }
+        } else {
+            // Règle 4 : Si aucune heure de fin n'est saisie, la durée par défaut est d'une heure
+            dateFin = req.getDateDebut().plusHours(1);
+        }
+
+        // Validation et normalisation du Type (EN_LIGNE ou PRESENTIEL)
+        String type = normalizeType(req.getType());
+        String lienVisio = null;
+        String lieuNom = null;
+        String lieuAdresse = null;
+        String lieuVille = null;
+        String lieuComplement = null;
+
+        if ("EN_LIGNE".equals(type)) {
+            if (req.getLienVisio() == null || req.getLienVisio().trim().isBlank()) {
+                throw new IllegalArgumentException("Le lien de la réunion est obligatoire pour une réunion en ligne.");
+            }
+            lienVisio = req.getLienVisio().trim();
+        } else {
+            // PRESENTIEL : nom, adresse et ville obligatoires
+            if (req.getLieuNom() == null || req.getLieuNom().trim().isBlank()) {
+                throw new IllegalArgumentException("Le nom du lieu ou de la salle est obligatoire pour une réunion en présentiel.");
+            }
+            if (req.getLieuAdresse() == null || req.getLieuAdresse().trim().isBlank()) {
+                throw new IllegalArgumentException("L'adresse est obligatoire pour une réunion en présentiel.");
+            }
+            if (req.getLieuVille() == null || req.getLieuVille().trim().isBlank()) {
+                throw new IllegalArgumentException("La ville est obligatoire pour une réunion en présentiel.");
+            }
+            lieuNom = req.getLieuNom().trim();
+            lieuAdresse = req.getLieuAdresse().trim();
+            lieuVille = req.getLieuVille().trim();
+            lieuComplement = req.getLieuComplement() != null ? req.getLieuComplement().trim() : null;
+        }
+
+        int rappelMinutes = (req.getRappelMinutes() != null && req.getRappelMinutes() > 0) ? req.getRappelMinutes() : 60;
 
         Reunion reunion = Reunion.builder()
                 .projet(projet)
+                .entreprise(currentUser.getEntreprise())
                 .volet(volet)
-                .titre(req.getTitre())
-                .description(req.getDescription())
+                .titre(req.getTitre() != null ? req.getTitre().trim() : "Réunion de coordination")
+                .description(req.getDescription() != null ? req.getDescription().trim() : null)
                 .dateDebut(req.getDateDebut())
                 .dateFin(dateFin)
-                .lienVisio(req.getLienVisio())
-                .type(req.getType() != null ? req.getType() : "CONFERENCE")
+                .timeZone(normalizeTimeZone(req.getTimeZone()))
+                .type(type)
+                .lienVisio(lienVisio)
+                .lieuNom(lieuNom)
+                .lieuAdresse(lieuAdresse)
+                .lieuVille(lieuVille)
+                .lieuComplement(lieuComplement)
                 .statut("PLANIFIEE")
+                .rappelMinutes(rappelMinutes)
+                .rappelEnvoye(false)
                 .auteur(currentUser)
                 .participants(new ArrayList<>())
                 .build();
 
-        final Reunion savedReunion = reunionRepository.save(reunion);
-        final Volet savedVolet = volet;
+        Reunion savedReunion = reunionRepository.save(reunion);
 
-        java.util.LinkedHashSet<Long> inviteIds = new java.util.LinkedHashSet<>();
-        if (req.getParticipantIds() != null) {
-            inviteIds.addAll(req.getParticipantIds());
-        }
-        if (projet.getClient() != null) {
-            inviteIds.add(projet.getClient().getId());
-        }
-        if (savedVolet != null && savedVolet.getPartenaire() != null) {
-            inviteIds.add(savedVolet.getPartenaire().getId());
-        }
-        inviteIds.remove(currentUser.getId());
+        // Règle 1 : Tous les participants appartiennent au même volet (soit client, soit partenaire). Impossible de mélanger.
+        Set<Long> inviteIds = resolveAllowedParticipants(projet, volet, currentUser, req.getParticipantIds());
 
         for (Long userId : inviteIds) {
             utilisateurRepository.findById(userId).ifPresent(user -> {
@@ -101,89 +175,157 @@ public class ReunionService {
             });
         }
 
-        // Log action
-        journalAuditService.logUserAction(currentUser, projet.getId(),
-                volet != null ? volet.getId() : null,
-                "REUNION_CREEE", "REUNION", savedReunion.getId(), req.getTitre());
+        journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(),
+                "REUNION_CREEE", "REUNION", savedReunion.getId(),
+                "Création de la réunion « " + savedReunion.getTitre() + " » (" + type + ")");
 
-        return toResponse(reunionRepository.findById(savedReunion.getId()).orElse(savedReunion));
+        return toResponse(savedReunion);
     }
 
-    @Transactional(readOnly = true)
-    public List<ReunionResponse> getReunionsByProject(Utilisateur currentUser, Long projetId) {
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            projetRepository.findById(projetId)
-                    .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
-                    .orElseThrow(() -> new SecurityException("Accès non autorisé à ce projet."));
-        } else {
-            projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
-                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
-        }
-
-        return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId)
-                .stream().map(this::toResponse).collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public ReunionResponse getReunionById(Utilisateur currentUser, Long reunionId) {
-        Reunion reunion = reunionRepository.findById(reunionId)
-                .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
-
-        // Verify access via company or client
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            boolean isClientOfProject = reunion.getProjet().getClient() != null &&
-                    reunion.getProjet().getClient().getId().equals(currentUser.getId());
-            boolean isParticipant = reunion.getParticipants() != null &&
-                    reunion.getParticipants().stream().anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()));
-            if (!isClientOfProject && !isParticipant) {
-                throw new SecurityException("Accès non autorisé.");
-            }
-        } else if (!reunion.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
-            throw new SecurityException("Accès non autorisé.");
-        }
-
-        return toResponse(reunion);
-    }
-
+    // ──────────────────────────────────────────────────────────────────────────
+    // MODIFICATION D'UNE RÉUNION
+    // ──────────────────────────────────────────────────────────────────────────
     @Transactional
     public ReunionResponse updateReunion(Utilisateur currentUser, Long reunionId, UpdateReunionRequest req) {
-        requireEntrepriseTeam(currentUser, "La modification de réunion est réservée à l'équipe CBE.");
-
         Reunion reunion = reunionRepository.findById(reunionId)
                 .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
 
-        if (!reunion.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
-            throw new SecurityException("Accès non autorisé.");
+        verifyEnterpriseCompanyAccess(currentUser, reunion);
+
+        Projet projet = reunion.getProjet();
+        if (isProjetCloture(projet)) {
+            throw new IllegalStateException("Ce projet est clôturé ou archivé. Les réunions sont en lecture seule.");
+        }
+        if (isVoletFerme(reunion.getVolet())) {
+            throw new IllegalStateException("Le volet rattaché à cette réunion est fermé. La réunion est en lecture seule.");
         }
 
-        if (req.getTitre() != null) reunion.setTitre(req.getTitre());
-        if (req.getDescription() != null) reunion.setDescription(req.getDescription());
-        if (req.getDateDebut() != null) reunion.setDateDebut(req.getDateDebut());
-        if (req.getDateFin() != null) reunion.setDateFin(req.getDateFin());
-        if (req.getLienVisio() != null) reunion.setLienVisio(req.getLienVisio());
-        if (req.getType() != null) reunion.setType(req.getType());
-        if (req.getStatut() != null) reunion.setStatut(req.getStatut());
-        if (req.getCompteRendu() != null) reunion.setCompteRendu(req.getCompteRendu());
-
-        // If dateDebut updated and dateFin not, recalculate
-        if (req.getDateDebut() != null && req.getDateFin() == null) {
-            reunion.setDateFin(req.getDateDebut().plusMinutes(60));
+        // Cas : Ajout / Mise à jour uniquement du compte-rendu
+        boolean isOnlyCompteRendu = isOnlyUpdatingCompteRendu(req);
+        if (isOnlyCompteRendu) {
+            // Règle 3 & 7 : Seul le compte rendu peut encore être ajouté après clôture (sauf si projet clôturé)
+            reunion.setCompteRendu(req.getCompteRendu());
+            Reunion saved = reunionRepository.save(reunion);
+            journalAuditService.logUserAction(currentUser, projet != null ? projet.getId() : null,
+                    reunion.getVolet() != null ? reunion.getVolet().getId() : null,
+                    "REUNION_MODIFIEE", "REUNION", saved.getId(), "Mise à jour du compte-rendu");
+            return toResponse(saved);
         }
 
-        // Update participants if provided
-        final Reunion currentReunion = reunion;
+        // Règle 2 : Seul l'auteur de la réunion (ou un Admin de l'entreprise) peut la modifier
+        verifyAuthorOrAdmin(currentUser, reunion, "Seul l'auteur de la réunion peut la modifier.");
+
+        // Règle 3 : Une réunion Clôturée ou Annulée n'est plus modifiable
+        if (!"PLANIFIEE".equalsIgnoreCase(reunion.getStatut())) {
+            throw new IllegalStateException("Cette réunion est " + reunion.getStatut().toLowerCase()
+                    + " et ne peut plus être modifiée. Seul le compte-rendu peut être ajouté.");
+        }
+
+        // Titre & Description
+        if (req.getTitre() != null && !req.getTitre().trim().isBlank()) {
+            reunion.setTitre(req.getTitre().trim());
+        }
+        if (req.getDescription() != null) {
+            reunion.setDescription(req.getDescription().trim());
+        }
+        if (req.getCompteRendu() != null) {
+            reunion.setCompteRendu(req.getCompteRendu());
+        }
+
+        // Dates
+        LocalDateTime newDebut = req.getDateDebut() != null ? req.getDateDebut() : reunion.getDateDebut();
+        LocalDateTime newFin = req.getDateFin() != null ? req.getDateFin() : reunion.getDateFin();
+
+        ZoneId meetingZone = resolveTimeZone(
+                req.getTimeZone() != null ? req.getTimeZone() : reunion.getTimeZone(),
+                req.getTimeZoneOffsetMinutes());
+        boolean isOngoing = reunion.getDateDebut().isBefore(nowInTimeZone(meetingZone));
+        if (isOngoing) {
+            // Si son début est déjà passé mais pas encore clôturée : on ne peut plus changer la date/heure de début
+            if (req.getDateDebut() != null && !req.getDateDebut().isEqual(reunion.getDateDebut())) {
+                throw new IllegalArgumentException("La date et l'heure de début d'une réunion en cours ne peuvent plus être modifiées.");
+            }
+            newDebut = reunion.getDateDebut();
+        } else {
+            if (req.getDateDebut() != null) {
+                LocalDateTime nowInMeetingZone = nowInTimeZone(meetingZone);
+                if (req.getDateDebut().isBefore(nowInMeetingZone)) {
+                    log.warn("Modification du début refusée: réunionId={}, dateDebut={}, fuseau={}, décalage appareil={} min, heure de référence={}",
+                            reunionId, req.getDateDebut(), meetingZone, req.getTimeZoneOffsetMinutes(), nowInMeetingZone);
+                    throw new IllegalArgumentException("L'heure de début est déjà passée.");
+                }
+                newDebut = req.getDateDebut();
+                if (req.getDateFin() == null) {
+                    newFin = newDebut.plusHours(1);
+                }
+            }
+        }
+        if (newFin != null && !newFin.isAfter(newDebut)) {
+            throw new IllegalArgumentException("L'heure de fin doit être postérieure à l'heure de début.");
+        }
+        reunion.setDateDebut(newDebut);
+        reunion.setDateFin(newFin);
+
+        // Type et bascule En ligne / Présentiel
+        if (req.getType() != null) {
+            String newType = normalizeType(req.getType());
+            reunion.setType(newType);
+            if ("EN_LIGNE".equals(newType)) {
+                String lien = req.getLienVisio() != null ? req.getLienVisio().trim() : reunion.getLienVisio();
+                if (lien == null || lien.isBlank()) {
+                    throw new IllegalArgumentException("Le lien de réunion est obligatoire pour une réunion en ligne.");
+                }
+                reunion.setLienVisio(lien);
+                // Vider les champs présentiels
+                reunion.setLieuNom(null);
+                reunion.setLieuAdresse(null);
+                reunion.setLieuVille(null);
+                reunion.setLieuComplement(null);
+            } else {
+                // PRESENTIEL
+                String nom = req.getLieuNom() != null ? req.getLieuNom().trim() : reunion.getLieuNom();
+                String adresse = req.getLieuAdresse() != null ? req.getLieuAdresse().trim() : reunion.getLieuAdresse();
+                String ville = req.getLieuVille() != null ? req.getLieuVille().trim() : reunion.getLieuVille();
+                if (nom == null || nom.isBlank() || adresse == null || adresse.isBlank() || ville == null || ville.isBlank()) {
+                    throw new IllegalArgumentException("Le nom du lieu, l'adresse et la ville sont obligatoires pour une réunion en présentiel.");
+                }
+                reunion.setLieuNom(nom);
+                reunion.setLieuAdresse(adresse);
+                reunion.setLieuVille(ville);
+                reunion.setLieuComplement(req.getLieuComplement() != null ? req.getLieuComplement().trim() : reunion.getLieuComplement());
+                // Vider le lien visio
+                reunion.setLienVisio(null);
+            }
+        } else {
+            // Mise à jour partielle des champs selon le type actuel
+            if ("EN_LIGNE".equalsIgnoreCase(reunion.getType())) {
+                if (req.getLienVisio() != null) {
+                    if (req.getLienVisio().trim().isBlank()) {
+                        throw new IllegalArgumentException("Le lien de réunion ne peut pas être vide.");
+                    }
+                    reunion.setLienVisio(req.getLienVisio().trim());
+                }
+            } else {
+                if (req.getLieuNom() != null) reunion.setLieuNom(req.getLieuNom().trim());
+                if (req.getLieuAdresse() != null) reunion.setLieuAdresse(req.getLieuAdresse().trim());
+                if (req.getLieuVille() != null) reunion.setLieuVille(req.getLieuVille().trim());
+                if (req.getLieuComplement() != null) reunion.setLieuComplement(req.getLieuComplement().trim());
+            }
+        }
+
+        if (req.getRappelMinutes() != null && req.getRappelMinutes() > 0) {
+            reunion.setRappelMinutes(req.getRappelMinutes());
+        }
+
+        // Participants
         if (req.getParticipantIds() != null) {
-            // Remove old participants
-            reunionParticipantRepository.deleteAll(
-                    reunionParticipantRepository.findByReunionId(reunionId)
-            );
-
-            // Add new participants
-            for (Long userId : req.getParticipantIds()) {
+            Set<Long> allowedIds = resolveAllowedParticipants(projet, reunion.getVolet(), currentUser, req.getParticipantIds());
+            reunionParticipantRepository.deleteAll(reunionParticipantRepository.findByReunionId(reunionId));
+            for (Long userId : allowedIds) {
                 utilisateurRepository.findById(userId).ifPresent(user -> {
                     ReunionParticipant participant = ReunionParticipant.builder()
-                            .id(new ReunionParticipantId(reunionId, user.getId()))
-                            .reunion(currentReunion)
+                            .id(new ReunionParticipantId(reunion.getId(), user.getId()))
+                            .reunion(reunion)
                             .utilisateur(user)
                             .reponse("EN_ATTENTE")
                             .build();
@@ -193,50 +335,102 @@ public class ReunionService {
         }
 
         Reunion saved = reunionRepository.save(reunion);
-        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
-                "REUNION_MODIFIEE", "REUNION", saved.getId(), saved.getTitre());
+
+        journalAuditService.logUserAction(currentUser, projet != null ? projet.getId() : null,
+                reunion.getVolet() != null ? reunion.getVolet().getId() : null,
+                "REUNION_MODIFIEE", "REUNION", saved.getId(),
+                "Modification de la réunion « " + saved.getTitre() + " »");
+
         return toResponse(saved);
     }
 
+    // ──────────────────────────────────────────────────────────────────────────
+    // ANNULATION D'UNE RÉUNION
+    // ──────────────────────────────────────────────────────────────────────────
     @Transactional
-    public void deleteReunion(Utilisateur currentUser, Long reunionId) {
-        requireEntrepriseTeam(currentUser, "L'annulation de réunion est réservée à l'équipe CBE.");
-
+    public void deleteReunion(Utilisateur currentUser, Long reunionId, String motif) {
         Reunion reunion = reunionRepository.findById(reunionId)
                 .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
 
-        Long entrepriseId = reunion.getProjet() != null && reunion.getProjet().getEntreprise() != null
-                ? reunion.getProjet().getEntreprise().getId()
-                : (reunion.getEntreprise() != null ? reunion.getEntreprise().getId() : null);
+        verifyEnterpriseCompanyAccess(currentUser, reunion);
 
-        if (entrepriseId != null && !entrepriseId.equals(currentUser.getEntreprise().getId())) {
-            throw new SecurityException("Accès non autorisé.");
+        if (motif == null || motif.trim().isEmpty()) {
+            throw new IllegalArgumentException("Le motif d'annulation est obligatoire.");
+        }
+
+        if (isProjetCloture(reunion.getProjet())) {
+            throw new IllegalStateException("Ce projet est clôturé ou archivé. Impossible d'annuler une réunion.");
+        }
+        if (isVoletFerme(reunion.getVolet())) {
+            throw new IllegalStateException("Le volet rattaché est fermé. La réunion est en lecture seule.");
+        }
+
+        // Règle 2 : Seul l'auteur de la réunion (ou un Admin de l'entreprise) peut l'annuler
+        verifyAuthorOrAdmin(currentUser, reunion, "Seul l'auteur de la réunion peut l'annuler.");
+
+        // Règle 3 : Une réunion Clôturée ou déjà Annulée n'est plus annulable
+        if (!"PLANIFIEE".equalsIgnoreCase(reunion.getStatut())) {
+            throw new IllegalStateException("Impossible d'annuler une réunion déjà " + reunion.getStatut().toLowerCase() + ".");
         }
 
         reunion.setStatut("ANNULEE");
+        reunion.setMotifAnnulation(motif.trim());
         reunionRepository.save(reunion);
-        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
-                "REUNION_MODIFIEE", "REUNION", reunion.getId(), reunion.getTitre() + " → annulée");
+
+        journalAuditService.logUserAction(currentUser, reunion.getProjet() != null ? reunion.getProjet().getId() : null,
+                reunion.getVolet() != null ? reunion.getVolet().getId() : null,
+                "REUNION_MODIFIEE", "REUNION", reunion.getId(),
+                "Annulation de la réunion « " + reunion.getTitre() + " ». Motif : " + motif.trim());
     }
 
+    /** Legacy entry point kept for existing callers; an omitted reason is rejected by the main method. */
     @Transactional
-    public ReunionResponse repondreInvitation(Utilisateur currentUser, Long reunionId, String reponse) {
+    public void deleteReunion(Utilisateur currentUser, Long reunionId) {
+        deleteReunion(currentUser, reunionId, null);
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // RÉPONSE À L'INVITATION (CLIENT OU PARTENAIRE)
+    // ──────────────────────────────────────────────────────────────────────────
+    @Transactional
+    public ReunionResponse repondreInvitation(Utilisateur currentUser, Long reunionId, String rawReponse, String motif) {
         Reunion reunion = reunionRepository.findById(reunionId)
                 .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
 
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())
-                && reunion.getProjet() != null && isProjetCloture(reunion.getProjet())) {
-            throw new SecurityException("Le projet est clôturé, aucune réponse possible.");
+        // Règle 7 : Si le projet est Clôturé, toutes ses réunions passent en lecture seule
+        if (isProjetCloture(reunion.getProjet())) {
+            throw new SecurityException("Le projet est clôturé ou archivé, aucune réponse possible.");
+        }
+        // Règle 8 : Si le volet d'un partenaire est fermé, ses réunions passent en lecture seule
+        if (isVoletFerme(reunion.getVolet())) {
+            throw new SecurityException("Le volet est fermé, aucune réponse possible.");
         }
 
+        // Règle 6 : Un participant peut accepter ou refuser tant que la réunion est planifiée
+        if (!"PLANIFIEE".equalsIgnoreCase(reunion.getStatut())) {
+            throw new IllegalStateException("La réunion est " + reunion.getStatut().toLowerCase() + " (plus de réponse possible).");
+        }
+
+        String reponse = "REFUSE".equalsIgnoreCase(rawReponse) ? "REFUSE" : "ACCEPTE";
+        if ("REFUSE".equals(reponse) && (motif == null || motif.trim().isBlank())) {
+            throw new IllegalArgumentException("Le motif du refus est obligatoire.");
+        }
+        if ("REFUSE".equals(reponse) && motif.trim().length() > 500) {
+            throw new IllegalArgumentException("Le motif du refus ne peut pas dépasser 500 caractères.");
+        }
+
+        // Vérification de légitimité de l'invité
         ReunionParticipant participant = reunionParticipantRepository
                 .findByReunionIdAndUtilisateurId(reunionId, currentUser.getId())
                 .orElseGet(() -> {
-                    boolean isLegit = (reunion.getProjet().getClient() != null && reunion.getProjet().getClient().getId().equals(currentUser.getId()))
-                            || (reunion.getVolet() != null && reunion.getVolet().getPartenaire() != null && reunion.getVolet().getPartenaire().getId().equals(currentUser.getId()))
-                            || (reunion.getProjet().getEntreprise() != null && currentUser.getEntreprise() != null && reunion.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId()));
+                    boolean isLegit = (reunion.getProjet() != null && reunion.getProjet().getClient() != null
+                            && reunion.getProjet().getClient().getId().equals(currentUser.getId()))
+                            || (reunion.getVolet() != null && reunion.getVolet().getPartenaire() != null
+                            && reunion.getVolet().getPartenaire().getId().equals(currentUser.getId()))
+                            || (reunion.getEntreprise() != null && currentUser.getEntreprise() != null
+                            && reunion.getEntreprise().getId().equals(currentUser.getEntreprise().getId()));
                     if (!isLegit) {
-                        throw new IllegalArgumentException("Vous n'êtes pas participant à cette réunion.");
+                        throw new SecurityException("Vous n'êtes pas participant à cette réunion.");
                     }
                     ReunionParticipant newP = ReunionParticipant.builder()
                             .id(new ReunionParticipantId(reunion.getId(), currentUser.getId()))
@@ -248,31 +442,322 @@ public class ReunionService {
                 });
 
         participant.setReponse(reponse);
+        participant.setMotifRefus("REFUSE".equals(reponse) ? motif.trim() : null);
         reunionParticipantRepository.save(participant);
-        journalAuditService.logUserAction(currentUser, reunion.getProjet().getId(), null,
-                "REUNION_REPONSE", "REUNION", reunion.getId(), reunion.getTitre() + " → " + reponse);
+
+        journalAuditService.logUserAction(currentUser,
+                reunion.getProjet() != null ? reunion.getProjet().getId() : null,
+                reunion.getVolet() != null ? reunion.getVolet().getId() : null,
+                "REUNION_REPONSE", "REUNION", reunion.getId(),
+                "Réponse à l'invitation « " + reunion.getTitre() + " » : " + reponse
+                        + ("REFUSE".equals(reponse) ? " — Motif : " + motif.trim() : ""));
 
         return toResponse(reunion);
     }
 
+    // ──────────────────────────────────────────────────────────────────────────
+    // CONSULTATION D'UNE RÉUNION PAR ID
+    // ──────────────────────────────────────────────────────────────────────────
     @Transactional(readOnly = true)
-    public List<ReunionResponse> getReunionsEntreprise(Utilisateur currentUser) {
+    public ReunionResponse getReunionById(Utilisateur currentUser, Long reunionId) {
+        Reunion reunion = reunionRepository.findById(reunionId)
+                .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
+
+        verifyViewAccess(currentUser, reunion);
+        return toResponse(reunion);
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // CONSULTATION PAR PROJET
+    // ──────────────────────────────────────────────────────────────────────────
+    @Transactional(readOnly = true)
+    public List<ReunionResponse> getReunionsByProject(Utilisateur currentUser, Long projetId) {
         String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+
         if ("CLIENT".equals(role)) {
-            return reunionRepository.findByClientIdOrParticipant(currentUser.getId())
-                    .stream().map(this::toResponse).collect(Collectors.toList());
-        }
-        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil()) || "MANAGER".equalsIgnoreCase(role)) {
-            return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
-                    .stream()
-                    .filter(reunion -> (reunion.getProjet() != null && reunion.getProjet().getManager() != null && reunion.getProjet().getManager().getId().equals(currentUser.getId()))
-                            || (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId()))
-                            || (reunion.getParticipants() != null && reunion.getParticipants().stream().anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()))))
+            // Client ne voit que son projet et strictement le volet CLIENT
+            projetRepository.findById(projetId)
+                    .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
+                    .orElseThrow(() -> new SecurityException("Accès non autorisé à ce projet."));
+
+            return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
+                    .filter(r -> r.getVolet() == null || "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
-        return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())
-                .stream().map(this::toResponse).collect(Collectors.toList());
+
+        if ("PARTENAIRE".equals(role)) {
+            // Partenaire ne voit que son propre volet partenaire
+            return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
+                    .filter(r -> r.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())
+                            && r.getVolet().getPartenaire() != null
+                            && r.getVolet().getPartenaire().getId().equals(currentUser.getId()))
+                    .map(this::toResponse)
+                    .collect(Collectors.toList());
+        }
+
+        // Entreprise (Admin / Manager)
+        projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+
+        return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // LISTE GÉNÉRALE DES RÉUNIONS (POUR L'ESPACE CONNECTÉ)
+    // ──────────────────────────────────────────────────────────────────────────
+    @Transactional(readOnly = true)
+    public List<ReunionResponse> getReunionsEntreprise(Utilisateur currentUser) {
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+
+        if ("CLIENT".equals(role)) {
+            return reunionRepository.findByClientIdOrParticipant(currentUser.getId()).stream()
+                    .filter(r -> r.getVolet() == null || "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
+                    .map(this::toResponse)
+                    .collect(Collectors.toList());
+        }
+
+        if ("PARTENAIRE".equals(role)) {
+            return reunionRepository.findByPartenaireIdOrParticipant(currentUser.getId()).stream()
+                    .filter(r -> r.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())
+                            && r.getVolet().getPartenaire() != null
+                            && r.getVolet().getPartenaire().getId().equals(currentUser.getId()))
+                    .map(this::toResponse)
+                    .collect(Collectors.toList());
+        }
+
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil()) || "MANAGER".equalsIgnoreCase(role)) {
+            return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId()).stream()
+                    .filter(reunion -> (reunion.getProjet() != null && reunion.getProjet().getManager() != null
+                            && reunion.getProjet().getManager().getId().equals(currentUser.getId()))
+                            || (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId()))
+                            || (reunion.getParticipants() != null && reunion.getParticipants().stream()
+                            .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()))))
+                    .map(this::toResponse)
+                    .collect(Collectors.toList());
+        }
+
+        // Admin Entreprise : voit toutes les réunions de son entreprise
+        return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId()).stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // RÈGLE 4 : CLÔTURE AUTOMATIQUE RÉCURRENTE (TOUTES LES 60 SECONDES)
+    // ──────────────────────────────────────────────────────────────────────────
+    @Scheduled(fixedDelay = 60000)
+    @Transactional
+    public void autoCloturerReunionsDepassees() {
+        List<Reunion> planifiees = reunionRepository.findByStatut("PLANIFIEE");
+
+        for (Reunion r : planifiees) {
+            LocalDateTime echeanceFin = r.getDateFin();
+            if (echeanceFin == null && r.getDateDebut() != null) {
+                echeanceFin = r.getDateDebut().plusHours(1);
+            }
+
+            // date_debut/date_fin sont stockées comme heures locales du fuseau de la réunion.
+            // Comparer avec le fuseau global du serveur clôturait certaines réunions trop tôt.
+            ZoneId meetingZone;
+            try {
+                meetingZone = ZoneId.of(normalizeTimeZone(r.getTimeZone()));
+            } catch (RuntimeException ex) {
+                meetingZone = ZoneId.of(appTimeZone == null || appTimeZone.isBlank()
+                        ? "Africa/Casablanca" : appTimeZone);
+            }
+            LocalDateTime now = nowInTimeZone(meetingZone);
+
+            if (echeanceFin != null && !echeanceFin.isAfter(now)) {
+                r.setStatut("CLOTUREE");
+                reunionRepository.save(r);
+                log.info("Clôture automatique de la réunion ID {} « {} » (échéance fin {})",
+                        r.getId(), r.getTitre(), echeanceFin);
+
+                // Règle 10 : Tracé comme action du système (userId = null)
+                Long entrepriseId = r.getEntreprise() != null ? r.getEntreprise().getId()
+                        : (r.getProjet() != null && r.getProjet().getEntreprise() != null ? r.getProjet().getEntreprise().getId() : 1L);
+
+                journalAuditService.logAction(entrepriseId, null,
+                        r.getProjet() != null ? r.getProjet().getId() : null,
+                        r.getVolet() != null ? r.getVolet().getId() : null,
+                        "REUNION_CLOTUREE_AUTO", "REUNION", r.getId(),
+                        "Clôture automatique du système : échéance dépassée", "SYSTEM");
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // RÈGLE 5 : RAPPEL AUTOMATIQUE DES RÉUNIONS (TOUTES LES 60 SECONDES)
+    // ──────────────────────────────────────────────────────────────────────────
+    @Scheduled(fixedDelay = 60000)
+    @Transactional
+    public void envoyerRappelsAutomatiques() {
+        LocalDateTime now = nowInAppTimeZone();
+        List<Reunion> planifiees = reunionRepository.findByStatut("PLANIFIEE");
+
+        for (Reunion r : planifiees) {
+            if (Boolean.TRUE.equals(r.getRappelEnvoye())) {
+                continue; // Déjà envoyé, jamais deux fois
+            }
+
+            int minutesAvant = r.getRappelMinutes() != null && r.getRappelMinutes() > 0 ? r.getRappelMinutes() : 60;
+            LocalDateTime momentRappel = r.getDateDebut().minusMinutes(minutesAvant);
+
+            // Si l'heure de rappel est atteinte et que la réunion n'est pas encore passée
+            if (now.isAfter(momentRappel) && now.isBefore(r.getDateDebut())) {
+                r.setRappelEnvoye(true);
+                reunionRepository.save(r);
+                log.info("Rappel automatique déclenché pour la réunion ID {} « {} »", r.getId(), r.getTitre());
+
+                // Traçabilité du système
+                Long entrepriseId = r.getEntreprise() != null ? r.getEntreprise().getId()
+                        : (r.getProjet() != null && r.getProjet().getEntreprise() != null ? r.getProjet().getEntreprise().getId() : 1L);
+
+                journalAuditService.logAction(entrepriseId, null,
+                        r.getProjet() != null ? r.getProjet().getId() : null,
+                        r.getVolet() != null ? r.getVolet().getId() : null,
+                        "REUNION_RAPPEL", "REUNION", r.getId(),
+                        "Rappel automatique envoyé aux participants (" + minutesAvant + " min avant)", "SYSTEM");
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // HELPERS & VALIDATIONS
+    // ──────────────────────────────────────────────────────────────────────────
+    private Set<Long> resolveAllowedParticipants(Projet projet, Volet volet, Utilisateur currentUser, List<Long> requestedIds) {
+        Set<Long> allowed = new LinkedHashSet<>();
+        String voletType = volet != null ? volet.getType() : "CLIENT";
+
+        // Règle 1 : Seuls les membres du volet concerné sont admis (pas de mélange)
+        if ("CLIENT".equalsIgnoreCase(voletType)) {
+            if (projet.getClient() != null) {
+                allowed.add(projet.getClient().getId());
+            }
+        } else if ("PARTENAIRE".equalsIgnoreCase(voletType)) {
+            if (volet.getPartenaire() != null) {
+                allowed.add(volet.getPartenaire().getId());
+            }
+        }
+
+        // L'auteur ou le manager du projet de l'entreprise
+        if (requestedIds != null) {
+            for (Long uid : requestedIds) {
+                utilisateurRepository.findById(uid).ifPresent(u -> {
+                    String uRole = u.getRole() != null ? u.getRole().toUpperCase() : "ENTREPRISE";
+                    if ("ENTREPRISE".equals(uRole)) {
+                        // Membre de la même entreprise
+                        if (u.getEntreprise() != null && currentUser.getEntreprise() != null
+                                && u.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
+                            allowed.add(u.getId());
+                        }
+                    } else if ("CLIENT".equals(uRole) && "CLIENT".equalsIgnoreCase(voletType)) {
+                        if (projet.getClient() != null && projet.getClient().getId().equals(u.getId())) {
+                            allowed.add(u.getId());
+                        }
+                    } else if ("PARTENAIRE".equals(uRole) && "PARTENAIRE".equalsIgnoreCase(voletType)) {
+                        if (volet.getPartenaire() != null && volet.getPartenaire().getId().equals(u.getId())) {
+                            allowed.add(u.getId());
+                        }
+                    }
+                });
+            }
+        }
+
+        allowed.remove(currentUser.getId());
+        return allowed;
+    }
+
+    private void verifyAuthorOrAdmin(Utilisateur currentUser, Reunion reunion, String message) {
+        if ("ADMIN".equalsIgnoreCase(currentUser.getProfil())) {
+            return; // Admin a tous les droits au sein de son entreprise
+        }
+        if (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId())) {
+            return;
+        }
+        throw new SecurityException(message);
+    }
+
+    private void verifyEnterpriseCompanyAccess(Utilisateur currentUser, Reunion reunion) {
+        requireEntrepriseTeam(currentUser, "Opération réservée à l'équipe entreprise.");
+        Long entId = reunion.getEntreprise() != null ? reunion.getEntreprise().getId()
+                : (reunion.getProjet() != null && reunion.getProjet().getEntreprise() != null ? reunion.getProjet().getEntreprise().getId() : null);
+
+        if (entId != null && !entId.equals(currentUser.getEntreprise().getId())) {
+            throw new SecurityException("Accès non autorisé : cette réunion appartient à une autre entreprise.");
+        }
+    }
+
+    private void verifyViewAccess(Utilisateur currentUser, Reunion reunion) {
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+
+        if ("CLIENT".equals(role)) {
+            // Un client ne doit JAMAIS voir les volets partenaires
+            if (reunion.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(reunion.getVolet().getType())) {
+                throw new SecurityException("Accès refusé.");
+            }
+            boolean isClientOfProject = reunion.getProjet() != null && reunion.getProjet().getClient() != null
+                    && reunion.getProjet().getClient().getId().equals(currentUser.getId());
+            boolean isParticipant = reunion.getParticipants() != null && reunion.getParticipants().stream()
+                    .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()));
+            if (!isClientOfProject && !isParticipant) {
+                throw new SecurityException("Accès non autorisé.");
+            }
+            return;
+        }
+
+        if ("PARTENAIRE".equals(role)) {
+            // Un partenaire ne voit que son propre volet
+            if (reunion.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(reunion.getVolet().getType())) {
+                throw new SecurityException("Accès refusé.");
+            }
+            boolean isPartnerOfVolet = reunion.getVolet().getPartenaire() != null
+                    && reunion.getVolet().getPartenaire().getId().equals(currentUser.getId());
+            boolean isParticipant = reunion.getParticipants() != null && reunion.getParticipants().stream()
+                    .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()));
+            if (!isPartnerOfVolet && !isParticipant) {
+                throw new SecurityException("Accès non autorisé.");
+            }
+            return;
+        }
+
+        // Entreprise
+        verifyEnterpriseCompanyAccess(currentUser, reunion);
+    }
+
+    private boolean isOnlyUpdatingCompteRendu(UpdateReunionRequest req) {
+        return req.getCompteRendu() != null
+                && req.getTitre() == null
+                && req.getDescription() == null
+                && req.getDateDebut() == null
+                && req.getDateFin() == null
+                && req.getType() == null
+                && req.getLienVisio() == null
+                && req.getLieuNom() == null
+                && req.getLieuAdresse() == null
+                && req.getLieuVille() == null
+                && req.getParticipantIds() == null;
+    }
+
+    private String normalizeType(String raw) {
+        if (raw == null || raw.trim().isBlank()) return "EN_LIGNE";
+        String s = raw.trim().toUpperCase();
+        if (s.contains("PRESENTIEL")) return "PRESENTIEL";
+        return "EN_LIGNE";
+    }
+
+    private boolean isProjetCloture(Projet projet) {
+        if (projet == null || projet.getStatut() == null) return false;
+        String s = projet.getStatut().toUpperCase();
+        return "CLOTURE".equals(s) || "TERMINE".equals(s) || "ARCHIVE".equals(s);
+    }
+
+    private boolean isVoletFerme(Volet volet) {
+        if (volet == null || volet.getStatut() == null) return false;
+        return "FERME".equalsIgnoreCase(volet.getStatut());
     }
 
     private void requireEntrepriseTeam(Utilisateur currentUser, String message) {
@@ -283,10 +768,35 @@ public class ReunionService {
         }
     }
 
-    private boolean isProjetCloture(Projet projet) {
-        if (projet == null || projet.getStatut() == null) return false;
-        String statut = projet.getStatut();
-        return "CLOTURE".equalsIgnoreCase(statut) || "TERMINE".equalsIgnoreCase(statut);
+    private LocalDateTime nowInAppTimeZone() {
+        String zone = appTimeZone == null || appTimeZone.isBlank() ? "Africa/Casablanca" : appTimeZone;
+        return nowInTimeZone(ZoneId.of(zone));
+    }
+
+    private LocalDateTime nowInTimeZone(ZoneId zone) {
+        return LocalDateTime.now(zone).withSecond(0).withNano(0);
+    }
+
+    private ZoneId resolveTimeZone(String requestedZone, Integer offsetMinutes) {
+        if (offsetMinutes != null) {
+            if (Math.abs(offsetMinutes) > 14 * 60) {
+                throw new IllegalArgumentException("Le décalage horaire fourni est invalide.");
+            }
+            return ZoneOffset.ofTotalSeconds(-offsetMinutes * 60);
+        }
+        return ZoneId.of(normalizeTimeZone(requestedZone));
+    }
+
+    private String normalizeTimeZone(String requestedZone) {
+        String fallback = appTimeZone == null || appTimeZone.isBlank() ? "Africa/Casablanca" : appTimeZone;
+        if (requestedZone == null || requestedZone.isBlank()) {
+            requestedZone = fallback;
+        }
+        try {
+            return ZoneId.of(requestedZone).getId();
+        } catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException("Le fuseau horaire fourni est invalide.");
+        }
     }
 
     private ReunionResponse toResponse(Reunion reunion) {
@@ -299,6 +809,7 @@ public class ReunionService {
                         .prenom(p.getUtilisateur().getPrenom())
                         .email(p.getUtilisateur().getEmail())
                         .reponse(p.getReponse())
+                        .motifRefus(p.getMotifRefus())
                         .build())
                 .collect(Collectors.toList());
 
@@ -310,16 +821,19 @@ public class ReunionService {
         Volet volet = reunion.getVolet();
         String voletType = volet != null && volet.getType() != null ? volet.getType() : "CLIENT";
         String voletNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? "Volet partenaire" : "Volet client";
+
         String clientNom = (reunion.getProjet() != null && reunion.getProjet().getClient() != null)
                 ? (reunion.getProjet().getClient().getRaisonSociale() != null
-                    ? reunion.getProjet().getClient().getRaisonSociale()
-                    : (reunion.getProjet().getClient().getPrenom() + " " + reunion.getProjet().getClient().getNom()).trim())
+                ? reunion.getProjet().getClient().getRaisonSociale()
+                : (reunion.getProjet().getClient().getPrenom() + " " + reunion.getProjet().getClient().getNom()).trim())
                 : null;
+
         String partenaireNom = (volet != null && volet.getPartenaire() != null)
                 ? (volet.getPartenaire().getRaisonSociale() != null
-                    ? volet.getPartenaire().getRaisonSociale()
-                    : (volet.getPartenaire().getPrenom() + " " + volet.getPartenaire().getNom()).trim())
+                ? volet.getPartenaire().getRaisonSociale()
+                : (volet.getPartenaire().getPrenom() + " " + volet.getPartenaire().getNom()).trim())
                 : null;
+
         String avecNom = "PARTENAIRE".equalsIgnoreCase(voletType) ? partenaireNom : clientNom;
 
         return ReunionResponse.builder()
@@ -337,10 +851,18 @@ public class ReunionService {
                 .description(reunion.getDescription())
                 .dateDebut(reunion.getDateDebut())
                 .dateFin(reunion.getDateFin())
+                .timeZone(reunion.getTimeZone())
                 .lienVisio(reunion.getLienVisio())
+                .lieuNom(reunion.getLieuNom())
+                .lieuAdresse(reunion.getLieuAdresse())
+                .lieuVille(reunion.getLieuVille())
+                .lieuComplement(reunion.getLieuComplement())
                 .statut(reunion.getStatut())
                 .type(reunion.getType())
+                .rappelEnvoye(reunion.getRappelEnvoye())
+                .rappelMinutes(reunion.getRappelMinutes())
                 .compteRendu(reunion.getCompteRendu())
+                .motifAnnulation(reunion.getMotifAnnulation())
                 .auteurId(reunion.getAuteur() != null ? reunion.getAuteur().getId() : null)
                 .auteurNom(reunion.getAuteur() != null ? (reunion.getAuteur().getPrenom() + " " + reunion.getAuteur().getNom()) : null)
                 .participants(participantDtos)

@@ -14,4 +14,5 @@ public class ParticipantDto {
     private String prenom;
     private String email;
     private String reponse;
+    private String motifRefus;
 }

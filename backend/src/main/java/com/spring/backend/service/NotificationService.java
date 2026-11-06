@@ -1,21 +1,13 @@
 package com.spring.backend.service;
 
 import com.spring.backend.dto.notification.NotificationResponse;
-import com.spring.backend.entity.DemandeProjet;
-import com.spring.backend.entity.LuMarquage;
-import com.spring.backend.entity.Reunion;
-import com.spring.backend.entity.ReunionParticipant;
-import com.spring.backend.entity.Utilisateur;
-import com.spring.backend.entity.WorkflowEtape;
-import com.spring.backend.repository.DemandeProjetRepository;
-import com.spring.backend.repository.LuMarquageRepository;
-import com.spring.backend.repository.ReunionParticipantRepository;
-import com.spring.backend.repository.ReunionRepository;
-import com.spring.backend.repository.WorkflowEtapeRepository;
+import com.spring.backend.entity.*;
+import com.spring.backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -37,7 +29,10 @@ public class NotificationService {
         List<NotificationResponse> items = new ArrayList<>();
         if (currentUser == null) return items;
 
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+
+        if ("CLIENT".equals(role)) {
+            // Demandes du client
             for (DemandeProjet d : demandeProjetRepository.findByClientIdOrderByCreatedAtDesc(currentUser.getId())) {
                 String statut = d.getStatut() != null ? d.getStatut().toUpperCase() : "EN_ATTENTE";
                 String message;
@@ -64,25 +59,13 @@ public class NotificationService {
                         .build());
             }
 
+            // Réunions du client (Volet client uniquement)
             for (Reunion r : reunionRepository.findByClientIdOrParticipant(currentUser.getId())) {
-                if ("ANNULEE".equalsIgnoreCase(r.getStatut())) continue;
-                ReunionParticipant me = reunionParticipantRepository
-                        .findByReunionIdAndUtilisateurId(r.getId(), currentUser.getId())
-                        .orElse(null);
-                String maReponse = me != null ? me.getReponse() : null;
-                if ("EN_ATTENTE".equalsIgnoreCase(maReponse)) {
-                    items.add(NotificationResponse.builder()
-                            .id("reunion-" + r.getId())
-                            .type("REUNION")
-                            .titre(r.getTitre())
-                            .message("Vous êtes invité à une réunion sur " + (r.getProjet() != null ? r.getProjet().getNom() : "votre projet") + ".")
-                            .date(r.getCreatedAt())
-                            .reunionId(r.getId())
-                            .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
-                            .build());
-                }
+                if (r.getVolet() != null && !"CLIENT".equalsIgnoreCase(r.getVolet().getType())) continue;
+                addReunionNotifications(r, currentUser, items);
             }
 
+            // Étapes en attente de validation
             for (WorkflowEtape e : workflowEtapeRepository.findPendingClientSteps(currentUser.getId())) {
                 items.add(NotificationResponse.builder()
                         .id("etape-" + e.getId())
@@ -93,7 +76,15 @@ public class NotificationService {
                         .projetId(e.getVolet() != null && e.getVolet().getProjet() != null ? e.getVolet().getProjet().getId() : null)
                         .build());
             }
+        } else if ("PARTENAIRE".equals(role)) {
+            // Réunions du partenaire (son propre volet uniquement)
+            for (Reunion r : reunionRepository.findByPartenaireIdOrParticipant(currentUser.getId())) {
+                if (r.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())) continue;
+                if (r.getVolet().getPartenaire() == null || !r.getVolet().getPartenaire().getId().equals(currentUser.getId())) continue;
+                addReunionNotifications(r, currentUser, items);
+            }
         } else if (currentUser.getEntreprise() != null) {
+            // Entreprise (Admin / Manager)
             demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(currentUser.getEntreprise().getId())
                     .stream()
                     .filter(d -> "EN_ATTENTE".equalsIgnoreCase(d.getStatut()))
@@ -113,6 +104,27 @@ public class NotificationService {
                                 .demandeId(d.getId())
                                 .build());
                     });
+
+            // Notifications pour l'auteur de la réunion quand un participant a répondu
+            for (Reunion r : reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())) {
+                if (r.getAuteur() != null && r.getAuteur().getId().equals(currentUser.getId())) {
+                    for (ReunionParticipant p : r.getParticipants()) {
+                        if (p.getReponse() != null && !"EN_ATTENTE".equalsIgnoreCase(p.getReponse())) {
+                            String partNom = (p.getUtilisateur().getPrenom() + " " + p.getUtilisateur().getNom()).trim();
+                            String actionText = "ACCEPTE".equalsIgnoreCase(p.getReponse()) ? "a accepté" : "a refusé";
+                            items.add(NotificationResponse.builder()
+                                    .id("reunion-rep-" + r.getId() + "-" + p.getUtilisateur().getId())
+                                    .type("REUNION")
+                                    .titre("Réponse : " + r.getTitre())
+                                    .message(partNom + " " + actionText + " l'invitation à la réunion.")
+                                    .date(r.getUpdatedAt() != null ? r.getUpdatedAt() : r.getCreatedAt())
+                                    .reunionId(r.getId())
+                                    .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
+                                    .build());
+                        }
+                    }
+                }
+            }
         }
 
         Set<String> lues = luMarquageRepository.findByUtilisateurId(currentUser.getId())
@@ -123,6 +135,59 @@ public class NotificationService {
 
         items.sort(Comparator.comparing(NotificationResponse::getDate, Comparator.nullsLast(Comparator.reverseOrder())));
         return items;
+    }
+
+    private void addReunionNotifications(Reunion r, Utilisateur currentUser, List<NotificationResponse> items) {
+        ReunionParticipant me = reunionParticipantRepository
+                .findByReunionIdAndUtilisateurId(r.getId(), currentUser.getId())
+                .orElse(null);
+
+        String maReponse = me != null ? me.getReponse() : null;
+
+        // Notification d'invitation (si EN_ATTENTE et réunion non annulée)
+        if ("PLANIFIEE".equalsIgnoreCase(r.getStatut()) && "EN_ATTENTE".equalsIgnoreCase(maReponse)) {
+            String formatType = "PRESENTIEL".equalsIgnoreCase(r.getType()) ? "en présentiel" : "en ligne";
+            String infoLieu = "PRESENTIEL".equalsIgnoreCase(r.getType()) && r.getLieuNom() != null ? " à " + r.getLieuNom() : "";
+            items.add(NotificationResponse.builder()
+                    .id("reunion-invit-" + r.getId())
+                    .type("REUNION")
+                    .titre("Invitation : " + r.getTitre())
+                    .message("Vous êtes invité à une réunion " + formatType + infoLieu + " sur " + (r.getProjet() != null ? r.getProjet().getNom() : "votre projet") + ".")
+                    .date(r.getCreatedAt())
+                    .reunionId(r.getId())
+                    .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
+                    .build());
+        }
+
+        // Notification d'annulation
+        if ("ANNULEE".equalsIgnoreCase(r.getStatut())) {
+            items.add(NotificationResponse.builder()
+                    .id("reunion-annul-" + r.getId())
+                    .type("REUNION")
+                    .titre("Annulation : " + r.getTitre())
+                    .message("La réunion « " + r.getTitre() + " » a été annulée." + (r.getMotifAnnulation() != null && !r.getMotifAnnulation().isBlank() ? " Motif : " + r.getMotifAnnulation() : ""))
+                    .date(r.getUpdatedAt() != null ? r.getUpdatedAt() : r.getCreatedAt())
+                    .reunionId(r.getId())
+                    .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
+                    .build());
+        }
+
+        // Notification de rappel (si rappel déclenché et participant n'a pas refusé)
+        if (Boolean.TRUE.equals(r.getRappelEnvoye()) && !"REFUSE".equalsIgnoreCase(maReponse) && "PLANIFIEE".equalsIgnoreCase(r.getStatut())) {
+            String lieuInfo = "PRESENTIEL".equalsIgnoreCase(r.getType())
+                    ? ("Lieu : " + (r.getLieuNom() != null ? r.getLieuNom() : "") + " (" + (r.getLieuVille() != null ? r.getLieuVille() : "") + ")")
+                    : ("Lien : " + (r.getLienVisio() != null ? r.getLienVisio() : "disponible"));
+
+            items.add(NotificationResponse.builder()
+                    .id("reunion-rappel-" + r.getId())
+                    .type("REUNION")
+                    .titre("Rappel : " + r.getTitre())
+                    .message("Rappel : votre réunion débute prochainement. " + lieuInfo)
+                    .date(r.getDateDebut().minusMinutes(r.getRappelMinutes() != null ? r.getRappelMinutes() : 60))
+                    .reunionId(r.getId())
+                    .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
+                    .build());
+        }
     }
 
     /**

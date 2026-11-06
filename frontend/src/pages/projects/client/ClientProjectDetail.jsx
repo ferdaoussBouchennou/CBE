@@ -262,12 +262,14 @@ export default function ClientProjectDetail({
   };
 
   // Réunion : Répondre
-  const handleRespondMeeting = async (meetingId, reponse) => {
+  const handleRespondMeeting = async (meetingId, reponse, motif = null) => {
     try {
-      await api.patch(`/reunions/${meetingId}/repondre`, { reponse });
+      await api.patch(`/reunions/${meetingId}/repondre`, { reponse, motif });
       await fetchMeetings();
+      return true;
     } catch (err) {
       alert(err.response?.data?.error || 'Impossible d’enregistrer votre réponse.');
+      return false;
     }
   };
 

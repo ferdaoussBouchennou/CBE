@@ -2,9 +2,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import MeetingResponseActions from '../../components/MeetingResponseActions';
+import MeetingJoinLink from '../../components/MeetingJoinLink';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
+import { isMeetingClosedOrEnded } from '../../utils/meetings';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -25,13 +28,23 @@ function mapReunion(r, userId) {
     month,
     time: `${startTime} - ${endTime}`,
     titre: r.titre,
+    description: r.description,
+    compteRendu: r.compteRendu,
+    type: r.type,
+    lieuNom: r.lieuNom,
+    lieuAdresse: r.lieuAdresse,
+    lieuVille: r.lieuVille,
+    lieuComplement: r.lieuComplement,
     subtitle: r.projetNom || 'Projet',
     participantInit: (r.auteurNom?.[0] || 'C').toUpperCase(),
     participantNom: r.auteurNom || 'Manager CBE',
     statut: r.statut || 'PLANIFIEE',
     lienVisio: r.lienVisio,
     dateDebut: r.dateDebut,
+    dateFin: r.dateFin,
     maReponse: me?.reponse || null,
+    motifRefus: me?.motifRefus || null,
+    motifAnnulation: r.motifAnnulation || null,
   };
 }
 
@@ -90,7 +103,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [demandeStatusFilter, setDemandeStatusFilter] = useState('TOUS');
   const [expandedDemandeId, setExpandedDemandeId] = useState(null);
 
-  // Calendar state
+  // Calendar & Meetings state
+  const [meetingTab, setMeetingTab] = useState('upcoming'); // 'upcoming' | 'past'
   const today = new Date();
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
@@ -211,6 +225,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     fetchClientReunions();
     fetchClientDemandes();
     fetchNotifications();
+
+    // Polling temps réel toutes les 15 secondes pour les notifications et réunions
+    const interval = setInterval(() => {
+      fetchNotifications();
+      fetchClientReunions();
+    }, 15000);
+    return () => clearInterval(interval);
   }, [fetchClientProjects, fetchClientReunions, fetchClientDemandes, fetchNotifications]);
 
   useEffect(() => {
@@ -240,6 +261,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
         description: newMeetingData.description.trim(),
         dateDebut: newMeetingData.dateDebut,
         dateFin: newMeetingData.dateFin || null,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
+        timeZoneOffsetMinutes: new Date().getTimezoneOffset(),
         lienVisio: newMeetingData.lienVisio.trim(),
         type: 'CONFERENCE',
       });
@@ -279,13 +302,15 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     setActiveTab(tab);
   }, []);
 
-  const handleRespondMeeting = async (meetingId, reponse) => {
+  const handleRespondMeeting = async (meetingId, reponse, motif = null) => {
     try {
-      await api.patch(`/reunions/${meetingId}/repondre`, { reponse });
+      await api.patch(`/reunions/${meetingId}/repondre`, { reponse, motif });
       await fetchClientReunions();
       await fetchNotifications();
+      return true;
     } catch (err) {
       alert(err.response?.data?.error || 'Impossible d’enregistrer votre réponse.');
+      return false;
     }
   };
 
@@ -885,67 +910,34 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <div className="client-category-tag">CALENDRIER</div>
                   <div className="client-page-header-row">
                     <div>
-                      <h1 className="client-page-title">Réunions</h1>
+                      <h1 className="client-page-title">Mes réunions</h1>
                       <p className="client-page-subtitle">
-                        Planifiez et centralisez les échanges avec votre équipe CBE.
+                        Consultez vos réunions d'échange, répondez aux invitations et accédez aux comptes rendus.
                       </p>
                     </div>
-                    <button type="button" className="client-btn-primary" onClick={() => setIsMeetingModalOpen(true)}>
-                      <Icon name="plus" size={16} />
-                      <span>Planifier une réunion</span>
-                    </button>
                   </div>
 
-                  {/* Weekly date strip — dynamic based on real calendar */}
-                  <div className="client-week-strip">
+                  {/* Onglets : À venir / Passées */}
+                  <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
                     <button
                       type="button"
-                      className="client-week-arrow-btn"
-                      onClick={() => {
-                        const d = new Date(calYear, calMonth, selectedDayNum - 7);
-                        setCalYear(d.getFullYear());
-                        setCalMonth(d.getMonth());
-                        setSelectedDayNum(d.getDate());
-                      }}
+                      className={`client-btn-filter ${meetingTab === 'upcoming' ? 'active' : ''}`}
+                      onClick={() => setMeetingTab('upcoming')}
+                      style={meetingTab === 'upcoming' ? { background: '#0284c7', color: '#ffffff', borderColor: '#0284c7', fontWeight: 600 } : {}}
                     >
-                      &lt;
+                      À venir ({reunions.filter((r) => {
+                        return !isMeetingClosedOrEnded(r);
+                      }).length})
                     </button>
-
-                    <div className="client-week-days">
-                      {Array.from({ length: 7 }, (_, i) => {
-                        const d = new Date(calYear, calMonth, selectedDayNum - 3 + i);
-                        const dayNames = ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM'];
-                        return {
-                          dayName: dayNames[d.getDay()],
-                          num: d.getDate(),
-                          fullDate: d,
-                        };
-                      }).map((item) => (
-                        <div
-                          key={item.num + '-' + item.fullDate.getMonth()}
-                          className={`client-week-day-item ${selectedDayNum === item.num && item.fullDate.getMonth() === calMonth ? 'active' : ''}`}
-                          onClick={() => { setSelectedDayNum(item.num); setCalYear(item.fullDate.getFullYear()); setCalMonth(item.fullDate.getMonth()); }}
-                        >
-                          <span className="client-week-day-label">{item.dayName}</span>
-                          <span className="client-week-day-num">{item.num}</span>
-                          {selectedDayNum === item.num && item.fullDate.getMonth() === calMonth && (
-                            <span className="client-week-day-dot" />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
                     <button
                       type="button"
-                      className="client-week-arrow-btn"
-                      onClick={() => {
-                        const d = new Date(calYear, calMonth, selectedDayNum + 7);
-                        setCalYear(d.getFullYear());
-                        setCalMonth(d.getMonth());
-                        setSelectedDayNum(d.getDate());
-                      }}
+                      className={`client-btn-filter ${meetingTab === 'past' ? 'active' : ''}`}
+                      onClick={() => setMeetingTab('past')}
+                      style={meetingTab === 'past' ? { background: '#0284c7', color: '#ffffff', borderColor: '#0284c7', fontWeight: 600 } : {}}
                     >
-                      &gt;
+                      Passées ({reunions.filter((r) => {
+                        return isMeetingClosedOrEnded(r);
+                      }).length})
                     </button>
                   </div>
 
@@ -953,76 +945,164 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <div className="client-reunions-two-cols">
                     {/* Left: Meetings list */}
                     <div className="client-upcoming-box">
-                      <div className="client-upcoming-title">À venir</div>
+                      <div className="client-upcoming-title">
+                        {meetingTab === 'upcoming' ? 'Réunions à venir' : 'Réunions passées & Comptes rendus'}
+                      </div>
 
                       {reunionsLoading ? (
                         <div className="client-loading-state">
                           <div className="client-loading-spinner" />
-                          <span>Chargement...</span>
+                          <span>Chargement des réunions...</span>
                         </div>
-                      ) : reunions.length > 0 ? (
-                        <div className="client-meetings-list">
-                          {reunions.map((reu) => (
-                            <div key={reu.id} className="client-meeting-item-card">
-                              <div className="client-meeting-left">
-                                <div className="client-meeting-date-box">
-                                  <span className="client-meeting-day-num">{reu.day}</span>
-                                  <span className="client-meeting-month-name">{reu.month}</span>
-                                </div>
-                                <div className="client-meeting-details">
-                                  <span className="client-meeting-time">{reu.time}</span>
-                                  <h4 className="client-meeting-titre">{reu.titre}</h4>
-                                  <span className="client-meeting-sub">{reu.subtitle}</span>
-                                  <div className="client-meeting-attendee-tag">
-                                    <span>Avec</span>
-                                    <div className="client-attendee-circle">{reu.participantInit}</div>
-                                    <strong>{reu.participantNom}</strong>
-                                  </div>
-                                </div>
-                              </div>
+                      ) : (() => {
+                        const now = new Date();
+                        const displayed = reunions.filter((r) => {
+                          const isClosedOrEnded = isMeetingClosedOrEnded(r, now);
+                          if (meetingTab === 'upcoming') {
+                            return !isClosedOrEnded;
+                          } else {
+                            return isClosedOrEnded;
+                          }
+                        });
 
-                              <div className="client-meeting-right">
-                                <span className={`client-meeting-status-pill ${reu.maReponse === 'ACCEPTE' || reu.statut === 'CONFIRMEE' ? 'confirmee' : reu.maReponse === 'REFUSE' ? 'refusee' : 'enattente'}`}>
-                                  {reu.maReponse === 'ACCEPTE'
-                                    ? '• Acceptée'
-                                    : reu.maReponse === 'REFUSE'
-                                      ? '• Refusée'
-                                      : '• En attente'}
-                                </span>
-                                {(!reu.maReponse || reu.maReponse === 'EN_ATTENTE') && reu.statut !== 'ANNULEE' && (
-                                  <div className="client-rsvp-actions">
-                                    <button type="button" className="client-rsvp-accept" onClick={() => handleRespondMeeting(reu.id, 'ACCEPTE')}>
-                                      Accepter
-                                    </button>
-                                    <button type="button" className="client-rsvp-refuse" onClick={() => handleRespondMeeting(reu.id, 'REFUSE')}>
-                                      Refuser
-                                    </button>
-                                  </div>
-                                )}
-                                {reu.lienVisio && (
-                                  <a
-                                    href={reu.lienVisio}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="client-btn-filter"
-                                    style={{ padding: '6px 12px', fontSize: '12px', textDecoration: 'none' }}
-                                  >
-                                    Rejoindre visio
-                                  </a>
-                                )}
+                        if (displayed.length === 0) {
+                          return (
+                            <div className="client-empty-state" style={{ padding: '40px 20px' }}>
+                              <div className="client-empty-icon">
+                                <Icon name="calendar" size={32} />
                               </div>
+                              <h4>{meetingTab === 'upcoming' ? 'Aucune réunion à venir' : 'Aucune réunion passée'}</h4>
+                              <p>
+                                {meetingTab === 'upcoming'
+                                  ? 'Vous n\'avez aucune réunion programmée pour le moment.'
+                                  : 'Aucune réunion clôturée dans l\'historique.'}
+                              </p>
                             </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="client-empty-state" style={{ padding: '40px 20px' }}>
-                          <div className="client-empty-icon">
-                            <Icon name="calendar" size={32} />
+                          );
+                        }
+
+                        return (
+                          <div className="client-meetings-list">
+                            {displayed.map((reu) => {
+                              const isPresential = reu.type === 'PRESENTIEL' || reu.type === 'PRESENTIELLE';
+                              const isPlanifiee = reu.statut === 'PLANIFIEE';
+
+                              return (
+                                <div key={reu.id} className="client-meeting-item-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                                    <div className="client-meeting-left">
+                                      <div className="client-meeting-date-box">
+                                        <span className="client-meeting-day-num">{reu.day}</span>
+                                        <span className="client-meeting-month-name">{reu.month}</span>
+                                      </div>
+                                      <div className="client-meeting-details">
+                                        <span className="client-meeting-time">{reu.time}</span>
+                                        <h4 className="client-meeting-titre">{reu.titre}</h4>
+                                        <span className="client-meeting-sub">{reu.subtitle}</span>
+                                        <div className="client-meeting-attendee-tag">
+                                          <span>Avec</span>
+                                          <div className="client-attendee-circle">{reu.participantInit}</div>
+                                          <strong>{reu.participantNom}</strong>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="client-meeting-right" style={{ alignItems: 'flex-end' }}>
+                                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                        <span style={{
+                                          fontSize: '11px',
+                                          fontWeight: 600,
+                                          padding: '2px 8px',
+                                          borderRadius: '12px',
+                                          background: isPresential ? '#e0e7ff' : '#e0f2fe',
+                                          color: isPresential ? '#3730a3' : '#0369a1'
+                                        }}>
+                                          {isPresential ? 'Présentiel' : 'En ligne'}
+                                        </span>
+                                        <span className={`client-meeting-status-pill ${reu.statut === 'ANNULEE' ? 'refusee' : reu.statut === 'CLOTUREE' ? 'confirmee' : 'enattente'}`}>
+                                          {reu.statut === 'ANNULEE' ? 'Annulée' : reu.statut === 'CLOTUREE' ? 'Clôturée' : 'Planifiée'}
+                                        </span>
+                                      </div>
+
+                                      {reu.statut === 'ANNULEE' && (
+                                        <div className="meeting-cancellation-note">
+                                          <strong>Réunion annulée</strong>{reu.motifAnnulation ? ` — Motif : ${reu.motifAnnulation}` : ' — Motif non renseigné.'}
+                                        </div>
+                                      )}
+
+                                      {/* Réponse du client si planifiée */}
+                                      {isPlanifiee && (
+                                        <span className={`client-meeting-status-pill ${reu.maReponse === 'ACCEPTE' ? 'confirmee' : reu.maReponse === 'REFUSE' ? 'refusee' : 'enattente'}`} style={{ marginTop: '6px' }}>
+                                          {reu.maReponse === 'ACCEPTE'
+                                            ? 'Acceptée'
+                                            : reu.maReponse === 'REFUSE'
+                                              ? 'Déclinée'
+                                              : 'En attente'}
+                                        </span>
+                                      )}
+
+                                      {/* Répondre à l'invitation */}
+                                      {isPlanifiee && (
+                                        <div style={{ marginTop: '8px' }}>
+                                          {reu.maReponse === 'REFUSE' && (
+                                            <p className="meeting-refusal-note"><strong>Votre motif :</strong> {reu.motifRefus || 'Motif non renseigné.'}</p>
+                                          )}
+                                          <MeetingResponseActions meetingId={reu.id} response={reu.maReponse || 'EN_ATTENTE'} onRespond={handleRespondMeeting} />
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Détails complémentaires : Lieu ou Lien visio */}
+                                  <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #f1f5f9', fontSize: '12.5px' }}>
+                                    {!isPresential && reu.lienVisio && reu.statut !== 'ANNULEE' && (
+                                      <MeetingJoinLink
+                                        meeting={reu}
+                                        className="client-btn-filter"
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', fontSize: '12px', textDecoration: 'none' }}
+                                      >
+                                        <Icon name="external" size={13} />
+                                        <span>Rejoindre la visio : {reu.lienVisio}</span>
+                                      </MeetingJoinLink>
+                                    )}
+                                    {isPresential && (
+                                      <div style={{ color: '#334155' }}>
+                                        <strong>Lieu :</strong> {reu.lieuNom ? `${reu.lieuNom} – ${reu.lieuAdresse}, ${reu.lieuVille}` : 'Lieu précisé lors de la convocation'}
+                                        {reu.lieuComplement && ` (${reu.lieuComplement})`}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* Ordre du jour ou description */}
+                                  {reu.description && (
+                                    <div style={{ marginTop: '6px', fontSize: '12px', color: '#475569', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
+                                      {reu.description}
+                                    </div>
+                                  )}
+
+                                  {/* Compte-rendu de réunion */}
+                                  {reu.compteRendu && (
+                                    <div className="client-cr-box" style={{ marginTop: '10px' }}>
+                                      <div className="client-cr-title">
+                                        <Icon name="file" size={13} />
+                                        <span>Compte rendu de réunion :</span>
+                                      </div>
+                                      <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: '#1e293b', whiteSpace: 'pre-wrap' }}>
+                                        {reu.compteRendu}
+                                      </p>
+                                    </div>
+                                  )}
+                                  {!reu.compteRendu && meetingTab === 'past' && (
+                                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#94a3b8', fontStyle: 'italic' }}>
+                                      Aucun compte rendu rédigé pour cette réunion.
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
-                          <h4>Aucune réunion planifiée</h4>
-                          <p>Planifiez un échange avec votre manager CBE en cliquant sur le bouton ci-dessus.</p>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
 
                     {/* Right: Dynamic mini calendar */}

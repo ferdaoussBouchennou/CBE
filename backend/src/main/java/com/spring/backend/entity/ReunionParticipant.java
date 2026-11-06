@@ -28,4 +28,7 @@ public class ReunionParticipant {
     @Column(nullable = false, length = 20)
     @Builder.Default
     private String reponse = "EN_ATTENTE"; // EN_ATTENTE, ACCEPTE, REFUSE
+
+    @Column(name = "motif_refus", columnDefinition = "TEXT")
+    private String motifRefus;
 }

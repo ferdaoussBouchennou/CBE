@@ -1,12 +1,18 @@
 // src/components/Navbar.jsx
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import api from '../api/axios';
 import Icon from './Icon';
 import './Navbar.css';
 
-export default function Navbar({ currentTitle = 'Projets', user, onLogout, onSearch }) {
+export default function Navbar({ currentTitle = 'Projets', user, onLogout, onSearch, onNavigateTab }) {
   const [searchValue, setSearchValue] = useState('');
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [notifMenuOpen, setNotifMenuOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
+
   const userMenuRef = useRef(null);
+  const notifMenuRef = useRef(null);
 
   const isAdmin = (user?.profil || '').toUpperCase() === 'ADMIN';
   const roleLabel = isAdmin ? 'Admin' : 'Manager';
@@ -22,11 +28,64 @@ export default function Navbar({ currentTitle = 'Projets', user, onLogout, onSea
     return (p + n).toUpperCase() || 'NE';
   }, [user]);
 
-  // Fermer le menu dropdown lors d'un clic extérieur
+  // ── Chargement des notifications en temps réel (Polling toutes les 15s) ──
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const res = await api.get('/notifications');
+      if (Array.isArray(res.data)) {
+        setNotifications(res.data);
+      }
+    } catch (err) {
+      // Ignorer silencieusement en polling
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 15000);
+    return () => clearInterval(interval);
+  }, [fetchNotifications]);
+
+  const unreadCount = useMemo(() => {
+    return notifications.filter((n) => !n.lu).length;
+  }, [notifications]);
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.patch('/notifications/lu');
+      setNotifications((prev) => prev.map((n) => ({ ...n, lu: true })));
+    } catch (err) {
+      console.error('Erreur marquer tout lu:', err);
+    }
+  };
+
+  const handleNotificationClick = async (n) => {
+    try {
+      if (!n.lu) {
+        await api.patch(`/notifications/${n.id}/lu`);
+        setNotifications((prev) =>
+          prev.map((item) => (item.id === n.id ? { ...item, lu: true } : item))
+        );
+      }
+    } catch {
+      // ignore
+    }
+    setNotifMenuOpen(false);
+    if (onNavigateTab) {
+      if (n.type === 'REUNION') onNavigateTab('reunions');
+      else if (n.type === 'DEMANDE') onNavigateTab('demandes');
+      else if (n.type === 'ETAPE') onNavigateTab('projets');
+    }
+  };
+
+  // Fermer les menus lors d'un clic extérieur
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setUserMenuOpen(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(e.target)) {
+        setNotifMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -64,16 +123,63 @@ export default function Navbar({ currentTitle = 'Projets', user, onLogout, onSea
           <span className="shortcut-badge">⌘ K</span>
         </div>
 
-        {/* Bouton Notifications */}
-        <button
-          type="button"
-          className="cbe-navbar-icon-btn"
-          title="Notifications"
-          aria-label="Notifications"
-        >
-          <Icon name="bell" size={17} />
-          <span className="cbe-notification-dot" />
-        </button>
+        {/* Bouton Notifications avec Dropdown temps réel */}
+        <div ref={notifMenuRef} className="cbe-notif-wrapper">
+          <button
+            type="button"
+            className="cbe-navbar-icon-btn"
+            title="Notifications"
+            aria-label="Notifications"
+            onClick={() => setNotifMenuOpen(!notifMenuOpen)}
+          >
+            <Icon name="bell" size={17} />
+            {unreadCount > 0 ? (
+              <span className="cbe-navbar-badge-count">{unreadCount > 99 ? '99+' : unreadCount}</span>
+            ) : notifications.length > 0 ? (
+              <span className="cbe-notification-dot" />
+            ) : null}
+          </button>
+
+          {notifMenuOpen && (
+            <div className="cbe-navbar-notif-menu">
+              <div className="cbe-notif-header">
+                <span className="cbe-notif-title">Notifications ({unreadCount} non lue{unreadCount > 1 ? 's' : ''})</span>
+                {unreadCount > 0 && (
+                  <button type="button" className="cbe-notif-mark-all" onClick={handleMarkAllRead}>
+                    Tout marquer comme lu
+                  </button>
+                )}
+              </div>
+
+              <div className="cbe-notif-list">
+                {notifications.length === 0 ? (
+                  <p className="cbe-notif-empty">Aucune notification pour le moment.</p>
+                ) : (
+                  notifications.map((n) => {
+                    const d = n.date ? new Date(n.date) : null;
+                    const timeLabel = d
+                      ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+                      : '';
+
+                    return (
+                      <div
+                        key={n.id}
+                        className={`cbe-notif-item ${!n.lu ? 'unread' : ''}`}
+                        onClick={() => handleNotificationClick(n)}
+                      >
+                        <div className="cbe-notif-item-top">
+                          <span className="cbe-notif-item-title">{n.titre}</span>
+                          <span className="cbe-notif-item-time">{timeLabel}</span>
+                        </div>
+                        <p className="cbe-notif-item-msg">{n.message}</p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Profil utilisateur */}
         <div

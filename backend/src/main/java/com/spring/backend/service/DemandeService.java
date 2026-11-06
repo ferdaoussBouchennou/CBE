@@ -18,10 +18,14 @@ import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.ReunionParticipantRepository;
 import com.spring.backend.repository.ReunionRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -29,7 +33,11 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class DemandeService {
+
+    @Value("${app.time-zone:Africa/Casablanca}")
+    private String appTimeZone;
 
     private static final Set<String> STATUTS = Set.of(
             "EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE", "CONVERTIE_EN_PROJET");
@@ -157,6 +165,14 @@ public class DemandeService {
             throw new IllegalArgumentException("La date et heure de début sont obligatoires.");
         }
 
+        ZoneId meetingZone = resolveRequestTimeZone(request.getTimeZone(), request.getTimeZoneOffsetMinutes());
+        LocalDateTime nowInMeetingZone = LocalDateTime.now(meetingZone).withSecond(0).withNano(0);
+        if (request.getDateDebut().isBefore(nowInMeetingZone)) {
+            log.warn("Début de réunion de demande refusé: dateDebut={}, fuseau={}, décalage appareil={} min, heure de référence={}",
+                    request.getDateDebut(), meetingZone, request.getTimeZoneOffsetMinutes(), nowInMeetingZone);
+            throw new IllegalArgumentException("L'heure de début est déjà passée.");
+        }
+
         LocalDateTime dateFin = request.getDateFin() != null
                 ? request.getDateFin()
                 : request.getDateDebut().plusMinutes(60);
@@ -168,6 +184,7 @@ public class DemandeService {
                 .description(request.getDescription() != null ? request.getDescription().trim() : ("Cadrage suite à la demande: " + demande.getTitre()))
                 .dateDebut(request.getDateDebut())
                 .dateFin(dateFin)
+                .timeZone(resolveRequestTimeZone(request.getTimeZone(), null).getId())
                 .lienVisio(request.getLienVisio() != null ? request.getLienVisio().trim() : null)
                 .type(request.getType() != null ? request.getType() : "CONFERENCE")
                 .statut("PLANIFIEE")
@@ -201,6 +218,23 @@ public class DemandeService {
         }
         DemandeProjet updated = demandeProjetRepository.save(demande);
         return toResponse(updated);
+    }
+
+    private ZoneId resolveRequestTimeZone(String requestedZone, Integer offsetMinutes) {
+        if (offsetMinutes != null) {
+            if (Math.abs(offsetMinutes) > 14 * 60) {
+                throw new IllegalArgumentException("Le décalage horaire fourni est invalide.");
+            }
+            return ZoneOffset.ofTotalSeconds(-offsetMinutes * 60);
+        }
+        String zone = requestedZone == null || requestedZone.isBlank()
+                ? (appTimeZone == null || appTimeZone.isBlank() ? "Africa/Casablanca" : appTimeZone)
+                : requestedZone;
+        try {
+            return ZoneId.of(zone);
+        } catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException("Le fuseau horaire fourni est invalide.");
+        }
     }
 
     /**

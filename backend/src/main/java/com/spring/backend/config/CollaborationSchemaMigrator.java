@@ -65,6 +65,19 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("UPDATE demande_projet SET type = 'NOUVEAU_PROJET' WHERE type IS NULL OR type = ''");
         runQuiet("ALTER TABLE demande_projet MODIFY COLUMN type VARCHAR(30) NOT NULL DEFAULT 'NOUVEAU_PROJET'");
 
+        // Réunions : Présentiel & En ligne, clôture et rappels
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_nom VARCHAR(255) NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_adresse VARCHAR(255) NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_ville VARCHAR(100) NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_complement VARCHAR(255) NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN rappel_envoye BOOLEAN NOT NULL DEFAULT FALSE");
+        runQuiet("ALTER TABLE reunion ADD COLUMN rappel_minutes INT NOT NULL DEFAULT 60");
+        runQuiet("ALTER TABLE reunion ADD COLUMN motif_annulation TEXT NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN time_zone VARCHAR(64) NULL DEFAULT 'Africa/Casablanca'");
+        runQuiet("ALTER TABLE reunion_participant ADD COLUMN motif_refus TEXT NULL");
+        runQuiet("UPDATE reunion SET type = 'EN_LIGNE' WHERE type IN ('CONFERENCE', 'VISIO')");
+        runQuiet("UPDATE reunion SET type = 'PRESENTIEL' WHERE type IN ('PRESENTIELLE')");
+
         log.info("Schéma collaboration (sujets d'échange) aligné.");
     }
 

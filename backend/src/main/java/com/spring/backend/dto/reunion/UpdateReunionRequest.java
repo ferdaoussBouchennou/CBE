@@ -12,9 +12,16 @@ public class UpdateReunionRequest {
     private String description;
     private LocalDateTime dateDebut;
     private LocalDateTime dateFin;
+    private String timeZone;
+    private Integer timeZoneOffsetMinutes;
     private String lienVisio;
-    private String type;
+    private String lieuNom;
+    private String lieuAdresse;
+    private String lieuVille;
+    private String lieuComplement;
+    private String type; // EN_LIGNE, PRESENTIEL
     private String statut;
     private String compteRendu;
+    private Integer rappelMinutes;
     private List<Long> participantIds;
 }

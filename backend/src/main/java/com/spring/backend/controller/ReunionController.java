@@ -118,15 +118,45 @@ public class ReunionController {
     public ResponseEntity<?> delete(
             @AuthenticationPrincipal Utilisateur principal,
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body,
+            @RequestParam(value = "motif", required = false) String motifParam) {
         try {
             Utilisateur user = resolveUser(principal, authHeader);
-            reunionService.deleteReunion(user, id);
+            String motif = body != null && body.containsKey("motif") ? body.get("motif") : motifParam;
+            if (motif == null) reunionService.deleteReunion(user, id);
+            else reunionService.deleteReunion(user, id, motif);
             return ResponseEntity.ok(Map.of("message", "Réunion annulée avec succès."));
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur: " + e.getMessage()));
+        }
+    }
+
+    @PatchMapping("/{id}/annuler")
+    public ResponseEntity<?> annuler(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            String motif = body != null ? body.get("motif") : null;
+            if (motif == null) reunionService.deleteReunion(user, id);
+            else reunionService.deleteReunion(user, id, motif);
+            return ResponseEntity.ok(Map.of("message", "Réunion annulée avec succès."));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur: " + e.getMessage()));
@@ -142,7 +172,8 @@ public class ReunionController {
         try {
             Utilisateur user = resolveUser(principal, authHeader);
             String reponse = body.get("reponse"); // ACCEPTE or REFUSE
-            ReunionResponse response = reunionService.repondreInvitation(user, id, reponse);
+            String motif = body.get("motif");
+            ReunionResponse response = reunionService.repondreInvitation(user, id, reponse, motif);
             return ResponseEntity.ok(response);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
