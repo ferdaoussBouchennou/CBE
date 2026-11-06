@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import ClientSidebar from '../../components/ClientSidebar';
-import ProjectDetailPage from '../projects/ProjectDetailPage';
+import ClientProjectDetail from '../projects/client/ClientProjectDetail';
+import ClientAddRequestForm from '../../components/ClientAddRequestForm';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -74,6 +75,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
+  const [preSelectedProjectId, setPreSelectedProjectId] = useState(null);
   const [notifOpen, setNotifOpen] = useState(false);
 
   // Filters & View mode
@@ -518,6 +520,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   function getDemandeStatus(statut) {
     const s = (statut || '').toUpperCase();
+    if (s === 'CONVERTIE' || s === 'CONVERTIE_EN_PROJET') return { cls: 'acceptee', label: 'Convertie en projet' };
     if (s === 'ACCEPTEE') return { cls: 'acceptee', label: 'Acceptée' };
     if (s === 'REFUSEE') return { cls: 'refusee', label: 'Refusée' };
     return { cls: 'attente', label: 'En attente' };
@@ -531,7 +534,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       {/* ── Main Content ─────────────────────────────────────── */}
       <div className="client-space-main">
         {selectedProject ? (
-          <ProjectDetailPage
+          <ClientProjectDetail
             project={selectedProject}
             currentUser={user}
             onBack={() => {
@@ -539,6 +542,11 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               fetchClientProjects();
             }}
             onProjectUpdated={handleProjectUpdated}
+            onNavigateToDemande={(pId) => {
+              setPreSelectedProjectId(pId);
+              setSelectedProject(null);
+              setActiveTab('ajout');
+            }}
           />
         ) : (
         <>
@@ -550,10 +558,11 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
             <span className="client-crumb-current">
               {activeTab === 'projets' && 'Projets'}
               {activeTab === 'reunions' && 'Réunions'}
-              {activeTab === 'demandes' && 'Demandes'}
+              {activeTab === 'demandes' && 'Mes demandes'}
               {activeTab === 'documents' && 'Documents'}
               {activeTab === 'overview' && "Vue d'ensemble"}
-              {activeTab === 'settings' && 'Paramètres'}
+              {(activeTab === 'profil' || activeTab === 'settings') && 'Profil'}
+              {activeTab === 'ajout' && "Nouvelle demande"}
             </span>
           </div>
 
@@ -620,7 +629,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <button
                     type="button"
                     className="client-menu-item"
-                    onClick={() => { setActiveTab('settings'); setUserMenuOpen(false); }}
+                    onClick={() => { setActiveTab('profil'); setUserMenuOpen(false); }}
                   >
                     <Icon name="user" size={15} />
                     <span>Mon profil</span>
@@ -791,8 +800,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                         <div className="client-prj-card-footer">
                           <div className="client-prj-footer-left">
                             <div className="client-prj-footer-item">
-                              <Icon name="check" size={14} />
-                              <span>{p.tachesCount ?? 0} tâche{(p.tachesCount ?? 0) !== 1 ? 's' : ''}</span>
+                              <Icon name="folder" size={14} />
+                              <span>Accéder au projet</span>
                             </div>
                           </div>
                           <span className="client-prj-footer-arrow">
@@ -1151,6 +1160,38 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
           )}
 
           {/* ====================================================
+              TAB: DEMANDE D'AJOUT (Remplace Tâches)
+              ==================================================== */}
+          {activeTab === 'ajout' && (
+            <>
+              <div className="client-category-tag">COLLABORATION</div>
+              <div className="client-page-header-row">
+                <div>
+                  <h1 className="client-page-title">Demande d'ajout</h1>
+                  <p className="client-page-subtitle">
+                    Formulez une demande d'ajout d'étape, de tâche ou de document sur l'un de vos projets.
+                  </p>
+                </div>
+              </div>
+
+              <ClientAddRequestForm
+                projects={projects}
+                preSelectedProjectId={preSelectedProjectId}
+                onCreated={() => {
+                  fetchClientDemandes();
+                  fetchClientProjects();
+                  setPreSelectedProjectId(null);
+                  setActiveTab('demandes');
+                }}
+                onCancel={() => {
+                  setPreSelectedProjectId(null);
+                  setActiveTab('projets');
+                }}
+              />
+            </>
+          )}
+
+          {/* ====================================================
               TAB: DOCUMENTS
               ==================================================== */}
           {activeTab === 'documents' && (
@@ -1173,19 +1214,21 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               ) : documents.length > 0 ? (
                 <div className="client-docs-list">
                   {documents.map((doc) => (
-                    <div key={doc.id} className="client-doc-card">
-                      <div className="client-doc-icon">
-                        <Icon name="file" size={18} />
+                    <div key={doc.id} className="client-doc-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                        <div className="client-doc-icon" style={{ background: '#eff6ff', color: '#0284c7', width: '38px', height: '38px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Icon name="file" size={20} />
+                        </div>
+                        <div className="client-doc-info">
+                          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#0f172a' }}>
+                            {doc.nom || doc.titre || 'Document'}
+                          </h3>
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>
+                            {doc.projetNom ? `Projet : ${doc.projetNom}` : ''}
+                          </span>
+                        </div>
                       </div>
-                      <div className="client-doc-info">
-                        <h3>{doc.nom}</h3>
-                        <p>
-                          {doc.projetNom || 'Projet'}
-                          {doc.createdAt ? ` · ${new Date(doc.createdAt).toLocaleDateString('fr-FR')}` : ''}
-                          {` · ${formatFileSize(doc.taille)}`}
-                        </p>
-                      </div>
-                      <button type="button" className="client-btn-filter" onClick={() => handleDownloadDocument(doc)}>
+                      <button type="button" className="client-btn-filter" onClick={() => handleDownloadDocument(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                         <Icon name="download" size={14} />
                         <span>Télécharger</span>
                       </button>
@@ -1362,16 +1405,17 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
           {/* ====================================================
               TAB: PARAMÈTRES
               ==================================================== */}
-          {activeTab === 'settings' && (
+          {(activeTab === 'profil' || activeTab === 'settings') && (
             <div style={{ maxWidth: '720px' }}>
               <div className="client-category-tag">COMPTE &amp; SÉCURITÉ</div>
-              <h1 className="client-page-title" style={{ marginBottom: '20px' }}>Paramètres du compte</h1>
+              <h1 className="client-page-title" style={{ marginBottom: '20px' }}>Mon Profil</h1>
               {settingsMessage && <div className="client-settings-ok">{settingsMessage}</div>}
 
               <form onSubmit={handleSaveProfile} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px', marginBottom: '20px' }}>
                 <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 16px 0', color: '#0f172a' }}>
-                  Informations de votre profil
+                  Informations personnelles
                 </h3>
+                <p style={{ fontSize: '13px', color: '#64748b', margin: '-10px 0 16px 0' }}>Les champs définis par l’administrateur (email, entreprise, rôle) sont en lecture seule.</p>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                   <div className="client-form-group">
                     <label className="client-form-label">Prénom</label>

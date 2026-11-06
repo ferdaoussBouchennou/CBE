@@ -516,7 +516,7 @@ export default function ProjectDetailPage({
             className={`prj-detail-tab-btn ${activeTab === 'volet-client' ? 'active' : ''}`}
             onClick={() => setActiveTab('volet-client')}
           >
-            Volet client {activeTab === 'volet-client' && '(actif)'}
+            {isClient ? 'Mon Volet' : 'Volet client'} {activeTab === 'volet-client' && '(actif)'}
           </button>
         )}
 
@@ -542,6 +542,16 @@ export default function ProjectDetailPage({
               Volet Partenaire
             </button>
           )
+        )}
+
+        {!isClient && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'tasks' ? 'active' : ''}`}
+            onClick={() => setActiveTab('tasks')}
+          >
+            Tâches ({project.tachesCount || totalVoletTasks})
+          </button>
         )}
 
         <button
@@ -583,7 +593,7 @@ export default function ProjectDetailPage({
               <div>
                 <div className="prj-volet-hero-tag">
                   {activeVolet.type === 'CLIENT'
-                    ? 'VOLET CLIENT'
+                    ? (isClient ? 'MON VOLET' : 'VOLET CLIENT')
                     : 'VOLET PARTENAIRE · ACCÈS ISOLÉ'}
                 </div>
                 <h2 className="prj-volet-hero-title">
@@ -654,7 +664,7 @@ export default function ProjectDetailPage({
             <div className="prj-detail-box prj-timeline-column">
               <div className="prj-detail-box-header">
                 <div>
-                  <h3 className="prj-detail-box-title">Chronologie des étapes</h3>
+                  <h3 className="prj-detail-box-title">{isClient ? "Aides & étapes de Mon Volet" : "Chronologie des étapes"}</h3>
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
                     Traçabilité séquentielle et journal d'audit immuable
                   </div>
@@ -914,36 +924,36 @@ export default function ProjectDetailPage({
                         </div>
                       ) : null}
                       {!isProjectLocked && (
-                      <div className="prj-dual-action-buttons-container">
-                        <button
-                          type="button"
-                          className="prj-big-btn-validate"
-                          onClick={() => handleOpenDecision(selectedSujet, 'APPROUVER')}
-                        >
-                          <div className="prj-big-btn-icon-wrap validate">
-                            <Icon name="checkCircle" size={20} />
-                          </div>
-                          <div className="prj-big-btn-text">
-                            <strong>Valider et clore l’étape</strong>
-                            <span>Approuver formellement et débloquer l’étape suivante</span>
-                          </div>
-                        </button>
+                        <div className="prj-dual-action-buttons-container">
+                          <button
+                            type="button"
+                            className="prj-big-btn-validate"
+                            onClick={() => handleOpenDecision(selectedSujet, 'APPROUVER')}
+                          >
+                            <div className="prj-big-btn-icon-wrap validate">
+                              <Icon name="checkCircle" size={20} />
+                            </div>
+                            <div className="prj-big-btn-text">
+                              <strong>Valider et clore l’étape</strong>
+                              <span>Approuver formellement et débloquer l’étape suivante</span>
+                            </div>
+                          </button>
 
-                        <button
-                          type="button"
-                          className="prj-big-btn-return"
-                          onClick={() => handleOpenDecision(selectedSujet, 'RENVOYER')}
-                        >
-                          <div className="prj-big-btn-icon-wrap return">
-                            <Icon name="cornerUpLeft" size={20} />
-                          </div>
-                          <div className="prj-big-btn-text">
-                            <strong>Renvoyer à une étape antérieure</strong>
-                            <span>Refuser l’étape actuelle et ouvrir une réouverture ciblée</span>
-                          </div>
-                        </button>
-                      </div>
-                    )}
+                          <button
+                            type="button"
+                            className="prj-big-btn-return"
+                            onClick={() => handleOpenDecision(selectedSujet, 'RENVOYER')}
+                          >
+                            <div className="prj-big-btn-icon-wrap return">
+                              <Icon name="cornerUpLeft" size={20} />
+                            </div>
+                            <div className="prj-big-btn-text">
+                              <strong>Renvoyer à une étape antérieure</strong>
+                              <span>Refuser l’étape actuelle et ouvrir une réouverture ciblée</span>
+                            </div>
+                          </button>
+                        </div>
+                      )}
 
                       {/* Zone de discussion / commentaires préparatoires */}
                       <div className="prj-step-comments-section" style={{ marginTop: '24px' }}>
@@ -1124,7 +1134,7 @@ export default function ProjectDetailPage({
                           </div>
                           <div>
                             <div className={`ov-volet-name ${isClient ? 'client' : 'partner'}`}>
-                              {isClient ? 'Volet client' : 'Volet partenaire'}
+                              {currentUser?.role === 'CLIENT' ? 'Mon Volet' : (isClient ? 'Volet client' : 'Volet partenaire')}
                             </div>
                             <div className="ov-volet-sub">{voletName} · {vPct}%</div>
                           </div>
@@ -1179,7 +1189,7 @@ export default function ProjectDetailPage({
                         {nextStep ? nextStep.nom : 'Échéance du projet'}
                       </div>
                       <div className="ov-deadline-sub">
-                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? 'Volet client' : 'Volet partenaire'}
+                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? (isClient ? 'Mon Volet' : 'Volet client') : 'Volet partenaire'}
                       </div>
                     </div>
                   </div>
