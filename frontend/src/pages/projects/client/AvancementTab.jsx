@@ -24,38 +24,34 @@ export default function AvancementTab({
   const strokeDashoffset = circumference - (globalProgress / 100) * circumference;
 
   return (
-    <div className="space-y-6">
-      {/* ── Bandeau À faire ── */}
-      <div className="flex items-center justify-between p-4 bg-amber-50/80 border border-amber-200/90 rounded-xl text-amber-900 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-amber-100 flex items-center justify-center text-amber-700 flex-shrink-0">
-            <Icon name="check" size={18} />
+    <div className="client-stack">
+      {/* ── Bandeau Actions prioritaires ── */}
+      <div className="client-priority-banner">
+        <div className="client-priority-left">
+          <div className="client-priority-icon">
+            <Icon name="check" size={20} />
           </div>
           <div>
-            <div className="text-sm font-bold">Actions prioritaires à traiter</div>
-            <div className="text-xs text-amber-800">
+            <div className="client-priority-title">Actions prioritaires à traiter</div>
+            <div className="client-priority-sub">
               {pendingValidationsCount} validation{pendingValidationsCount > 1 ? 's' : ''} et {pendingTasksCount} tâche{pendingTasksCount > 1 ? 's' : ''} en attente sur ce projet.
             </div>
           </div>
         </div>
 
         {onRequestEvolution && (
-          <button
-            type="button"
-            onClick={onRequestEvolution}
-            className="text-xs font-semibold text-blue-700 hover:text-blue-900 bg-white hover:bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200 transition-colors"
-          >
+          <button type="button" onClick={onRequestEvolution} className="client-link">
             Demander une évolution sur ce projet &rarr;
           </button>
         )}
       </div>
 
       {/* ── Ligne 1 : 3 Cartes ── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="client-grid-3">
         {/* Carte 1 : Progression */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col items-center justify-center relative min-h-[190px]">
-          <div className="relative w-32 h-32 flex items-center justify-center">
-            <svg className="w-full h-full transform -rotate-90" viewBox="0 0 130 130">
+        <div className="client-card client-progress-card">
+          <div className="client-progress-ring">
+            <svg viewBox="0 0 130 130" style={{ transform: 'rotate(-90deg)' }}>
               <circle
                 cx="65"
                 cy="65"
@@ -77,89 +73,83 @@ export default function AvancementTab({
                 style={{ transition: 'stroke-dashoffset 0.8s ease' }}
               />
             </svg>
-            <div className="absolute text-center">
-              <span className="text-2xl font-bold text-slate-800">{globalProgress}%</span>
-              <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
-                Progression
-              </div>
+            <div className="client-progress-center">
+              <span className="client-progress-value">{globalProgress}%</span>
+              <div className="client-progress-label">Progression</div>
             </div>
           </div>
-          <span className="text-xs text-slate-500 mt-2">Avancement global du projet</span>
+          <span className="client-progress-caption">Avancement global du projet</span>
         </div>
 
         {/* Carte 2 : Informations */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
-            Informations
-          </div>
-          <div className="space-y-2.5 text-xs text-slate-700">
-            <div className="flex justify-between py-1 border-b border-slate-100">
-              <span className="text-slate-500">Client</span>
-              <span className="font-semibold text-slate-900">{clientName || '—'}</span>
+        <div className="client-card client-info-card">
+          <div className="client-card-caption">Informations</div>
+          <div className="client-info-list">
+            <div className="client-info-row">
+              <span className="k">Client</span>
+              <span className="v">{clientName || '—'}</span>
             </div>
-            <div className="flex justify-between py-1 border-b border-slate-100">
-              <span className="text-slate-500">Votre interlocuteur</span>
-              <span className="font-semibold text-slate-900">{interlocuteurName || '—'}</span>
+            <div className="client-info-row">
+              <span className="k">Votre interlocuteur</span>
+              <span className="v">{interlocuteurName || '—'}</span>
             </div>
-            <div className="flex justify-between py-1 border-b border-slate-100">
-              <span className="text-slate-500">Début</span>
-              <span className="font-medium text-slate-800">{fmtDate(project.dateDebut) || 'Non renseigné'}</span>
+            <div className="client-info-row">
+              <span className="k">Début</span>
+              <span className="v">{fmtDate(project.dateDebut) || 'Non renseigné'}</span>
             </div>
-            <div className="flex justify-between py-1">
-              <span className="text-slate-500">Échéance</span>
-              <span className="font-medium text-slate-800">{fmtDate(project.dateEcheance) || 'Non renseignée'}</span>
+            <div className="client-info-row">
+              <span className="k">Échéance</span>
+              <span className="v">{fmtDate(project.dateEcheance) || 'Non renseignée'}</span>
             </div>
           </div>
         </div>
 
         {/* Carte 3 : Prochaine échéance */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+        <div className="client-card client-info-card">
+          <div className="client-card-caption" style={{ marginBottom: '8px' }}>
             Prochaine échéance
           </div>
           {nextDeadlineDate ? (
-            <div className="flex items-center gap-4 my-auto">
-              <div className="w-16 h-16 rounded-xl bg-sky-50 border border-sky-100 flex flex-col items-center justify-center text-sky-700 flex-shrink-0">
-                <span className="text-2xl font-bold leading-none">{dDay}</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider mt-0.5">{dMonth}</span>
+            <div className="client-deadline">
+              <div className="client-deadline-box">
+                <span className="client-deadline-day">{dDay}</span>
+                <span className="client-deadline-month">{dMonth}</span>
               </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 truncate">
+              <div style={{ minWidth: 0 }}>
+                <div className="client-deadline-title">
                   {nextStep ? nextStep.nom : 'Jalon du projet'}
                 </div>
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="client-deadline-sub">
                   Échéance prévue pour {clientName}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="my-auto text-xs text-slate-400 italic">
+            <div className="client-deadline-sub" style={{ fontStyle: 'italic' }}>
               Aucune date d'échéance programmée.
             </div>
           )}
-          <div className="text-[11px] text-slate-400 border-t border-slate-100 pt-2">
+          <div className="client-card-footnote">
             {isClosed ? 'Projet clôturé' : 'Calendrier opérationnel suivi par votre interlocuteur'}
           </div>
         </div>
       </div>
 
       {/* ── Ligne 2 : Étapes du projet (Timeline Verticale) ── */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-6 pb-3 border-b border-slate-100">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 m-0">Étapes du projet</h3>
-            <p className="text-xs text-slate-500 m-0 mt-0.5">
+      <div className="client-card">
+        <div className="client-card-head">
+          <div className="client-card-head-titles" style={{ display: 'block' }}>
+            <h3 className="client-card-title">Étapes du projet</h3>
+            <p className="client-card-sub">
               Visualisez le déroulement chronologique et validez les étapes requises.
             </p>
           </div>
         </div>
 
         {steps.length === 0 ? (
-          <div className="text-center py-8 text-sm text-slate-400">
-            Aucune étape définie pour ce projet.
-          </div>
+          <div className="client-chat-empty">Aucune étape définie pour ce projet.</div>
         ) : (
-          <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
+          <div className="client-timeline">
             {steps.map((step, idx) => {
               const isValidee = step.statut === 'VALIDEE';
               const isEnAttente = step.statut === 'EN_COURS' && step.roleAutorise === 'CLIENT';
@@ -167,80 +157,71 @@ export default function AvancementTab({
               const isAVenir = step.statut === 'A_VENIR' || (!isValidee && !isEnCours && !isEnAttente);
 
               let badgeText = 'À venir';
-              let badgeColor = 'bg-slate-100 text-slate-600';
+              let badgeClass = 'upcoming';
               if (isValidee) {
                 badgeText = 'Validée';
-                badgeColor = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+                badgeClass = 'validated';
               } else if (isEnAttente) {
                 badgeText = 'En attente de votre validation';
-                badgeColor = 'bg-sky-50 text-sky-800 border border-sky-300 font-semibold';
+                badgeClass = 'pending';
               } else if (isEnCours) {
                 badgeText = 'En cours';
-                badgeColor = 'bg-blue-50 text-blue-700 border border-blue-200';
+                badgeClass = 'ongoing';
               }
 
+              const dotClass = isValidee
+                ? 'validated'
+                : isEnAttente
+                ? 'pending'
+                : isEnCours
+                ? 'ongoing'
+                : '';
+
               return (
-                <div
-                  key={step.id || idx}
-                  className={`relative p-4 rounded-xl transition-all ${
-                    isEnAttente
-                      ? 'bg-sky-50/50 border-2 border-sky-500 shadow-sm'
-                      : 'bg-white border border-slate-200 hover:border-slate-300'
-                  }`}
-                >
+                <div key={step.id || idx} className="client-timeline-item">
                   {/* Point sur la timeline */}
-                  <div
-                    className={`absolute -left-[30px] top-5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border-2 ${
-                      isValidee
-                        ? 'bg-emerald-500 border-white text-white shadow'
-                        : isEnAttente
-                        ? 'bg-sky-600 border-white text-white ring-4 ring-sky-100'
-                        : isEnCours
-                        ? 'bg-blue-500 border-white text-white'
-                        : 'bg-slate-300 border-white text-white'
-                    }`}
-                  >
+                  <div className={`client-timeline-dot ${dotClass}`}>
                     {isValidee ? '✓' : idx + 1}
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">{step.nom}</span>
-                        <span className={`text-[11px] px-2 py-0.5 rounded-full ${badgeColor}`}>
-                          {badgeText}
-                        </span>
+                  <div className={`client-step-card ${isEnAttente ? 'pending' : ''}`}>
+                    <div className="client-step-head">
+                      <div>
+                        <div className="client-step-title-row">
+                          <span className="client-step-title">{step.nom}</span>
+                          <span className={`client-step-badge ${badgeClass}`}>{badgeText}</span>
+                        </div>
+                        <div className="client-step-desc">
+                          {step.conditionsPassage || step.description || 'Étape opérationnelle'}
+                        </div>
+                        {step.decisionParNom && isValidee && (
+                          <div className="client-step-validated-by">
+                            Validée par {step.decisionParNom} {step.decisionAt ? `le ${fmtDate(step.decisionAt)}` : ''}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs text-slate-500 mt-1">
-                        {step.conditionsPassage || step.description || 'Étape opérationnelle'}
-                      </div>
-                      {step.decisionParNom && isValidee && (
-                        <div className="text-[11px] text-emerald-600 font-medium mt-1">
-                          Validée par {step.decisionParNom} {step.decisionAt ? `le ${fmtDate(step.decisionAt)}` : ''}
+
+                      {/* Boutons d'action Valider / Refuser si en attente et non clôturé */}
+                      {isEnAttente && !isClosed && (
+                        <div className="client-step-actions">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDecision(step, 'APPROUVER')}
+                            className="client-btn-primary client-btn-sm"
+                          >
+                            <Icon name="check" size={13} />
+                            <span>Valider</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenDecision(step, 'REJETER')}
+                            className="client-btn-outline-danger"
+                          >
+                            <span>Refuser</span>
+                          </button>
                         </div>
                       )}
                     </div>
-
-                    {/* Boutons d'action Valider / Refuser si en attente et non clôturé */}
-                    {isEnAttente && !isClosed && (
-                      <div className="flex items-center gap-2 flex-shrink-0 pt-2 sm:pt-0">
-                        <button
-                          type="button"
-                          onClick={() => onOpenDecision(step, 'APPROUVER')}
-                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shadow-sm flex items-center gap-1.5 transition-colors"
-                        >
-                          <Icon name="check" size={13} />
-                          <span>Valider</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenDecision(step, 'REJETER')}
-                          className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 transition-colors"
-                        >
-                          <span>Refuser</span>
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </div>
               );

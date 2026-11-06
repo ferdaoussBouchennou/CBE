@@ -525,37 +525,39 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
       {/* ── Main Content ─────────────────────────────────────── */}
       <div className="client-space-main">
-        {selectedProject ? (
-          <ClientProjectDetail
-            project={selectedProject}
-            currentUser={user}
-            onBack={() => {
-              setSelectedProject(null);
-              fetchClientProjects();
-            }}
-            onProjectUpdated={handleProjectUpdated}
-            onNavigateToDemande={(pId) => {
-              setPreSelectedProjectId(pId);
-              setSelectedProject(null);
-              setActiveTab('ajout');
-            }}
-          />
-        ) : (
-        <>
         {/* ── Topbar ────────────────────────────────────────── */}
         <header className="client-topbar">
           <div className="client-topbar-breadcrumb">
-            <span className="client-crumb-root">Espace Client</span>
-            <span className="client-crumb-sep">&gt;</span>
-            <span className="client-crumb-current">
-              {activeTab === 'projets' && 'Projets'}
-              {activeTab === 'reunions' && 'Réunions'}
-              {activeTab === 'demandes' && 'Mes demandes'}
-              {activeTab === 'documents' && 'Documents'}
-              {activeTab === 'overview' && "Vue d'ensemble"}
-              {(activeTab === 'profil' || activeTab === 'settings') && 'Profil'}
-              {activeTab === 'ajout' && "Nouvelle demande"}
-            </span>
+            {selectedProject ? (
+              <>
+                <button
+                  type="button"
+                  className="client-crumb-link"
+                  onClick={() => {
+                    setSelectedProject(null);
+                    fetchClientProjects();
+                  }}
+                >
+                  Mes Projets
+                </button>
+                <span className="client-crumb-sep">&gt;</span>
+                <span className="client-crumb-current">{selectedProject.nom}</span>
+              </>
+            ) : (
+              <>
+                <span className="client-crumb-root">Espace Client</span>
+                <span className="client-crumb-sep">&gt;</span>
+                <span className="client-crumb-current">
+                  {activeTab === 'projets' && 'Projets'}
+                  {activeTab === 'reunions' && 'Réunions'}
+                  {activeTab === 'demandes' && 'Mes demandes'}
+                  {activeTab === 'documents' && 'Documents'}
+                  {activeTab === 'overview' && "Vue d'ensemble"}
+                  {(activeTab === 'profil' || activeTab === 'settings') && 'Profil'}
+                  {activeTab === 'ajout' && "Nouvelle demande"}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="client-topbar-actions">
@@ -647,6 +649,23 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
         {/* ── Content ───────────────────────────────────────── */}
         <main className="client-content-view">
+          {selectedProject ? (
+            <ClientProjectDetail
+              project={selectedProject}
+              currentUser={user}
+              onBack={() => {
+                setSelectedProject(null);
+                fetchClientProjects();
+              }}
+              onProjectUpdated={handleProjectUpdated}
+              onNavigateToDemande={(pId) => {
+                setPreSelectedProjectId(pId);
+                setSelectedProject(null);
+                setActiveTab('ajout');
+              }}
+            />
+          ) : (
+            <>
 
           {/* ====================================================
               TAB: PROJETS
@@ -1159,9 +1178,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               <div className="client-category-tag">COLLABORATION</div>
               <div className="client-page-header-row">
                 <div>
-                  <h1 className="client-page-title">Demande d'ajout</h1>
+                  <h1 className="client-page-title">Nouvelle demande</h1>
                   <p className="client-page-subtitle">
-                    Formulez une demande d'ajout d'étape, de tâche ou de document sur l'un de vos projets.
+                    Demandez un nouveau projet ou une évolution sur l'un de vos projets.
                   </p>
                 </div>
               </div>
@@ -1506,9 +1525,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               </form>
             </div>
           )}
+            </>
+          )}
         </main>
-        </>
-        )}
       </div>
 
       {/* ── Modal: Planifier une réunion ─────────────────────── */}

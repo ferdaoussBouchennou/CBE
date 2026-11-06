@@ -316,23 +316,25 @@ export default function ClientProjectDetail({
 
   if (loading && !project) {
     return (
-      <div className="p-12 text-center text-slate-500">
-        <div className="text-sm font-semibold">Chargement des détails du projet...</div>
+      <div className="client-loading-state">
+        <div className="client-loading-spinner" />
+        <span>Chargement des détails du projet...</span>
       </div>
     );
   }
 
   if ((error && !project) || (!loading && !project)) {
     return (
-      <div className="p-8 text-center">
+      <div className="client-card" style={{ textAlign: 'center' }}>
         <button
           type="button"
           onClick={onBack}
-          className="text-xs font-semibold text-sky-600 hover:underline mb-4 inline-block"
+          className="client-crumb-link"
+          style={{ marginBottom: '12px', display: 'inline-block' }}
         >
-          &larr; Retour à mes projets
+          ← Retour à mes projets
         </button>
-        <div className="text-rose-600 font-semibold">{error || 'Projet introuvable.'}</div>
+        <div className="client-alert error">{error || 'Projet introuvable.'}</div>
       </div>
     );
   }
@@ -341,60 +343,39 @@ export default function ClientProjectDetail({
   const clientName = project.clientNom || project.clientEntreprise || currentUser?.raisonSociale || 'Client CBE';
   const interlocuteurName = project.managerNom || 'Équipe CBE';
 
-  return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
-      {/* ── Fil d'ariane & Retour ── */}
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        <button
-          type="button"
-          onClick={onBack}
-          className="hover:text-sky-600 font-medium flex items-center gap-1 transition-colors"
-        >
-          <span>Mes Projets</span>
-        </button>
-        <span>&gt;</span>
-        <span className="font-semibold text-slate-900 truncate max-w-xs">{project.nom}</span>
-      </div>
+  const statusClass =
+    computedStatus === 'Clôturé'
+      ? 'cloture'
+      : computedStatus === 'Planifié'
+      ? 'planifie'
+      : 'encours';
 
+  return (
+    <div className="client-stack">
       {/* ── 1. EN-TÊTE ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-50 to-blue-100 border border-sky-200 text-sky-700 font-bold text-2xl flex items-center justify-center flex-shrink-0 shadow-inner">
-            {initialLetter}
-          </div>
+      <div className="client-card client-detail-head">
+        <div className="client-detail-identity">
+          <div className="client-project-avatar">{initialLetter}</div>
           <div>
-            <div className="flex items-center gap-2.5">
-              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                {project.code || `PRJ-00${project.id}`}
-              </span>
-              <span className="text-slate-300">·</span>
-              <span
-                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                  computedStatus === 'Clôturé'
-                    ? 'bg-slate-100 text-slate-700'
-                    : computedStatus === 'Planifié'
-                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                }`}
-              >
-                ● {computedStatus}
-              </span>
+            <div className="client-project-code" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span>{project.code || `PRJ-00${project.id}`}</span>
+              <span className={`client-status-pill ${statusClass}`}>● {computedStatus}</span>
             </div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900 m-0 mt-0.5">{project.nom}</h1>
-            <p className="text-xs text-slate-500 m-0 mt-1">
-              {clientName} · <span className="text-slate-700 font-medium">Votre interlocuteur : {interlocuteurName}</span>
+            <h1 className="client-project-title">{project.nom}</h1>
+            <p className="client-project-sub">
+              {clientName} · <strong>Votre interlocuteur : {interlocuteurName}</strong>
             </p>
           </div>
         </div>
 
         {/* Action Header : Envoyer un message */}
-        <div className="flex items-center gap-3">
+        <div>
           <button
             type="button"
             onClick={() => setActiveTab('messages')}
-            className="px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs transition-colors flex items-center gap-2 shadow-sm"
+            className="client-btn-primary"
           >
-            <Icon name="chat" size={15} />
+            <Icon name="message" size={15} />
             <span>Envoyer un message</span>
           </button>
         </div>
@@ -402,7 +383,7 @@ export default function ClientProjectDetail({
 
       {/* ── 2. ONGLETS DE NAVIGATION ── */}
       {/* Avancement | Tâches | Réunions | Messages | Documents */}
-      <nav className="flex items-center gap-1 border-b border-slate-200 bg-white px-2 rounded-t-xl pt-2">
+      <nav className="client-tabs">
         {[
           { id: 'avancement', label: 'Avancement' },
           { id: 'taches', label: `Tâches (${allTasks.length})` },
@@ -418,24 +399,16 @@ export default function ClientProjectDetail({
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-3 text-xs font-semibold rounded-t-lg transition-all relative flex items-center gap-2 ${
-              activeTab === tab.id
-                ? 'text-sky-600 border-b-2 border-sky-600 bg-sky-50/40'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
+            className={`client-tab ${activeTab === tab.id ? 'active' : ''}`}
           >
             <span>{tab.label}</span>
-            {tab.badge && (
-              <span className="w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
-                {tab.badge}
-              </span>
-            )}
+            {tab.badge && <span className="client-tab-badge">{tab.badge}</span>}
           </button>
         ))}
       </nav>
 
       {/* ── CONTENU DES ONGLETS ── */}
-      <div>
+      <div className="client-stack">
         {activeTab === 'avancement' && (
           <AvancementTab
             project={project}
@@ -503,37 +476,49 @@ export default function ClientProjectDetail({
 
       {/* ── MODAL VALIDATION / REJET ÉTAPE ── */}
       {isDecisionModalOpen && selectedStepForDecision && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-2">
-              {decisionAction === 'APPROUVER' ? 'Valider cette étape' : 'Refuser cette étape'}
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Étape concernée : <strong className="text-slate-800">{selectedStepForDecision.nom}</strong>
-            </p>
-
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-slate-700">
-                Commentaire / Justification {decisionAction === 'REJETER' && '*'}
-              </label>
-              <textarea
-                rows={3}
-                value={decisionComment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder={
-                  decisionAction === 'APPROUVER'
-                    ? 'Commentaire optionnel de validation...'
-                    : 'Indiquez la raison du refus pour votre interlocuteur...'
-                }
-                className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
+        <div className="client-modal-backdrop" onClick={() => setIsDecisionModalOpen(false)}>
+          <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="client-modal-header">
+              <h3 className="client-modal-title">
+                {decisionAction === 'APPROUVER' ? 'Valider cette étape' : 'Refuser cette étape'}
+              </h3>
+              <button
+                type="button"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
+                onClick={() => setIsDecisionModalOpen(false)}
+              >
+                ✕
+              </button>
             </div>
 
-            <div className="flex justify-end gap-2 mt-5">
+            <div className="client-modal-body">
+              <p className="client-project-sub" style={{ margin: 0 }}>
+                Étape concernée : <strong>{selectedStepForDecision.nom}</strong>
+              </p>
+
+              <div className="client-form-group">
+                <label className="client-form-label">
+                  Commentaire / Justification {decisionAction === 'REJETER' && '*'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={decisionComment}
+                  onChange={(e) => setDecisionComment(e.target.value)}
+                  placeholder={
+                    decisionAction === 'APPROUVER'
+                      ? 'Commentaire optionnel de validation...'
+                      : 'Indiquez la raison du refus pour votre interlocuteur...'
+                  }
+                  className="client-form-textarea"
+                />
+              </div>
+            </div>
+
+            <div className="client-modal-footer">
               <button
                 type="button"
                 onClick={() => setIsDecisionModalOpen(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                className="client-btn-secondary"
               >
                 Annuler
               </button>
@@ -541,11 +526,8 @@ export default function ClientProjectDetail({
                 type="button"
                 disabled={isSubmittingDecision}
                 onClick={handleSubmitDecision}
-                className={`px-4 py-2 text-xs font-semibold rounded-lg text-white shadow-sm transition-colors ${
-                  decisionAction === 'APPROUVER'
-                    ? 'bg-sky-600 hover:bg-sky-700'
-                    : 'bg-rose-600 hover:bg-rose-700'
-                }`}
+                className="client-btn-primary"
+                style={decisionAction === 'APPROUVER' ? undefined : { background: '#e11d48' }}
               >
                 {isSubmittingDecision ? 'Enregistrement...' : 'Confirmer'}
               </button>
