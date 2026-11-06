@@ -49,7 +49,10 @@ public class OverviewService {
                 .toList();
 
         long enCours = projects.stream()
-                .filter(p -> p.getStatut() != null && p.getStatut().toLowerCase(Locale.ROOT).contains("cours"))
+                .filter(p -> {
+                    String s = p.getStatut() != null ? p.getStatut().toUpperCase(Locale.ROOT) : "";
+                    return s.contains("ACTIF") || s.contains("COURS");
+                })
                 .count();
 
         List<String> alertes = new ArrayList<>();
@@ -57,10 +60,10 @@ public class OverviewService {
             alertes.add("Aucun projet ne vous est encore assigné.");
         }
         long aValider = projects.stream()
-                .filter(p -> p.getStatut() != null && p.getStatut().toLowerCase(Locale.ROOT).contains("valid"))
-                .count();
+                .mapToLong(p -> p.getSujetsEnAttente() != null ? p.getSujetsEnAttente() : 0)
+                .sum();
         if (aValider > 0) {
-            alertes.add(aValider + " projet(s) en attente de validation.");
+            alertes.add(aValider + " sujet(s) d'échange en attente de validation.");
         }
         long soon = upcoming.stream()
                 .filter(r -> r.getDateDebut() != null && r.getDateDebut().isBefore(now.plusHours(48)))

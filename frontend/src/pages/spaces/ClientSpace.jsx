@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import ClientSidebar from '../../components/ClientSidebar';
-import ProjectDetailPage from '../projects/ProjectDetailPage';
+import ClientProjectDetail from '../projects/client/ClientProjectDetail';
+import ClientAddRequestForm from '../../components/ClientAddRequestForm';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -24,7 +25,7 @@ function mapReunion(r, userId) {
     month,
     time: `${startTime} - ${endTime}`,
     titre: r.titre,
-    subtitle: `${r.projetNom || 'Projet'} - Volet client`,
+    subtitle: r.projetNom || 'Projet',
     participantInit: (r.auteurNom?.[0] || 'C').toUpperCase(),
     participantNom: r.auteurNom || 'Manager CBE',
     statut: r.statut || 'PLANIFIEE',
@@ -74,13 +75,20 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
+  const [ajoutOrigin, setAjoutOrigin] = useState('projets');
   const [notifOpen, setNotifOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Filters & View mode
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Tous');
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [viewMode, setViewMode] = useState('grid');
+
+  // Filtres de la page « Mes demandes »
+  const [demandeTypeFilter, setDemandeTypeFilter] = useState('TOUS');
+  const [demandeStatusFilter, setDemandeStatusFilter] = useState('TOUS');
+  const [expandedDemandeId, setExpandedDemandeId] = useState(null);
 
   // Calendar state
   const today = new Date();
@@ -90,7 +98,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   // Modals
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
-  const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Meeting form
@@ -104,14 +111,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   });
   const [submittingMeeting, setSubmittingMeeting] = useState(false);
 
-  // Project request form
-  const [requestData, setRequestData] = useState({
-    titre: '',
-    description: '',
-    besoin: 'TRANSFORMATION_DIGITALE',
-    echeanceSouhaitee: '',
-  });
-  const [requestSent, setRequestSent] = useState(false);
+  // Profile form
   const [profileData, setProfileData] = useState({
     prenom: user?.prenom || '',
     nom: user?.nom || '',
@@ -255,36 +255,28 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     }
   };
 
-  const handleSendProjectRequest = async (e) => {
-    e.preventDefault();
-    if (!requestData.titre.trim()) {
-      alert('Veuillez renseigner l’intitulé du projet.');
-      return;
-    }
-    try {
-      setRequestSent(true);
-      await api.post('/demandes', {
-        titre: requestData.titre.trim(),
-        description: requestData.description.trim(),
-        besoin: requestData.besoin,
-        echeanceSouhaitee: requestData.echeanceSouhaitee || null,
-      });
-      setIsRequestModalOpen(false);
-      setRequestData({ titre: '', description: '', besoin: 'TRANSFORMATION_DIGITALE', echeanceSouhaitee: '' });
-      await fetchClientDemandes();
-      await fetchNotifications();
-      setActiveTab('demandes');
-    } catch (err) {
-      console.error('Erreur envoi demande:', err);
-      alert(err.response?.data?.error || 'Impossible de transmettre la demande.');
-    } finally {
-      setRequestSent(false);
-    }
-  };
-
   const handleProjectUpdated = useCallback((updated) => {
-    setSelectedProject(updated);
+    // Une réponse réseau tardive du détail ne doit pas le rouvrir après
+    // une navigation vers un autre onglet.
+    setSelectedProject((current) => (
+      current && String(current.id) === String(updated.id) ? updated : current
+    ));
     setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  }, []);
+
+  // Ouvre la page complète « Nouvelle demande » (réservée aux nouveaux projets)
+  // en mémorisant la page d'origine pour le bouton Annuler.
+  const openNewProjectRequest = useCallback((origin) => {
+    setAjoutOrigin(origin);
+    setSelectedProject(null);
+    setActiveTab('ajout');
+  }, []);
+
+  // Navigation par état : un clic dans la sidebar ferme le détail projet
+  // et affiche la page choisie (pas de React Router).
+  const handleSelectTab = useCallback((tab) => {
+    setSelectedProject(null);
+    setActiveTab(tab);
   }, []);
 
   const handleRespondMeeting = async (meetingId, reponse) => {
@@ -383,14 +375,24 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
       const normStatut = (p.statut || '').toUpperCase();
       let matchStatus = true;
-      if (statusFilter === 'En cours') matchStatus = normStatut === 'EN_COURS';
-      if (statusFilter === 'À valider') matchStatus = normStatut === 'A_VALIDER' || normStatut === 'EN_ATTENTE';
-      if (statusFilter === 'En retard') matchStatus = normStatut === 'EN_RETARD';
-      if (statusFilter === 'Clôturé') matchStatus = normStatut === 'CLOTURE' || normStatut === 'TERMINE';
+      if (statusFilter === 'Actif' || statusFilter === 'En cours') matchStatus = normStatut === 'ACTIF' || normStatut === 'EN_COURS';
+      if (statusFilter === 'En pause') matchStatus = normStatut === 'EN_PAUSE';
+      if (statusFilter === 'Archivé' || statusFilter === 'Clôturé') matchStatus = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(normStatut);
 
       return matchSearch && matchStatus;
     });
   }, [projects, search, statusFilter]);
+
+  // ── « Mes demandes » : filtrage par type et par statut ──────────
+  const filteredDemandes = useMemo(() => {
+    return demandes.filter((d) => {
+      const type = d.type || 'NOUVEAU_PROJET';
+      const typeOk = demandeTypeFilter === 'TOUS' || type === demandeTypeFilter;
+      const statut = (d.statut || 'EN_ATTENTE').toUpperCase();
+      const statutOk = demandeStatusFilter === 'TOUS' || statut === demandeStatusFilter;
+      return typeOk && statutOk;
+    });
+  }, [demandes, demandeTypeFilter, demandeStatusFilter]);
 
   // ── KPI: steps waiting for client validation ────────────────────
   const stepsToValidate = useMemo(() => {
@@ -399,7 +401,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       (p.volets || []).forEach((v) => {
         if (v.type === 'CLIENT') {
           (v.etapes || []).forEach((e) => {
-            if (e.statut === 'EN_COURS' && e.roleAutorise === 'CLIENT') count++;
+            if (e.statut === 'EN_ATTENTE_VALIDATION' && (e.roleAutorise === 'CLIENT' || !e.roleAutorise)) count++;
           });
         }
       });
@@ -463,10 +465,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   // ── Status badge helpers ────────────────────────────────────────
   function getStatusBadge(statut) {
     const norm = (statut || '').toUpperCase();
-    if (norm === 'A_VALIDER' || norm === 'EN_ATTENTE') return { cls: 'avalider', label: '• À valider' };
-    if (norm === 'EN_RETARD') return { cls: 'enretard', label: '• En retard' };
-    if (norm === 'CLOTURE' || norm === 'TERMINE') return { cls: 'cloture', label: '• Clôturé' };
-    return { cls: 'encours', label: '• En cours' };
+    if (norm === 'EN_PAUSE') return { cls: 'avalider', label: '• En pause' };
+    if (norm === 'ARCHIVE' || norm === 'CLOTURE' || norm === 'TERMINE') return { cls: 'cloture', label: '• Archivé' };
+    return { cls: 'encours', label: '• Actif' };
   }
 
   const INITIAL_COLORS = {
@@ -503,52 +504,76 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     return INITIAL_COLORS[c] || { bg: '#eff6ff', color: '#0284c7' };
   }
 
-  const BESOIN_LABELS = {
-    TRANSFORMATION_DIGITALE: 'Transformation Digitale & Cloud',
-    AUDIT_SECURITE: 'Audit & Sécurité des Systèmes',
-    APPLICATION: 'Développement Applicatif',
-    ERP_INTEGRATION: 'Intégration ERP & Métier',
-  };
+  // Libellé neutre : aucune terminologie métier visible côté client.
+  function demandeTypeLabel(type) {
+    return type === 'EVOLUTION' ? "Demande d'évolution" : 'Demande de projet';
+  }
 
   function getDemandeStatus(statut) {
     const s = (statut || '').toUpperCase();
+    if (s === 'CONVERTIE' || s === 'CONVERTIE_EN_PROJET') return { cls: 'acceptee', label: 'Convertie en projet' };
     if (s === 'ACCEPTEE') return { cls: 'acceptee', label: 'Acceptée' };
     if (s === 'REFUSEE') return { cls: 'refusee', label: 'Refusée' };
+    if (s === 'REUNION_PLANIFIEE' || s === 'REUNION_FIXEE') return { cls: 'attente', label: 'Réunion planifiée' };
     return { cls: 'attente', label: 'En attente' };
   }
 
   return (
     <div className="client-space-layout">
       {/* ── Left Sidebar ─────────────────────────────────────── */}
-      <ClientSidebar activeTab={activeTab} onSelectTab={setActiveTab} onLogout={onLogout} />
+      <ClientSidebar
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onLogout={onLogout}
+        mobileOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
       {/* ── Main Content ─────────────────────────────────────── */}
       <div className="client-space-main">
-        {selectedProject ? (
-          <ProjectDetailPage
-            project={selectedProject}
-            currentUser={user}
-            onBack={() => {
-              setSelectedProject(null);
-              fetchClientProjects();
-            }}
-            onProjectUpdated={handleProjectUpdated}
-          />
-        ) : (
-        <>
         {/* ── Topbar ────────────────────────────────────────── */}
         <header className="client-topbar">
-          <div className="client-topbar-breadcrumb">
-            <span className="client-crumb-root">Espace Client</span>
-            <span className="client-crumb-sep">&gt;</span>
-            <span className="client-crumb-current">
-              {activeTab === 'projets' && 'Projets'}
-              {activeTab === 'reunions' && 'Réunions'}
-              {activeTab === 'demandes' && 'Demandes'}
-              {activeTab === 'documents' && 'Documents'}
-              {activeTab === 'overview' && "Vue d'ensemble"}
-              {activeTab === 'settings' && 'Paramètres'}
-            </span>
+          <div className="client-topbar-left">
+            <button
+              type="button"
+              className="client-topbar-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Ouvrir le menu"
+            >
+              <Icon name="menu" size={20} />
+            </button>
+            <div className="client-topbar-breadcrumb">
+            {selectedProject ? (
+              <>
+                <button
+                  type="button"
+                  className="client-crumb-link"
+                  onClick={() => {
+                    setSelectedProject(null);
+                    fetchClientProjects();
+                  }}
+                >
+                  Mes Projets
+                </button>
+                <span className="client-crumb-sep">&gt;</span>
+                <span className="client-crumb-current">{selectedProject.nom}</span>
+              </>
+            ) : (
+              <>
+                <span className="client-crumb-root">Espace Client</span>
+                <span className="client-crumb-sep">&gt;</span>
+                <span className="client-crumb-current">
+                  {activeTab === 'projets' && 'Projets'}
+                  {activeTab === 'reunions' && 'Réunions'}
+                  {activeTab === 'demandes' && 'Mes demandes'}
+                  {activeTab === 'documents' && 'Documents'}
+                  {activeTab === 'overview' && "Vue d'ensemble"}
+                  {(activeTab === 'profil' || activeTab === 'settings') && 'Profil'}
+                  {activeTab === 'ajout' && "Nouvelle demande"}
+                </span>
+              </>
+            )}
+            </div>
           </div>
 
           <div className="client-topbar-actions">
@@ -614,7 +639,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <button
                     type="button"
                     className="client-menu-item"
-                    onClick={() => { setActiveTab('settings'); setUserMenuOpen(false); }}
+                    onClick={() => { setActiveTab('profil'); setUserMenuOpen(false); }}
                   >
                     <Icon name="user" size={15} />
                     <span>Mon profil</span>
@@ -640,6 +665,19 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
         {/* ── Content ───────────────────────────────────────── */}
         <main className="client-content-view">
+          {selectedProject ? (
+            <ClientProjectDetail
+              project={selectedProject}
+              currentUser={user}
+              onBack={() => {
+                setSelectedProject(null);
+                fetchClientProjects();
+              }}
+              onProjectUpdated={handleProjectUpdated}
+              onEvolutionCreated={fetchClientDemandes}
+            />
+          ) : (
+            <>
 
           {/* ====================================================
               TAB: PROJETS
@@ -651,10 +689,10 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h1 className="client-page-title">Mes Projets</h1>
                   <p className="client-page-subtitle">
-                    Suivez l'avancement de vos projets et validez vos étapes de workflow.
+                    Suivez l'avancement de vos projets et validez les étapes qui vous sont soumises.
                   </p>
                 </div>
-                <button type="button" className="client-btn-primary" onClick={() => setIsRequestModalOpen(true)}>
+                <button type="button" className="client-btn-primary" onClick={() => openNewProjectRequest('projets')}>
                   <Icon name="plus" size={16} />
                   <span>Demander un projet</span>
                 </button>
@@ -686,7 +724,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
                   {showFilterMenu && (
                     <div className="client-filter-dropdown-menu">
-                      {['Tous', 'En cours', 'À valider', 'En retard', 'Clôturé'].map((status) => (
+                      {['Tous', 'Actif', 'En pause', 'Archivé'].map((status) => (
                         <button
                           key={status}
                           type="button"
@@ -785,8 +823,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                         <div className="client-prj-card-footer">
                           <div className="client-prj-footer-left">
                             <div className="client-prj-footer-item">
-                              <Icon name="check" size={14} />
-                              <span>{p.tachesCount ?? 0} tâche{(p.tachesCount ?? 0) !== 1 ? 's' : ''}</span>
+                              <Icon name="folder" size={14} />
+                              <span>Accéder au projet</span>
                             </div>
                           </div>
                           <span className="client-prj-footer-arrow">
@@ -819,39 +857,14 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   </div>
                   <h4>Aucun projet actif</h4>
                   <p>
-                    Votre manager CBE créera votre volet dès le démarrage de votre mission.<br />
+                    Votre manager CBE créera votre espace projet dès le démarrage de votre mission.<br />
                     Vous pouvez également soumettre une demande d'accompagnement.
                   </p>
-                  <button type="button" className="client-btn-primary" onClick={() => setIsRequestModalOpen(true)}>
+                  <button type="button" className="client-btn-primary" onClick={() => openNewProjectRequest('projets')}>
                     <Icon name="plus" size={15} />
                     <span>Soumettre une demande</span>
                   </button>
                 </div>
-              )}
-
-              {demandes.length > 0 && (
-                <section className="client-demandes-preview">
-                  <div className="client-demandes-preview-head">
-                    <h2>Mes demandes</h2>
-                    <button type="button" className="client-btn-filter" onClick={() => setActiveTab('demandes')}>
-                      Voir la liste
-                    </button>
-                  </div>
-                  <div className="client-demandes-list">
-                    {demandes.slice(0, 3).map((d) => {
-                      const st = getDemandeStatus(d.statut);
-                      return (
-                        <div key={d.id} className="client-demande-card">
-                          <div>
-                            <h3>{d.titre}</h3>
-                            <p>{BESOIN_LABELS[d.besoin] || d.besoin || 'Accompagnement CBE'}</p>
-                          </div>
-                          <span className={`client-demande-status ${st.cls}`}>{st.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
               )}
             </>
           )}
@@ -871,7 +884,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 </div>
                 <button type="button" className="client-btn-primary" onClick={() => setIsMeetingModalOpen(true)}>
                   <Icon name="plus" size={16} />
-                  <span>+ Planifier une réunion</span>
+                  <span>Planifier une réunion</span>
                 </button>
               </div>
 
@@ -1097,7 +1110,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     Suivez les demandes d'accompagnement transmises à votre équipe CBE.
                   </p>
                 </div>
-                <button type="button" className="client-btn-primary" onClick={() => setIsRequestModalOpen(true)}>
+                <button type="button" className="client-btn-primary" onClick={() => openNewProjectRequest('demandes')}>
                   <Icon name="plus" size={16} />
                   <span>Nouvelle demande</span>
                 </button>
@@ -1108,39 +1121,156 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <div className="client-loading-spinner" />
                   <span>Chargement de vos demandes...</span>
                 </div>
-              ) : demandes.length > 0 ? (
-                <div className="client-demandes-list">
-                  {demandes.map((d) => {
-                    const st = getDemandeStatus(d.statut);
-                    return (
-                      <div key={d.id} className="client-demande-card">
-                        <div>
-                          <h3>{d.titre}</h3>
-                          <p>{BESOIN_LABELS[d.besoin] || d.besoin || 'Accompagnement CBE'}</p>
-                          {d.description && <p className="client-demande-desc">{d.description}</p>}
-                          <span className="client-demande-meta">
-                            {d.createdAt ? new Date(d.createdAt).toLocaleDateString('fr-FR') : ''}
-                            {d.echeanceSouhaitee ? ` · Échéance souhaitée ${d.echeanceSouhaitee}` : ''}
-                          </span>
-                        </div>
-                        <span className={`client-demande-status ${st.cls}`}>{st.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
+              ) : demandes.length === 0 ? (
                 <div className="client-empty-state">
                   <div className="client-empty-icon">
                     <Icon name="send" size={36} />
                   </div>
                   <h4>Aucune demande</h4>
                   <p>Soumettez une demande d'accompagnement pour qu'elle apparaisse ici et dans l'espace admin CBE.</p>
-                  <button type="button" className="client-btn-primary" onClick={() => setIsRequestModalOpen(true)}>
+                  <button type="button" className="client-btn-primary" onClick={() => openNewProjectRequest('demandes')}>
                     <Icon name="plus" size={15} />
                     <span>Soumettre une demande</span>
                   </button>
                 </div>
+              ) : (
+                <>
+                  {/* Filtres par type et par statut */}
+                  <div className="client-demandes-filters">
+                    <select
+                      className="client-form-select"
+                      value={demandeTypeFilter}
+                      onChange={(e) => setDemandeTypeFilter(e.target.value)}
+                      aria-label="Filtrer par type"
+                    >
+                      <option value="TOUS">Tous les types</option>
+                      <option value="NOUVEAU_PROJET">Demande de projet</option>
+                      <option value="EVOLUTION">Demande d'évolution</option>
+                    </select>
+                    <select
+                      className="client-form-select"
+                      value={demandeStatusFilter}
+                      onChange={(e) => setDemandeStatusFilter(e.target.value)}
+                      aria-label="Filtrer par statut"
+                    >
+                      <option value="TOUS">Tous les statuts</option>
+                      <option value="EN_ATTENTE">En attente</option>
+                      <option value="ACCEPTEE">Acceptée</option>
+                      <option value="REUNION_PLANIFIEE">Réunion planifiée</option>
+                      <option value="REFUSEE">Refusée</option>
+                      <option value="CONVERTIE_EN_PROJET">Convertie en projet</option>
+                    </select>
+                  </div>
+
+                  {filteredDemandes.length === 0 ? (
+                    <div className="client-empty-state">
+                      <div className="client-empty-icon">
+                        <Icon name="filter" size={36} />
+                      </div>
+                      <h4>Aucun résultat</h4>
+                      <p>Aucune demande ne correspond à ces filtres.</p>
+                      <button
+                        type="button"
+                        className="client-btn-filter"
+                        onClick={() => { setDemandeTypeFilter('TOUS'); setDemandeStatusFilter('TOUS'); }}
+                      >
+                        Réinitialiser les filtres
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="client-demandes-list">
+                      {filteredDemandes.map((d) => {
+                        const st = getDemandeStatus(d.statut);
+                        const statut = (d.statut || '').toUpperCase();
+                        const isConvertie = statut === 'CONVERTIE' || statut === 'CONVERTIE_EN_PROJET';
+                        const expanded = expandedDemandeId === d.id;
+                        return (
+                          <div key={d.id} className="client-demande-card">
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <span className="client-demande-type">{demandeTypeLabel(d.type)}</span>
+                              <h3>{d.titre}</h3>
+
+                              {expanded && (
+                                <>
+                                  {d.description && <p className="client-demande-desc">{d.description}</p>}
+                                  <span className="client-demande-meta">
+                                    {d.createdAt ? `Envoyée le ${new Date(d.createdAt).toLocaleDateString('fr-FR')}` : ''}
+                                    {d.echeanceSouhaitee ? ` · Échéance souhaitée ${d.echeanceSouhaitee}` : ''}
+                                  </span>
+                                  {statut === 'REFUSEE' && d.commentaire && (
+                                    <p className="client-demande-desc"><strong>Motif du refus :</strong> {d.commentaire}</p>
+                                  )}
+                                  {d.reunionTitre && (
+                                    <p className="client-demande-desc">
+                                      <strong>Réunion :</strong> {d.reunionTitre}
+                                      {d.reunionDateDebut ? ` · ${new Date(d.reunionDateDebut).toLocaleString('fr-FR')}` : ''}
+                                    </p>
+                                  )}
+                                  {isConvertie && d.projetCreeNom && (
+                                    <p className="client-demande-desc">
+                                      <strong>Projet créé :</strong> {d.projetCreeCode ? `[${d.projetCreeCode}] ` : ''}{d.projetCreeNom}
+                                    </p>
+                                  )}
+                                </>
+                              )}
+                            </div>
+
+                            <div className="client-demande-side">
+                              <span className={`client-demande-status ${st.cls}`}>{st.label}</span>
+                              <button
+                                type="button"
+                                className="client-btn-filter"
+                                onClick={() => setExpandedDemandeId(expanded ? null : d.id)}
+                              >
+                                {expanded ? 'Masquer' : 'Détail'}
+                              </button>
+                              {isConvertie && d.projetCreeId && (
+                                <button
+                                  type="button"
+                                  className="client-btn-filter"
+                                  onClick={() => setSelectedProject({
+                                    id: d.projetCreeId,
+                                    nom: d.projetCreeNom,
+                                    code: d.projetCreeCode,
+                                  })}
+                                >
+                                  Voir le projet
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
+            </>
+          )}
+
+          {/* ====================================================
+              TAB: DEMANDE D'AJOUT (Remplace Tâches)
+              ==================================================== */}
+          {activeTab === 'ajout' && (
+            <>
+              <div className="client-category-tag">COLLABORATION</div>
+              <div className="client-page-header-row">
+                <div>
+                  <h1 className="client-page-title">Nouvelle demande</h1>
+                  <p className="client-page-subtitle">
+                    Décrivez le nouveau projet que vous souhaitez confier à l'équipe CBE.
+                  </p>
+                </div>
+              </div>
+
+              <ClientAddRequestForm
+                onCreated={() => {
+                  fetchClientDemandes();
+                  fetchClientProjects();
+                  setActiveTab('demandes');
+                }}
+                onCancel={() => setActiveTab(ajoutOrigin)}
+              />
             </>
           )}
 
@@ -1154,7 +1284,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h1 className="client-page-title">Mes documents</h1>
                   <p className="client-page-subtitle">
-                    Consultez les fichiers de vos volets clients. Le dépôt se fait depuis le détail d’un projet.
+                    Consultez les fichiers de vos projets. Le dépôt se fait depuis le détail d’un projet.
                   </p>
                 </div>
               </div>
@@ -1167,19 +1297,21 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               ) : documents.length > 0 ? (
                 <div className="client-docs-list">
                   {documents.map((doc) => (
-                    <div key={doc.id} className="client-doc-card">
-                      <div className="client-doc-icon">
-                        <Icon name="file" size={18} />
+                    <div key={doc.id} className="client-doc-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                        <div className="client-doc-icon" style={{ background: '#eff6ff', color: '#0284c7', width: '38px', height: '38px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Icon name="file" size={20} />
+                        </div>
+                        <div className="client-doc-info">
+                          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#0f172a' }}>
+                            {doc.nom || doc.titre || 'Document'}
+                          </h3>
+                          <span style={{ fontSize: '12px', color: '#64748b' }}>
+                            {doc.projetNom ? `Projet : ${doc.projetNom}` : ''}
+                          </span>
+                        </div>
                       </div>
-                      <div className="client-doc-info">
-                        <h3>{doc.nom}</h3>
-                        <p>
-                          {doc.projetNom || 'Projet'}
-                          {doc.createdAt ? ` · ${new Date(doc.createdAt).toLocaleDateString('fr-FR')}` : ''}
-                          {` · ${formatFileSize(doc.taille)}`}
-                        </p>
-                      </div>
-                      <button type="button" className="client-btn-filter" onClick={() => handleDownloadDocument(doc)}>
+                      <button type="button" className="client-btn-filter" onClick={() => handleDownloadDocument(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                         <Icon name="download" size={14} />
                         <span>Télécharger</span>
                       </button>
@@ -1207,13 +1339,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h2>Bienvenue, {clientFullName} 👋</h2>
                   <p>
-                    Suivez en temps réel l'avancement de vos projets, validez vos étapes de workflow
+                    Suivez en temps réel vos projets, validez les étapes qui vous sont soumises
                     et collaborez en toute sécurité avec votre équipe CBE dédiée.
                   </p>
                 </div>
                 <div className="client-welcome-shield">
                   <Icon name="shield" size={16} />
-                  <span>Volet client cloisonné &amp; protégé</span>
+                  <span>Espace client sécurisé</span>
                 </div>
               </div>
 
@@ -1257,7 +1389,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   </div>
                   <div>
                     <div className="client-kpi-val">
-                      {projects.filter((p) => (p.statut || '').toUpperCase() === 'EN_COURS').length}
+                      {projects.filter((p) => ['ACTIF', 'EN_COURS'].includes((p.statut || '').toUpperCase())).length}
                     </div>
                     <div className="client-kpi-lbl">Projets en cours</div>
                   </div>
@@ -1356,16 +1488,17 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
           {/* ====================================================
               TAB: PARAMÈTRES
               ==================================================== */}
-          {activeTab === 'settings' && (
+          {(activeTab === 'profil' || activeTab === 'settings') && (
             <div style={{ maxWidth: '720px' }}>
               <div className="client-category-tag">COMPTE &amp; SÉCURITÉ</div>
-              <h1 className="client-page-title" style={{ marginBottom: '20px' }}>Paramètres du compte</h1>
+              <h1 className="client-page-title" style={{ marginBottom: '20px' }}>Mon Profil</h1>
               {settingsMessage && <div className="client-settings-ok">{settingsMessage}</div>}
 
               <form onSubmit={handleSaveProfile} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px', marginBottom: '20px' }}>
                 <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 16px 0', color: '#0f172a' }}>
-                  Informations de votre profil
+                  Informations personnelles
                 </h3>
+                <p style={{ fontSize: '13px', color: '#64748b', margin: '-10px 0 16px 0' }}>Les champs définis par l’administrateur (email, entreprise, rôle) sont en lecture seule.</p>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                   <div className="client-form-group">
                     <label className="client-form-label">Prénom</label>
@@ -1464,9 +1597,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               </form>
             </div>
           )}
+            </>
+          )}
         </main>
-        </>
-        )}
       </div>
 
       {/* ── Modal: Planifier une réunion ─────────────────────── */}
@@ -1571,89 +1704,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 </button>
                 <button type="submit" className="client-btn-primary" disabled={submittingMeeting || projects.length === 0}>
                   {submittingMeeting ? 'Planification...' : 'Confirmer la réunion'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ── Modal: Demander un projet ─────────────────────────── */}
-      {isRequestModalOpen && (
-        <div className="client-modal-backdrop" onClick={() => setIsRequestModalOpen(false)}>
-          <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="client-modal-header">
-              <h3 className="client-modal-title">Demande d'accompagnement / Nouveau projet</h3>
-              <button
-                type="button"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
-                onClick={() => setIsRequestModalOpen(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSendProjectRequest}>
-              <div className="client-modal-body">
-                <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
-                  Dans le modèle CBE, la structuration technique d'un projet est initiée par votre Manager CBE.
-                  Renseignez votre besoin ci-dessous pour lancer l'étude préliminaire.
-                </p>
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Intitulé du projet envisagé *</label>
-                  <input
-                    type="text"
-                    className="client-form-input"
-                    placeholder="Ex : Migration système comptable, Refonte SI..."
-                    value={requestData.titre}
-                    onChange={(e) => setRequestData({ ...requestData, titre: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Type d'accompagnement souhaité</label>
-                  <select
-                    className="client-form-select"
-                    value={requestData.besoin}
-                    onChange={(e) => setRequestData({ ...requestData, besoin: e.target.value })}
-                  >
-                    <option value="TRANSFORMATION_DIGITALE">Transformation Digitale &amp; Cloud</option>
-                    <option value="AUDIT_SECURITE">Audit &amp; Sécurité des Systèmes</option>
-                    <option value="APPLICATION">Développement Applicatif</option>
-                    <option value="ERP_INTEGRATION">Intégration ERP &amp; Métier</option>
-                  </select>
-                </div>
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Échéance cible souhaitée</label>
-                  <input
-                    type="date"
-                    className="client-form-input"
-                    value={requestData.echeanceSouhaitee}
-                    onChange={(e) => setRequestData({ ...requestData, echeanceSouhaitee: e.target.value })}
-                  />
-                </div>
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Description des objectifs</label>
-                  <textarea
-                    className="client-form-textarea"
-                    rows={3}
-                    placeholder="Décrivez les enjeux et le périmètre attendu..."
-                    value={requestData.description}
-                    onChange={(e) => setRequestData({ ...requestData, description: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="client-modal-footer">
-                <button type="button" className="client-btn-secondary" onClick={() => setIsRequestModalOpen(false)}>
-                  Annuler
-                </button>
-                <button type="submit" className="client-btn-primary" disabled={requestSent}>
-                  {requestSent ? 'Transmission en cours...' : 'Transmettre la demande à CBE'}
                 </button>
               </div>
             </form>

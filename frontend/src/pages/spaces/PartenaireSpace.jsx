@@ -89,7 +89,7 @@ export default function PartenaireSpace({ user, onLogout }) {
           <div className="partner-welcome-text">
             <h2>Bienvenue, {user?.prenom || 'Cher Partenaire'} 👋</h2>
             <p>
-              Consultez vos volets techniques assignés, suivez l'avancement de vos livrables,
+              Consultez vos volets techniques, échangez sur les sujets ouverts,
               et collaborez en toute étanchéité avec l'équipe CBE (RG-06 Cloisonnement strict).
             </p>
           </div>
@@ -103,7 +103,7 @@ export default function PartenaireSpace({ user, onLogout }) {
         <div className="partner-section-header">
           <div>
             <h3>Mes Volets Partenaires ({projects.length})</h3>
-            <p>Sélectionnez un projet pour ouvrir votre volet dédié, gérer vos tâches et franchir vos étapes de workflow</p>
+            <p>Sélectionnez un projet pour ouvrir votre volet dédié, échanger sur les sujets et demander une révision si besoin</p>
           </div>
         </div>
 
@@ -129,7 +129,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                       <h4 className="partner-prj-title">{p.nom}</h4>
                     </div>
                     <span className="partner-prj-status-pill">
-                      {p.statut || 'EN COURS'}
+                      {p.statut === 'EN_PAUSE' ? 'En pause' : (p.statut === 'ARCHIVE' || p.statut === 'CLOTURE') ? 'Archivé' : 'Actif'}
                     </span>
                   </div>
 
@@ -151,7 +151,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                   {/* Progress bar */}
                   <div className="partner-prj-progress">
                     <div className="partner-prj-progress-head">
-                      <span>Progression de votre volet</span>
+                      <span>Sujets approuvés</span>
                       <strong>{p.avancement || 0}%</strong>
                     </div>
                     <div className="partner-progress-track">

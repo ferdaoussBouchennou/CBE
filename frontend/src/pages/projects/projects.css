@@ -506,6 +506,16 @@
   color: #64748b;
 }
 
+.prj-status-archive {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.prj-status-actif {
+  background: #e0f2fe;
+  color: #0284c7;
+}
+
 /* Card Metadata Grid */
 .prj-card-meta-grid {
   display: grid;

@@ -52,7 +52,7 @@ public class Projet {
 
     @Column(nullable = false, length = 50)
     @Builder.Default
-    private String statut = "EN_COURS";
+    private String statut = "ACTIF";
 
     @Column(name = "date_debut")
     private LocalDate dateDebut;

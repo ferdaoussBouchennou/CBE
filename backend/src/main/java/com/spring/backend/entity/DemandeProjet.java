@@ -45,6 +45,21 @@ public class DemandeProjet {
     @Builder.Default
     private String statut = "EN_ATTENTE";
 
+    /** NOUVEAU_PROJET (défaut) ou EVOLUTION : une évolution est rattachée à un projet existant. */
+    @Column(length = 30)
+    @Builder.Default
+    private String type = "NOUVEAU_PROJET";
+
+    /** Projet concerné par la demande (uniquement pour le type EVOLUTION). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "projet_id")
+    private Projet projet;
+
+    /** Projet issu de la conversion de cette demande (uniquement pour le type NOUVEAU_PROJET converti). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "projet_cree_id")
+    private Projet projetCree;
+
     @Column(columnDefinition = "TEXT")
     private String commentaire;
 

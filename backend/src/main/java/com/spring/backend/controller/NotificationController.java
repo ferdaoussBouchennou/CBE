@@ -36,6 +36,45 @@ public class NotificationController {
         }
     }
 
+    @PatchMapping("/{id}/lu")
+    public ResponseEntity<?> marquerLu(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            notificationService.marquerLu(user, id);
+            return ResponseEntity.ok(Map.of("message", "Notification marquée comme lue."));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur lors du marquage de la notification."));
+        }
+    }
+
+    @PatchMapping("/lu")
+    public ResponseEntity<?> marquerToutLu(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            int total = notificationService.marquerToutLu(user);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Notifications marquées comme lues.",
+                    "total", total));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur lors du marquage des notifications."));
+        }
+    }
+
     private Utilisateur resolveUser(Utilisateur principal, String authHeader) {
         if (principal != null) return principal;
         if (authHeader != null && authHeader.startsWith("Bearer ")) {

@@ -215,24 +215,22 @@ public class WorkflowModeleService {
             throw new SecurityException("Accès non autorisé à ce volet de projet.");
         }
 
-        // Supprime les étapes actuelles du volet
-        if (volet.getEtapes() != null && !volet.getEtapes().isEmpty()) {
-            workflowEtapeRepository.deleteAll(volet.getEtapes());
-            volet.getEtapes().clear();
-        }
+        int nextOrdre = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(voletId).stream()
+                .mapToInt(e -> e.getOrdre() != null ? e.getOrdre() : 0)
+                .max()
+                .orElse(0);
 
-        // Crée les nouvelles étapes à partir du modèle
         List<WorkflowModeleDto.EtapeModele> etapesModele = parseEtapes(modele.getEtapes());
         for (int i = 0; i < etapesModele.size(); i++) {
             WorkflowModeleDto.EtapeModele em = etapesModele.get(i);
             WorkflowEtape etape = WorkflowEtape.builder()
                     .volet(volet)
-                    .ordre(em.getOrdre() != null ? em.getOrdre() : (i + 1))
-                    .nom(em.getNom() != null ? em.getNom() : ("Étape " + (i + 1)))
+                    .ordre(nextOrdre + i + 1)
+                    .nom(em.getNom() != null ? em.getNom() : ("Sujet " + (nextOrdre + i + 1)))
                     .roleAutorise(em.getRoleAutorise() != null ? em.getRoleAutorise() : "ENTREPRISE")
-                    .actionsPossibles(em.getActionsPossibles() != null ? em.getActionsPossibles() : "APPROUVER,REJETER")
+                    .actionsPossibles(em.getActionsPossibles() != null ? em.getActionsPossibles() : "APPROUVER,ROUVRIR")
                     .conditionsPassage(em.getConditionsPassage())
-                    .statut("A_VENIR")
+                    .statut("EN_COURS")
                     .build();
             workflowEtapeRepository.save(etape);
         }

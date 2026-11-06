@@ -11,8 +11,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class StepDecisionRequest {
-    @NotBlank(message = "L'action est requise (APPROUVER, REJETER, MODIFIER)")
+    @NotBlank(message = "L'action est requise (MESSAGE, SOUMETTRE_VALIDATION, APPROUVER, REFUSER, ROUVRIR, RENVOYER)")
     private String action;
 
     private String commentaire;
+
+    private Long cibleStepId;
 }

@@ -34,6 +34,8 @@ public class ReunionController {
             Utilisateur user = resolveUser(principal, authHeader);
             ReunionResponse response = reunionService.createReunion(user, request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -65,6 +67,8 @@ public class ReunionController {
             Utilisateur user = resolveUser(principal, authHeader);
             List<ReunionResponse> list = reunionService.getReunionsByProject(user, projetId);
             return ResponseEntity.ok(list);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -100,6 +104,8 @@ public class ReunionController {
             Utilisateur user = resolveUser(principal, authHeader);
             ReunionResponse response = reunionService.updateReunion(user, id, request);
             return ResponseEntity.ok(response);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -117,6 +123,8 @@ public class ReunionController {
             Utilisateur user = resolveUser(principal, authHeader);
             reunionService.deleteReunion(user, id);
             return ResponseEntity.ok(Map.of("message", "Réunion annulée avec succès."));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -136,6 +144,8 @@ public class ReunionController {
             String reponse = body.get("reponse"); // ACCEPTE or REFUSE
             ReunionResponse response = reunionService.repondreInvitation(user, id, reponse);
             return ResponseEntity.ok(response);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

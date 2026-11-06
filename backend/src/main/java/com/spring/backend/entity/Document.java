@@ -32,6 +32,9 @@ public class Document {
     @JoinColumn(name = "tache_id")
     private Tache tache;
 
+    @Column(name = "sujet_id")
+    private Long sujetId;
+
     @Column(nullable = false, length = 255)
     private String nom;
 

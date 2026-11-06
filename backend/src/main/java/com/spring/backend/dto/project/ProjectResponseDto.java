@@ -38,6 +38,9 @@ public class ProjectResponseDto {
 
     private Integer tachesCount;
     private Integer messagesCount;
+    private Integer sujetsTotal;
+    private Integer sujetsApprouves;
+    private Integer sujetsEnAttente;
 
     @Builder.Default
     private List<VoletDto> volets = new ArrayList<>();

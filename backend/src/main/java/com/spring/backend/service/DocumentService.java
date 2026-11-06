@@ -2,12 +2,16 @@ package com.spring.backend.service;
 
 import com.spring.backend.dto.document.DocumentResponse;
 import com.spring.backend.entity.Document;
+import com.spring.backend.entity.EchangeEvenement;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
+import com.spring.backend.entity.WorkflowEtape;
 import com.spring.backend.repository.DocumentRepository;
+import com.spring.backend.repository.EchangeEvenementRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.VoletRepository;
+import com.spring.backend.repository.WorkflowEtapeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +39,8 @@ public class DocumentService {
     private final DocumentRepository documentRepository;
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
+    private final WorkflowEtapeRepository workflowEtapeRepository;
+    private final EchangeEvenementRepository echangeEvenementRepository;
     private final JournalAuditService auditService;
 
     @Value("${app.upload.dir:uploads/documents}")
@@ -42,8 +48,12 @@ public class DocumentService {
 
     @Transactional
     public DocumentResponse upload(Utilisateur currentUser, Long projetId, Long voletId, Long tacheId,
-                                   MultipartFile file) throws IOException {
+                                   Long sujetId, MultipartFile file) throws IOException {
         Projet projet = requireProjectAccess(currentUser, projetId);
+
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) && isProjetCloture(projet)) {
+            throw new SecurityException("Le projet est clôturé, dépôt impossible.");
+        }
 
         // Create upload directory
         Path uploadPath = Paths.get(uploadDir, String.valueOf(projetId));
@@ -68,8 +78,28 @@ public class DocumentService {
             Volet volet = voletRepository.findById(voletId).orElse(null);
             doc.setVolet(volet);
         }
+        if (sujetId != null) {
+            doc.setSujetId(sujetId);
+        }
 
         doc = documentRepository.save(doc);
+
+        if (sujetId != null) {
+            WorkflowEtape sujet = workflowEtapeRepository.findById(sujetId).orElse(null);
+            if (sujet != null && !"VALIDEE".equalsIgnoreCase(sujet.getStatut())) {
+                Volet volet = sujet.getVolet();
+                echangeEvenementRepository.save(EchangeEvenement.builder()
+                        .sujet(sujet)
+                        .volet(volet)
+                        .projet(projet)
+                        .auteur(currentUser)
+                        .type("DOCUMENT_DEPOSE")
+                        .contenu("Dépôt du document « " + originalName + " »")
+                        .statutApres(sujet.getStatut())
+                        .documentId(doc.getId())
+                        .build());
+            }
+        }
 
         auditService.logAction(currentUser.getEntreprise().getId(), currentUser.getId(),
                 projetId, voletId, "UPLOAD", "DOCUMENT", doc.getId(),
@@ -123,6 +153,15 @@ public class DocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Document introuvable."));
         requireDocumentAccess(currentUser, doc);
 
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            if (doc.getDeposePar() == null || !doc.getDeposePar().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Vous ne pouvez supprimer que vos propres documents.");
+            }
+            if (isProjetCloture(doc.getProjet())) {
+                throw new SecurityException("Le projet est clôturé, suppression impossible.");
+            }
+        }
+
         doc.setSupprime(true);
         documentRepository.save(doc);
 
@@ -135,7 +174,7 @@ public class DocumentService {
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
             return projetRepository.findById(projetId)
                     .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
-                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+                    .orElseThrow(() -> new SecurityException("Accès non autorisé à ce projet."));
         }
         return projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
@@ -147,13 +186,19 @@ public class DocumentService {
             boolean owner = projet.getClient() != null && projet.getClient().getId().equals(currentUser.getId());
             boolean clientVolet = doc.getVolet() == null || "CLIENT".equalsIgnoreCase(doc.getVolet().getType());
             if (!owner || !clientVolet) {
-                throw new IllegalStateException("Accès non autorisé.");
+                throw new SecurityException("Accès non autorisé.");
             }
             return;
         }
         if (!projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
             throw new IllegalStateException("Accès non autorisé.");
         }
+    }
+
+    private boolean isProjetCloture(Projet projet) {
+        if (projet == null || projet.getStatut() == null) return false;
+        String statut = projet.getStatut();
+        return "CLOTURE".equalsIgnoreCase(statut) || "TERMINE".equalsIgnoreCase(statut);
     }
 
     private DocumentResponse toResponse(Document d) {

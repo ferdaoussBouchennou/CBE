@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -22,4 +25,6 @@ public class StepDto {
     private String decisionCommentaire;
     private String decisionParNom;
     private String decisionAt;
+    @Builder.Default
+    private List<EchangeEvenementDto> evenements = new ArrayList<>();
 }
