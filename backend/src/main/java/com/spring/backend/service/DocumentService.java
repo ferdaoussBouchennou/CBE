@@ -51,6 +51,10 @@ public class DocumentService {
                                    Long sujetId, MultipartFile file) throws IOException {
         Projet projet = requireProjectAccess(currentUser, projetId);
 
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) && isProjetCloture(projet)) {
+            throw new SecurityException("Le projet est clôturé, dépôt impossible.");
+        }
+
         // Create upload directory
         Path uploadPath = Paths.get(uploadDir, String.valueOf(projetId));
         Files.createDirectories(uploadPath);
@@ -149,6 +153,15 @@ public class DocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Document introuvable."));
         requireDocumentAccess(currentUser, doc);
 
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            if (doc.getDeposePar() == null || !doc.getDeposePar().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Vous ne pouvez supprimer que vos propres documents.");
+            }
+            if (isProjetCloture(doc.getProjet())) {
+                throw new SecurityException("Le projet est clôturé, suppression impossible.");
+            }
+        }
+
         doc.setSupprime(true);
         documentRepository.save(doc);
 
@@ -161,7 +174,7 @@ public class DocumentService {
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
             return projetRepository.findById(projetId)
                     .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
-                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+                    .orElseThrow(() -> new SecurityException("Accès non autorisé à ce projet."));
         }
         return projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
@@ -173,13 +186,19 @@ public class DocumentService {
             boolean owner = projet.getClient() != null && projet.getClient().getId().equals(currentUser.getId());
             boolean clientVolet = doc.getVolet() == null || "CLIENT".equalsIgnoreCase(doc.getVolet().getType());
             if (!owner || !clientVolet) {
-                throw new IllegalStateException("Accès non autorisé.");
+                throw new SecurityException("Accès non autorisé.");
             }
             return;
         }
         if (!projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
             throw new IllegalStateException("Accès non autorisé.");
         }
+    }
+
+    private boolean isProjetCloture(Projet projet) {
+        if (projet == null || projet.getStatut() == null) return false;
+        String statut = projet.getStatut();
+        return "CLOTURE".equalsIgnoreCase(statut) || "TERMINE".equalsIgnoreCase(statut);
     }
 
     private DocumentResponse toResponse(Document d) {

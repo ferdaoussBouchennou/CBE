@@ -20,4 +20,5 @@ public class NotificationResponse {
     private Long projetId;
     private Long reunionId;
     private Long demandeId;
+    private Boolean lu;
 }

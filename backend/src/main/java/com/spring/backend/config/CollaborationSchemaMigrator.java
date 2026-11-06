@@ -28,6 +28,29 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("UPDATE projet SET statut = 'ARCHIVE' WHERE UPPER(statut) IN ('CLOTURE','TERMINE','TERMINÉ','ARCHIVE')");
         runQuiet("UPDATE workflow_etape SET statut = 'EN_COURS' WHERE statut = 'A_VENIR'");
         runQuiet("UPDATE workflow_etape SET statut = 'EN_REVISION' WHERE statut = 'REJETEE'");
+
+        // Espace client : marquage « lu » des notifications et dernière lecture du fil de messages.
+        runQuiet("CREATE TABLE IF NOT EXISTS lu_marquage ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "utilisateur_id BIGINT UNSIGNED NOT NULL, "
+                + "type VARCHAR(50) NOT NULL, "
+                + "ref VARCHAR(100) NOT NULL, "
+                + "lu_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "UNIQUE KEY uq_lu_marquage (utilisateur_id, type, ref), "
+                + "CONSTRAINT fk_lu_marquage_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id)"
+                + ") ENGINE=InnoDB");
+        runQuiet("CREATE TABLE IF NOT EXISTS message_lecture ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "utilisateur_id BIGINT UNSIGNED NOT NULL, "
+                + "projet_id BIGINT UNSIGNED NOT NULL, "
+                + "derniere_lecture_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "UNIQUE KEY uq_message_lecture (utilisateur_id, projet_id), "
+                + "CONSTRAINT fk_message_lecture_utilisateur FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id), "
+                + "CONSTRAINT fk_message_lecture_projet FOREIGN KEY (projet_id) REFERENCES projet (id)"
+                + ") ENGINE=InnoDB");
+
         log.info("Schéma collaboration (sujets d'échange) aligné.");
     }
 

@@ -630,7 +630,15 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
         verifyAccess(volet.getProjet(), currentUser);
 
-        return tacheRepository.findByVoletIdOrderByCreatedAtDesc(voletId).stream()
+        List<Tache> taches = tacheRepository.findByVoletIdOrderByCreatedAtDesc(voletId);
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            // Le client ne voit que les tâches qui lui sont assignées.
+            taches = taches.stream()
+                    .filter(t -> t.getResponsable() != null && t.getResponsable().getId().equals(currentUser.getId()))
+                    .collect(Collectors.toList());
+        }
+
+        return taches.stream()
                 .map(this::mapTaskToDto)
                 .collect(Collectors.toList());
     }
@@ -643,7 +651,21 @@ public class ProjectService {
         Tache tache = tacheRepository.findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable ID: " + taskId));
         verifyAccess(tache.getProjet(), currentUser);
-        if ("CLOTURE".equalsIgnoreCase(tache.getProjet().getStatut()) || "TERMINE".equalsIgnoreCase(tache.getProjet().getStatut())) {
+
+        boolean projetCloture = "CLOTURE".equalsIgnoreCase(tache.getProjet().getStatut())
+                || "TERMINE".equalsIgnoreCase(tache.getProjet().getStatut());
+
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+            // Le client ne peut modifier que le statut de ses propres tâches, et jamais sur un projet clôturé.
+            if (projetCloture) {
+                throw new SecurityException("Le projet est clôturé, modification impossible.");
+            }
+            if (tache.getResponsable() == null || !tache.getResponsable().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Vous ne pouvez modifier que le statut de vos propres tâches.");
+            }
+        }
+
+        if (projetCloture) {
             throw new IllegalStateException("Le projet est clôturé, modification impossible.");
         }
 
