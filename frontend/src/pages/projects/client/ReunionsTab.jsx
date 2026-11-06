@@ -175,7 +175,7 @@ export default function ReunionsTab({
                       <p>{reu.compteRendu}</p>
                     </div>
                   ) : (
-                    <div className="client-reu-desc" style={{ fontStyle: 'italic' }}>
+                    <div className="client-reu-desc client-reu-desc-empty">
                       Aucun compte rendu rédigé pour cette réunion.
                     </div>
                   )}

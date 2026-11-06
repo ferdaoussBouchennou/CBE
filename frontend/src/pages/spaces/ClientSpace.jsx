@@ -42,6 +42,16 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
+function ClientSectionError({ message, onRetry }) {
+  return (
+    <div className="client-section-error" role="alert">
+      <Icon name="alertCircle" size={20} />
+      <div><strong>Impossible de charger ces informations</strong><p>{message}</p></div>
+      <button type="button" className="client-btn-filter" onClick={onRetry}>Réessayer</button>
+    </div>
+  );
+}
+
 // Helper: build a mini-calendar for a given year/month
 function buildCalendarDays(year, month) {
   // month is 0-indexed
@@ -71,6 +81,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [documents, setDocuments] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [sectionErrors, setSectionErrors] = useState({});
   const [reunionsLoading, setReunionsLoading] = useState(true);
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
@@ -153,10 +164,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const fetchClientProjects = useCallback(async () => {
     try {
       setLoading(true);
+      setSectionErrors((errors) => ({ ...errors, projects: '' }));
       const res = await api.get('/projects');
       setProjects(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement projets client:', err);
+      setSectionErrors((errors) => ({ ...errors, projects: err.response?.data?.error || 'Impossible de charger vos projets.' }));
       setProjects([]);
     } finally {
       setLoading(false);
@@ -167,11 +180,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const fetchClientReunions = useCallback(async () => {
     try {
       setReunionsLoading(true);
+      setSectionErrors((errors) => ({ ...errors, reunions: '' }));
       const res = await api.get('/reunions');
       const data = Array.isArray(res.data) ? res.data : [];
       setReunions(data.map((r) => mapReunion(r, user?.id)));
     } catch (err) {
       console.error('Erreur chargement réunions client:', err);
+      setSectionErrors((errors) => ({ ...errors, reunions: err.response?.data?.error || 'Impossible de charger vos réunions.' }));
       setReunions([]);
     } finally {
       setReunionsLoading(false);
@@ -181,10 +196,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const fetchClientDemandes = useCallback(async () => {
     try {
       setDemandesLoading(true);
+      setSectionErrors((errors) => ({ ...errors, demandes: '' }));
       const res = await api.get('/demandes');
       setDemandes(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement demandes client:', err);
+      setSectionErrors((errors) => ({ ...errors, demandes: err.response?.data?.error || 'Impossible de charger vos demandes.' }));
       setDemandes([]);
     } finally {
       setDemandesLoading(false);
@@ -194,10 +211,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const fetchClientDocuments = useCallback(async () => {
     try {
       setDocumentsLoading(true);
+      setSectionErrors((errors) => ({ ...errors, documents: '' }));
       const res = await api.get('/documents');
       setDocuments(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement documents client:', err);
+      setSectionErrors((errors) => ({ ...errors, documents: err.response?.data?.error || 'Impossible de charger vos documents.' }));
       setDocuments([]);
     } finally {
       setDocumentsLoading(false);
@@ -486,38 +505,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     return { cls: 'encours', label: '• Actif' };
   }
 
-  const INITIAL_COLORS = {
-    A: { bg: '#fef2f2', color: '#dc2626' },
-    B: { bg: '#eff6ff', color: '#0284c7' },
-    C: { bg: '#ecfdf5', color: '#059669' },
-    D: { bg: '#f5f3ff', color: '#7c3aed' },
-    E: { bg: '#fffbeb', color: '#d97706' },
-    F: { bg: '#f0fdf4', color: '#16a34a' },
-    G: { bg: '#fdf4ff', color: '#a21caf' },
-    H: { bg: '#fff7ed', color: '#ea580c' },
-    I: { bg: '#eff6ff', color: '#0284c7' },
-    J: { bg: '#fef9c3', color: '#a16207' },
-    K: { bg: '#ecfdf5', color: '#059669' },
-    L: { bg: '#fef2f2', color: '#dc2626' },
-    M: { bg: '#eff6ff', color: '#0284c7' },
-    N: { bg: '#f5f3ff', color: '#7c3aed' },
-    O: { bg: '#fff7ed', color: '#ea580c' },
-    P: { bg: '#ecfdf5', color: '#059669' },
-    Q: { bg: '#fffbeb', color: '#d97706' },
-    R: { bg: '#f7fee7', color: '#65a30d' },
-    S: { bg: '#fdf4ff', color: '#a21caf' },
-    T: { bg: '#eff6ff', color: '#0284c7' },
-    U: { bg: '#f0fdf4', color: '#16a34a' },
-    V: { bg: '#fff7ed', color: '#ea580c' },
-    W: { bg: '#fef9c3', color: '#a16207' },
-    X: { bg: '#fef2f2', color: '#dc2626' },
-    Y: { bg: '#f5f3ff', color: '#7c3aed' },
-    Z: { bg: '#ecfdf5', color: '#059669' },
-  };
-
-  function avatarColor(name) {
-    const c = (name?.[0] || 'P').toUpperCase();
-    return INITIAL_COLORS[c] || { bg: '#eff6ff', color: '#0284c7' };
+  function getProgressLevel(value) {
+    return Math.min(100, Math.max(0, Math.round((Number(value) || 0) / 10) * 10));
   }
 
   // Libellé neutre : aucune terminologie métier visible côté client.
@@ -675,7 +664,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     <Icon name="folder" size={15} />
                     <span>Mes projets</span>
                   </button>
-                  <hr style={{ margin: '4px 0', border: 'none', borderTop: '1px solid #f1f5f9' }} />
+                  <hr className="client-menu-separator" />
                   <button type="button" className="client-menu-item logout" onClick={onLogout}>
                     <Icon name="logout" size={15} />
                     <span>Se déconnecter</span>
@@ -793,12 +782,14 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       <div className="client-loading-spinner" />
                       <span>Chargement de vos projets...</span>
                     </div>
+                  ) : sectionErrors.projects ? (
+                    <ClientSectionError message={sectionErrors.projects} onRetry={fetchClientProjects} />
                   ) : filteredProjects.length > 0 ? (
                     <div className={viewMode === 'list' ? 'client-projects-list' : 'client-projects-cards-grid'}>
                       {filteredProjects.map((p) => {
                         const initial = (p.nom?.[0] || 'P').toUpperCase();
                         const { cls: statusClass, label: statusLabel } = getStatusBadge(p.statut);
-                        const av = avatarColor(p.nom);
+                        const progressLevel = getProgressLevel(p.avancement);
 
                         return (
                           <div
@@ -807,7 +798,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                             onClick={() => openProject(p)}
                           >
                             <div className="client-prj-card-top">
-                              <div className="client-prj-card-initial" style={{ backgroundColor: av.bg, color: av.color }}>
+                              <div className="client-prj-card-initial">
                                 {initial}
                               </div>
                               <span className={`client-prj-status-badge ${statusClass}`}>{statusLabel}</span>
@@ -837,10 +828,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                 <strong>{p.avancement || 0}%</strong>
                               </div>
                               <div className="client-progress-track">
-                                <div
-                                  className="client-progress-fill"
-                                  style={{ width: `${Math.min(100, Math.max(0, p.avancement || 0))}%` }}
-                                />
+                                <div className={`client-progress-fill progress-fill--${progressLevel}`} />
                               </div>
                             </div>
 
@@ -976,6 +964,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           <div className="client-loading-spinner" />
                           <span>Chargement...</span>
                         </div>
+                      ) : sectionErrors.reunions ? (
+                        <ClientSectionError message={sectionErrors.reunions} onRetry={fetchClientReunions} />
                       ) : reunions.length > 0 ? (
                         <div className="client-meetings-list">
                           {reunions.map((reu) => (
@@ -1021,7 +1011,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                     target="_blank"
                                     rel="noreferrer"
                                     className="client-btn-filter"
-                                    style={{ padding: '6px 12px', fontSize: '12px', textDecoration: 'none' }}
+                                    className="client-btn-filter client-meeting-link"
                                   >
                                     Rejoindre visio
                                   </a>
@@ -1031,7 +1021,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           ))}
                         </div>
                       ) : (
-                        <div className="client-empty-state" style={{ padding: '40px 20px' }}>
+                        <div className="client-empty-state client-empty-state-spaced">
                           <div className="client-empty-icon">
                             <Icon name="calendar" size={32} />
                           </div>
@@ -1043,10 +1033,10 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
                     {/* Right: Dynamic mini calendar */}
                     <div className="client-mini-calendar-card">
-                      <div className="client-mini-cal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div className="client-mini-cal-header">
                         <button
                           type="button"
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '16px', padding: '0 4px' }}
+                          className="client-calendar-nav"
                           onClick={() => {
                             const d = new Date(calYear, calMonth - 1, 1);
                             setCalYear(d.getFullYear());
@@ -1055,12 +1045,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                         >
                           ‹
                         </button>
-                        <span style={{ fontWeight: 700, fontSize: '13px', textTransform: 'capitalize' }}>
+                        <span className="client-calendar-month">
                           {calMonthLabel}
                         </span>
                         <button
                           type="button"
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '16px', padding: '0 4px' }}
+                          className="client-calendar-nav"
                           onClick={() => {
                             const d = new Date(calYear, calMonth + 1, 1);
                             setCalYear(d.getFullYear());
@@ -1088,18 +1078,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           return (
                             <div
                               key={i}
-                              className={`client-mini-cal-cell${cell.otherMonth ? ' other-month' : ''}${isToday ? ' active' : ''}`}
-                              style={hasMeeting && !isToday ? { fontWeight: 700, color: '#0284c7', position: 'relative' } : {}}
+                              className={`client-mini-cal-cell${cell.otherMonth ? ' other-month' : ''}${isToday ? ' active' : ''}${hasMeeting ? ' has-meeting' : ''}`}
                               title={hasMeeting ? 'Réunion ce jour' : undefined}
                             >
                               {cell.day}
                               {hasMeeting && !cell.otherMonth && (
-                                <span style={{
-                                  position: 'absolute', bottom: '2px', left: '50%',
-                                  transform: 'translateX(-50%)',
-                                  width: '4px', height: '4px', borderRadius: '50%',
-                                  background: '#0284c7', display: 'block'
-                                }} />
+                                <span className="client-calendar-meeting-dot" />
                               )}
                             </div>
                           );
@@ -1145,6 +1129,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       <div className="client-loading-spinner" />
                       <span>Chargement de vos demandes...</span>
                     </div>
+                  ) : sectionErrors.demandes ? (
+                    <ClientSectionError message={sectionErrors.demandes} onRetry={fetchClientDemandes} />
                   ) : demandes.length === 0 ? (
                     <div className="client-empty-state">
                       <div className="client-empty-icon">
@@ -1212,7 +1198,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                             const expanded = expandedDemandeId === d.id;
                             return (
                               <div key={d.id} className="client-demande-card">
-                                <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="client-demande-main">
                                   <span className="client-demande-type">{demandeTypeLabel(d.type)}</span>
                                   <h3>{d.titre}</h3>
 
@@ -1339,24 +1325,26 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       <div className="client-loading-spinner" />
                       <span>Chargement des documents...</span>
                     </div>
+                  ) : sectionErrors.documents ? (
+                    <ClientSectionError message={sectionErrors.documents} onRetry={fetchClientDocuments} />
                   ) : documents.length > 0 ? (
                     <div className="client-docs-list">
                       {documents.map((doc) => (
-                        <div key={doc.id} className="client-doc-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div className="client-doc-icon" style={{ background: '#eff6ff', color: '#0284c7', width: '38px', height: '38px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <div key={doc.id} className="client-doc-card client-doc-card-row">
+                          <div className="client-doc-row-main">
+                            <div className="client-doc-icon client-doc-icon-large">
                               <Icon name="file" size={20} />
                             </div>
                             <div className="client-doc-info">
-                              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#0f172a' }}>
+                              <h3 className="client-doc-title">
                                 {doc.nom || doc.titre || 'Document'}
                               </h3>
-                              <span style={{ fontSize: '12px', color: '#64748b' }}>
+                              <span className="client-doc-project">
                                 {doc.projetNom ? `Projet : ${doc.projetNom}` : ''}
                               </span>
                             </div>
                           </div>
-                          <button type="button" className="client-btn-filter" onClick={() => handleDownloadDocument(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <button type="button" className="client-btn-filter client-doc-download-btn" onClick={() => handleDownloadDocument(doc)}>
                             <Icon name="download" size={14} />
                             <span>Télécharger</span>
                           </button>
@@ -1397,7 +1385,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   {/* KPI cards */}
                   <div className="client-kpi-grid">
                     <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#eff6ff', color: '#0284c7' }}>
+                      <div className="client-kpi-icon-wrap client-kpi-icon-blue">
                         <Icon name="folder" size={20} />
                       </div>
                       <div>
@@ -1407,7 +1395,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     </div>
 
                     <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#fffbeb', color: '#d97706' }}>
+                      <div className="client-kpi-icon-wrap client-kpi-icon-amber">
                         <Icon name="check" size={20} />
                       </div>
                       <div>
@@ -1419,7 +1407,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     </div>
 
                     <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#ecfdf5', color: '#059669' }}>
+                      <div className="client-kpi-icon-wrap client-kpi-icon-green">
                         <Icon name="calendar" size={20} />
                       </div>
                       <div>
@@ -1429,7 +1417,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     </div>
 
                     <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#f5f3ff', color: '#7c3aed' }}>
+                      <div className="client-kpi-icon-wrap client-kpi-icon-violet">
                         <Icon name="file" size={20} />
                       </div>
                       <div>
@@ -1442,14 +1430,14 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   </div>
 
                   {/* Quick access: recent projects + upcoming meetings */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '24px' }}>
+                  <div className="client-overview-columns">
                     {/* Recent projects */}
-                    <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                        <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0 }}>Projets récents</h3>
+                    <div className="client-overview-card">
+                      <div className="client-overview-card-header">
+                        <h3>Projets récents</h3>
                         <button
                           type="button"
-                          style={{ border: 'none', background: 'transparent', color: '#0284c7', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                          className="client-overview-link"
                           onClick={() => setActiveTab('projets')}
                         >
                           Voir tout &rarr;
@@ -1457,43 +1445,44 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       </div>
 
                       {loading ? (
-                        <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>Chargement...</div>
+                        <div className="client-overview-empty">Chargement...</div>
                       ) : projects.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <div className="client-overview-list">
                           {projects.slice(0, 3).map((p) => {
                             const { label } = getStatusBadge(p.statut);
                             return (
-                              <div
+                              <button
                                 key={p.id}
-                                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', border: '1px solid #f1f5f9', borderRadius: '8px', cursor: 'pointer' }}
+                                type="button"
+                                className="client-overview-project"
                                 onClick={() => openProject(p)}
                               >
-                                <div>
-                                  <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>{p.nom}</strong>
-                                  <div style={{ fontSize: '12px', color: '#64748b' }}>Manager : {p.managerNom || '—'}</div>
+                                <div className="client-overview-project-main">
+                                  <strong>{p.nom}</strong>
+                                  <span>Manager : {p.managerNom || '—'}</span>
                                 </div>
-                                <div style={{ textAlign: 'right' }}>
-                                  <span style={{ fontSize: '12px', color: '#0284c7', fontWeight: 700 }}>{p.avancement || 0}%</span>
-                                  <div style={{ fontSize: '11px', color: '#94a3b8' }}>{label}</div>
+                                <div className="client-overview-project-state">
+                                  <strong>{p.avancement || 0}%</strong>
+                                  <span>{label}</span>
                                 </div>
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
                       ) : (
-                        <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px', padding: '20px 0' }}>
+                        <div className="client-overview-empty">
                           Aucun projet rattaché à votre compte.
                         </div>
                       )}
                     </div>
 
                     {/* Upcoming meetings */}
-                    <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                        <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0 }}>Prochains rendez-vous</h3>
+                    <div className="client-overview-card">
+                      <div className="client-overview-card-header">
+                        <h3>Prochains rendez-vous</h3>
                         <button
                           type="button"
-                          style={{ border: 'none', background: 'transparent', color: '#0284c7', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                          className="client-overview-link"
                           onClick={() => setActiveTab('reunions')}
                         >
                           Calendrier &rarr;
@@ -1501,27 +1490,24 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       </div>
 
                       {reunionsLoading ? (
-                        <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>Chargement...</div>
+                        <div className="client-overview-empty">Chargement...</div>
                       ) : reunions.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                        <div className="client-overview-list">
                           {reunions.slice(0, 3).map((r) => (
-                            <div
-                              key={r.id}
-                              style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 12px', border: '1px solid #f1f5f9', borderRadius: '8px' }}
-                            >
-                              <div style={{ width: '40px', height: '40px', borderRadius: '8px', background: '#eff6ff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#0284c7', flexShrink: 0 }}>
-                                <strong style={{ fontSize: '14px', lineHeight: 1 }}>{r.day}</strong>
-                                <span style={{ fontSize: '8px', fontWeight: 700 }}>{r.month}</span>
+                            <div key={r.id} className="client-overview-meeting">
+                              <div className="client-overview-date">
+                                <strong>{r.day}</strong>
+                                <span>{r.month}</span>
                               </div>
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <div style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.titre}</div>
-                                <div style={{ fontSize: '11.5px', color: '#64748b' }}>{r.time}</div>
+                              <div className="client-overview-meeting-info">
+                                <strong>{r.titre}</strong>
+                                <span>{r.time}</span>
                               </div>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: '13px', padding: '20px 0' }}>
+                        <div className="client-overview-empty">
                           Aucune réunion planifiée.
                         </div>
                       )}
@@ -1534,17 +1520,17 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               TAB: PARAMÈTRES
               ==================================================== */}
               {(activeTab === 'profil' || activeTab === 'settings') && (
-                <div style={{ maxWidth: '720px' }}>
+                <div className="client-profile-page">
                   <div className="client-category-tag">COMPTE &amp; SÉCURITÉ</div>
-                  <h1 className="client-page-title" style={{ marginBottom: '20px' }}>Mon Profil</h1>
+                  <h1 className="client-page-title client-profile-title">Mon Profil</h1>
                   {settingsMessage && <div className="client-settings-ok">{settingsMessage}</div>}
 
-                  <form onSubmit={handleSaveProfile} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px', marginBottom: '20px' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 16px 0', color: '#0f172a' }}>
+                  <form onSubmit={handleSaveProfile} className="client-profile-card client-profile-form">
+                    <h3 className="client-profile-section-title">
                       Informations personnelles
                     </h3>
-                    <p style={{ fontSize: '13px', color: '#64748b', margin: '-10px 0 16px 0' }}>Les champs définis par l’administrateur (email, entreprise, rôle) sont en lecture seule.</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                    <p className="client-profile-help">Les champs définis par l’administrateur (email, entreprise, rôle) sont en lecture seule.</p>
+                    <div className="client-profile-grid">
                       <div className="client-form-group">
                         <label className="client-form-label">Prénom</label>
                         <input
@@ -1592,16 +1578,16 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                         <input type="text" className="client-form-input" value="CLIENT TITULAIRE" readOnly />
                       </div>
                     </div>
-                    <button type="submit" className="client-btn-primary" disabled={savingProfile} style={{ marginTop: 8 }}>
+                    <button type="submit" className="client-btn-primary client-profile-submit" disabled={savingProfile}>
                       {savingProfile ? 'Enregistrement...' : 'Enregistrer le profil'}
                     </button>
                   </form>
 
-                  <form onSubmit={handleChangePassword} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 8px 0', color: '#0f172a' }}>
+                  <form onSubmit={handleChangePassword} className="client-profile-card">
+                    <h3 className="client-profile-section-title">
                       Sécurité &amp; Accès
                     </h3>
-                    <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
+                    <p className="client-profile-help">
                       Le mot de passe doit contenir au moins 8 caractères.
                     </p>
                     <div className="client-form-group">
@@ -1655,7 +1641,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               <h3 className="client-modal-title">Planifier une réunion d'échange</h3>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
+                className="client-modal-close"
                 onClick={() => setIsMeetingModalOpen(false)}
               >
                 ✕
@@ -1667,7 +1653,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div className="client-form-group">
                   <label className="client-form-label">Projet concerné *</label>
                   {projects.length === 0 ? (
-                    <p style={{ fontSize: '13px', color: '#ef4444', margin: 0 }}>
+                    <p className="client-modal-error">
                       Aucun projet disponible. Vous devez être rattaché à un projet pour planifier une réunion.
                     </p>
                   ) : (

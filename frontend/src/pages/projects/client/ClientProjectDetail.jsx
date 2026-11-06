@@ -446,12 +446,11 @@ export default function ClientProjectDetail({
 
   if ((error && !project) || (!loading && !project)) {
     return (
-      <div className="client-card" style={{ textAlign: 'center' }}>
+      <div className="client-card client-project-missing">
         <button
           type="button"
           onClick={onBack}
-          className="client-crumb-link"
-          style={{ marginBottom: '12px', display: 'inline-block' }}
+          className="client-crumb-link client-project-back"
         >
           ← Retour à mes projets
         </button>
@@ -478,7 +477,7 @@ export default function ClientProjectDetail({
         <div className="client-detail-identity">
           <div className="client-project-avatar">{initialLetter}</div>
           <div>
-            <div className="client-project-code" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div className="client-project-code client-project-code-row">
               <span>{project.code || `PRJ-00${project.id}`}</span>
               <span className={`client-status-pill ${statusClass}`}>● {computedStatus}</span>
             </div>
@@ -504,12 +503,12 @@ export default function ClientProjectDetail({
 
       {/* ── Bandeau succès (demande d'évolution transmise) ── */}
       {evolutionSuccess && (
-        <div className="client-alert success" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+        <div className="client-alert success client-alert-dismissible">
           <span>✓ Votre demande d'évolution a bien été transmise à votre équipe CBE. Elle apparaît dans « Mes demandes » au statut « En attente ».</span>
           <button
             type="button"
             onClick={() => setEvolutionSuccess(false)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 700 }}
+            className="client-alert-close"
             aria-label="Fermer"
           >
             ✕
@@ -625,7 +624,8 @@ export default function ClientProjectDetail({
               </h3>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
+                className="client-modal-close"
+                aria-label="Fermer"
                 onClick={() => setIsDecisionModalOpen(false)}
               >
                 ✕
@@ -633,7 +633,7 @@ export default function ClientProjectDetail({
             </div>
 
             <div className="client-modal-body">
-              <p className="client-project-sub" style={{ margin: 0 }}>
+              <p className="client-project-sub client-modal-project-line">
                 Étape concernée : <strong>{selectedStepForDecision.nom}</strong>
               </p>
 
@@ -667,7 +667,7 @@ export default function ClientProjectDetail({
                   disabled={isSubmittingDecision}
                   onClick={handleSubmitDecision}
                   className="client-btn-primary"
-                  style={decisionAction === 'APPROUVER' ? undefined : { background: '#e11d48' }}
+                  className={`client-btn-primary${decisionAction === 'APPROUVER' ? '' : ' client-btn-danger'}`}
                 >
                   {isSubmittingDecision ? 'Enregistrement...' : 'Confirmer'}
                 </button>
@@ -684,7 +684,8 @@ export default function ClientProjectDetail({
                   <h3 className="client-modal-title">Demander une évolution sur ce projet</h3>
                   <button
                     type="button"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
+                    className="client-modal-close"
+                    aria-label="Fermer"
                     onClick={() => setIsEvolutionOpen(false)}
                   >
                     ✕
@@ -693,7 +694,7 @@ export default function ClientProjectDetail({
 
                 <form onSubmit={handleSubmitEvolution}>
                   <div className="client-modal-body">
-                    <p className="client-project-sub" style={{ margin: '0 0 16px 0' }}>
+                    <p className="client-project-sub client-modal-project-line client-modal-project-line-spaced">
                       Projet concerné : <strong>{project?.nom}</strong>
                     </p>
 

@@ -56,7 +56,10 @@ export default function ProjectDetailPage({
     }
     return isEntreprise; // défaut
   }
-  const defaultTab = isClient ? 'volet-client' : (isPartenaire ? 'volet-partenaire' : 'overview');
+  const initialPartnerVoletId = initialProject?.volets?.find((volet) => volet.type === 'PARTENAIRE')?.id;
+  const defaultTab = isClient ? 'volet-client' : (isPartenaire
+    ? (initialPartnerVoletId ? `volet-partenaire-${initialPartnerVoletId}` : 'volet-partenaire')
+    : 'overview');
 
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);

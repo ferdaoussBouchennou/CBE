@@ -8,17 +8,18 @@ import './PartenaireSpace.css';
 export default function PartenaireSpace({ user, onLogout }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedProject, setSelectedProject] = useState(null);
 
   const fetchPartnerProjects = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await api.get('/projects');
-      if (Array.isArray(res.data)) {
-        setProjects(res.data);
-      }
+      setProjects(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement projets partenaire:', err);
+      setLoadError(err.response?.data?.error || 'Impossible de charger vos volets pour le moment.');
     } finally {
       setLoading(false);
     }
@@ -56,8 +57,8 @@ export default function PartenaireSpace({ user, onLogout }) {
           <div className="partner-logo-badge">CBE</div>
           <div>
             <h1 className="partner-header-title">Espace Partenaire</h1>
-            <p className="partner-header-subtitle">
-              {enterpriseName} · Volets techniques isolés et collaboration sécurisée
+          <p className="partner-header-subtitle">
+              {enterpriseName} · Vos projets et volets de collaboration
             </p>
           </div>
         </div>
@@ -68,7 +69,7 @@ export default function PartenaireSpace({ user, onLogout }) {
           </div>
           <div className="partner-user-meta">
             <span className="partner-user-name">{partnerFullName}</span>
-            <span className="partner-user-role">Partenaire certifié</span>
+            <span className="partner-user-role">Partenaire</span>
           </div>
           <button
             type="button"
@@ -90,12 +91,12 @@ export default function PartenaireSpace({ user, onLogout }) {
             <h2>Bienvenue, {user?.prenom || 'Cher Partenaire'}</h2>
             <p>
               Consultez vos volets techniques, suivez vos étapes de livraison,
-              et collaborez en toute étanchéité avec l'équipe CBE (RG-06 Cloisonnement strict).
+              et collaborez avec l’équipe CBE dans votre espace dédié.
             </p>
           </div>
           <div className="partner-welcome-privacy-tag">
             <Icon name="shield" size={15} />
-            <span>Accès cloisonné et confidentiel</span>
+            <span>Accès limité à vos volets</span>
           </div>
         </div>
 
@@ -109,8 +110,15 @@ export default function PartenaireSpace({ user, onLogout }) {
 
         {/* Projects Grid */}
         {loading ? (
-          <div className="partner-loading-box">
-            <p>Chargement de vos volets partenaires...</p>
+          <div className="partner-projects-grid" aria-label="Chargement des projets">
+            {[1, 2, 3].map((item) => <div key={item} className="partner-project-skeleton" />)}
+          </div>
+        ) : loadError ? (
+          <div className="partner-empty-box partner-load-error" role="alert">
+            <div className="partner-empty-icon"><Icon name="alertCircle" size={28} /></div>
+            <h4>Chargement impossible</h4>
+            <p>{loadError}</p>
+            <button type="button" className="partner-btn-retry" onClick={fetchPartnerProjects}>Réessayer</button>
           </div>
         ) : projects.length > 0 ? (
           <div className="partner-projects-grid">
@@ -126,11 +134,16 @@ export default function PartenaireSpace({ user, onLogout }) {
                 return r === 'PARTENAIRE' || val.includes('PARTENAIRE');
               });
 
-              return (
-                <div
+                const progressLevel = Math.min(100, Math.max(0, Math.round((p.avancement || 0) / 10) * 10));
+                const projectStatus = (p.statut || '').toUpperCase();
+                const statusLabel = projectStatus === 'EN_PAUSE' ? 'En pause' : ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(projectStatus) ? 'Clôturé' : 'Actif';
+                return (
+                <button
                   key={p.id}
                   className="partner-project-card"
                   onClick={() => setSelectedProject(p)}
+                  type="button"
+                  aria-label={`Ouvrir le projet ${p.code || ''} ${p.nom || ''}`}
                 >
                   <div className="partner-prj-header">
                     <div className="partner-prj-avatar">{initial}</div>
@@ -138,25 +151,13 @@ export default function PartenaireSpace({ user, onLogout }) {
                       <span className="partner-prj-code">{p.code || `PRJ-0${p.id}`}</span>
                       <h4 className="partner-prj-title">{p.nom}</h4>
                     </div>
-                    <span className="partner-prj-status-pill">
-                      {p.statut === 'EN_PAUSE' ? 'En pause' : (p.statut === 'ARCHIVE' || p.statut === 'CLOTURE') ? 'Archivé' : 'Actif'}
+                    <span className={`partner-prj-status-pill ${statusLabel === 'Clôturé' ? 'closed' : statusLabel === 'En pause' ? 'paused' : 'active'}`}>
+                      {statusLabel}
                     </span>
                   </div>
 
                   {hasPendingValidation && (
-                    <div style={{
-                      margin: '10px 0 6px 0',
-                      padding: '6px 10px',
-                      background: '#fff8ea',
-                      border: '1px solid #fef08a',
-                      borderRadius: '6px',
-                      fontSize: '11.5px',
-                      color: '#b25900',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}>
+                    <div className="partner-pending-note">
                       <Icon name="alertCircle" size={13} />
                       <span>Validation requise sur vos étapes</span>
                     </div>
@@ -169,11 +170,11 @@ export default function PartenaireSpace({ user, onLogout }) {
                   <div className="partner-prj-meta-grid">
                     <div>
                       <span className="partner-meta-label">Manager CBE</span>
-                      <span className="partner-meta-value">{p.managerNom || 'Sarah Amrani'}</span>
+                      <span className="partner-meta-value">{p.managerNom || 'Équipe CBE'}</span>
                     </div>
                     <div>
                       <span className="partner-meta-label">Échéance</span>
-                      <span className="partner-meta-value">{p.dateEcheance || '04 juin 2027'}</span>
+                      <span className="partner-meta-value">{p.dateEcheance || p.dateFin || 'Non définie'}</span>
                     </div>
                   </div>
 
@@ -184,10 +185,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                       <strong>{p.avancement || 0}%</strong>
                     </div>
                     <div className="partner-progress-track">
-                      <div
-                        className="partner-progress-fill"
-                        style={{ width: `${Math.min(100, Math.max(0, p.avancement || 0))}%` }}
-                      />
+                      <div className={`partner-progress-fill progress-${progressLevel}`} />
                     </div>
                   </div>
 
@@ -199,7 +197,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                       Consulter votre volet →
                     </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
