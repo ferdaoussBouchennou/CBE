@@ -150,6 +150,10 @@ export default function ClientProjectDetail({
 
   const handleSubmitDecision = async () => {
     if (!selectedStepForDecision) return;
+    if (decisionAction === 'REFUSER' && !decisionComment.trim()) {
+      alert('Un motif est obligatoire pour refuser une étape.');
+      return;
+    }
     try {
       setIsSubmittingDecision(true);
       await api.patch(`/projects/steps/${selectedStepForDecision.id}/decision`, {
@@ -300,9 +304,14 @@ export default function ClientProjectDetail({
     return 'En cours';
   }, [isClosed, validatedStepsCount, allSteps]);
 
-  const pendingValidationsCount = allSteps.filter(
-    (s) => s.statut === 'EN_COURS' && s.roleAutorise === 'CLIENT'
-  ).length;
+  const pendingValidationsCount = allSteps.filter((s) => {
+    const st = (s.statut || '').toUpperCase();
+    if (st === 'VALIDEE' || st === 'REFUSEE') return false;
+    const r = (s.roleAutorise || '').toUpperCase();
+    const v = (s.validateur || '').toUpperCase();
+    if (r.includes('DOUBLE') || v.includes('DOUBLE')) return !s.valideParTiers;
+    return r.includes('CLIENT') || v.includes('CLIENT');
+  }).length;
 
   const pendingTasksCount = allTasks.filter(
     (t) => t.statut === 'A_FAIRE' || t.statut === 'EN_COURS'
@@ -401,11 +410,10 @@ export default function ClientProjectDetail({
       </div>
 
       {/* ── 2. ONGLETS DE NAVIGATION ── */}
-      {/* Avancement | Tâches | Réunions | Messages | Documents */}
+      {/* Avancement | Réunions | Messages | Documents */}
       <nav className="flex items-center gap-1 border-b border-slate-200 bg-white px-2 rounded-t-xl pt-2">
         {[
           { id: 'avancement', label: 'Avancement' },
-          { id: 'taches', label: `Tâches (${allTasks.length})` },
           { id: 'reunions', label: 'Réunions' },
           {
             id: 'messages',
@@ -449,7 +457,6 @@ export default function ClientProjectDetail({
             dMonth={dMonth}
             steps={allSteps}
             pendingValidationsCount={pendingValidationsCount}
-            pendingTasksCount={pendingTasksCount}
             isClosed={isClosed}
             onOpenDecision={handleOpenDecision}
             onRequestEvolution={
@@ -457,16 +464,6 @@ export default function ClientProjectDetail({
                 ? () => onNavigateToDemande(project.id)
                 : null
             }
-          />
-        )}
-
-        {activeTab === 'taches' && (
-          <TachesTab
-            tasks={allTasks}
-            isClosed={isClosed}
-            onUpdateStatus={handleUpdateTaskStatus}
-            onAddComment={handleAddTaskComment}
-            onAttachFile={handleAttachTaskFile}
           />
         )}
 
@@ -514,12 +511,12 @@ export default function ClientProjectDetail({
 
             <div className="space-y-3">
               <label className="block text-xs font-semibold text-slate-700">
-                Commentaire / Justification {decisionAction === 'REJETER' && '*'}
+                Commentaire / Justification {decisionAction === 'REFUSER' && '*'}
               </label>
               <textarea
                 rows={3}
                 value={decisionComment}
-                onChange={(e) => setComment(e.target.value)}
+                onChange={(e) => setDecisionComment(e.target.value)}
                 placeholder={
                   decisionAction === 'APPROUVER'
                     ? 'Commentaire optionnel de validation...'

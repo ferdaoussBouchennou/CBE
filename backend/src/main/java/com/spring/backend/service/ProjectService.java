@@ -330,7 +330,7 @@ public class ProjectService {
                 boolean isEnt = isEntreprise(currentUser);
                 String userFullName = (currentUser.getPrenom() + " " + currentUser.getNom()).trim();
 
-                if ("DOUBLE_VALIDATION".equals(roleAut)) {
+                if (roleAut.contains("DOUBLE")) {
                     if (isEnt) {
                         etape.setValideParEntreprise(true);
                         etape.setEntrepriseValidateurNom(userFullName);
@@ -545,9 +545,8 @@ public class ProjectService {
                 .max()
                 .orElse(0) + 1;
 
-        String role = request.getRoleAutorise() != null && !request.getRoleAutorise().isBlank()
-                ? request.getRoleAutorise().toUpperCase()
-                : ("PARTENAIRE".equalsIgnoreCase(volet.getType()) ? "PARTENAIRE" : "CLIENT");
+        String role = normalizeRole(request.getRoleAutorise(), request.getRoleAutorise(),
+                "PARTENAIRE".equalsIgnoreCase(volet.getType()) ? "PARTENAIRE" : "CLIENT");
 
         WorkflowEtape sujet = WorkflowEtape.builder()
                 .volet(volet)
@@ -1080,7 +1079,7 @@ public class ProjectService {
         String roleAut = etape.getRoleAutorise() != null ? etape.getRoleAutorise().toUpperCase() : "ENTREPRISE";
         String userRole = user.getRole() != null ? user.getRole().toUpperCase() : "ENTREPRISE";
 
-        if ("DOUBLE_VALIDATION".equals(roleAut)) {
+        if (roleAut.contains("DOUBLE")) {
             // Entreprise valide la composante Entreprise (si pas déjà fait)
             if (isEntreprise(user)) {
                 return !Boolean.TRUE.equals(etape.getValideParEntreprise());
@@ -1089,8 +1088,7 @@ public class ProjectService {
             if ("CLIENT".equals(userRole) && "CLIENT".equalsIgnoreCase(etape.getVolet().getType())) {
                 return !Boolean.TRUE.equals(etape.getValideParTiers());
             }
-            // Partenaire valide la composante Partenaire sur le volet Partenaire (si pas
-            // déjà fait)
+            // Partenaire valide la composante Partenaire sur le volet Partenaire (si pas déjà fait)
             if ("PARTENAIRE".equals(userRole) && "PARTENAIRE".equalsIgnoreCase(etape.getVolet().getType())) {
                 return !Boolean.TRUE.equals(etape.getValideParTiers());
             }
@@ -1099,6 +1097,12 @@ public class ProjectService {
 
         if (isEntreprise(user))
             return true;
+        if ("CLIENT".equals(userRole)) {
+            return roleAut.contains("CLIENT");
+        }
+        if ("PARTENAIRE".equals(userRole)) {
+            return roleAut.contains("PARTENAIRE");
+        }
         return roleAut.equalsIgnoreCase(userRole);
     }
 

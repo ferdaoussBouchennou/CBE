@@ -34,7 +34,9 @@ export default function AvancementTab({
           <div>
             <div className="text-sm font-bold">Actions prioritaires à traiter</div>
             <div className="text-xs text-amber-800">
-              {pendingValidationsCount} validation{pendingValidationsCount > 1 ? 's' : ''} et {pendingTasksCount} tâche{pendingTasksCount > 1 ? 's' : ''} en attente sur ce projet.
+              {pendingValidationsCount > 0
+                ? `${pendingValidationsCount} étape${pendingValidationsCount > 1 ? 's' : ''} en attente de votre validation sur ce projet.`
+                : 'Aucune validation en attente. Votre projet est à jour.'}
             </div>
           </div>
         </div>
@@ -161,29 +163,45 @@ export default function AvancementTab({
         ) : (
           <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
             {steps.map((step, idx) => {
-              const isValidee = step.statut === 'VALIDEE';
-              const isEnAttente = step.statut === 'EN_COURS' && step.roleAutorise === 'CLIENT';
-              const isEnCours = step.statut === 'EN_COURS' && !isEnAttente;
-              const isAVenir = step.statut === 'A_VENIR' || (!isValidee && !isEnCours && !isEnAttente);
+              const isValidee = ['VALIDEE', 'APPROUVE'].includes((step.statut || '').toUpperCase());
+              const isRefusee = ['REFUSEE', 'REFUSE'].includes((step.statut || '').toUpperCase());
+
+              const roleAut = (step.roleAutorise || '').toUpperCase();
+              const valName = (step.validateur || '').toUpperCase();
+              const isDouble = roleAut.includes('DOUBLE') || valName.includes('DOUBLE');
+              const isClientTarget = roleAut.includes('CLIENT') || valName.includes('CLIENT') || isDouble;
+
+              const isWaitingForClient = !isValidee && !isRefusee && isClientTarget && (
+                isDouble ? !Boolean(step.valideParTiers) : true
+              );
+
+              const isClientSignedWaitingEntreprise = !isValidee && !isRefusee && isDouble && Boolean(step.valideParTiers) && !Boolean(step.valideParEntreprise);
+              const isEnCours = !isValidee && !isRefusee && !isWaitingForClient && !isClientSignedWaitingEntreprise;
 
               let badgeText = 'À venir';
               let badgeColor = 'bg-slate-100 text-slate-600';
               if (isValidee) {
                 badgeText = 'Validée';
                 badgeColor = 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-              } else if (isEnAttente) {
-                badgeText = 'En attente de votre validation';
+              } else if (isRefusee) {
+                badgeText = 'Refusée';
+                badgeColor = 'bg-rose-50 text-rose-700 border border-rose-200';
+              } else if (isWaitingForClient) {
+                badgeText = isDouble ? 'Double validation · Votre signature requise' : 'En attente de votre validation';
                 badgeColor = 'bg-sky-50 text-sky-800 border border-sky-300 font-semibold';
+              } else if (isClientSignedWaitingEntreprise) {
+                badgeText = 'Votre signature enregistrée · En attente Entreprise';
+                badgeColor = 'bg-amber-50 text-amber-800 border border-amber-300 font-semibold';
               } else if (isEnCours) {
-                badgeText = 'En cours';
-                badgeColor = 'bg-blue-50 text-blue-700 border border-blue-200';
+                badgeText = (step.statut === 'EN_COURS' || step.statut === 'EN_ATTENTE_VALIDATION') ? 'En cours de traitement' : 'À venir';
+                badgeColor = 'bg-slate-100 text-slate-600';
               }
 
               return (
                 <div
                   key={step.id || idx}
                   className={`relative p-4 rounded-xl transition-all ${
-                    isEnAttente
+                    isWaitingForClient
                       ? 'bg-sky-50/50 border-2 border-sky-500 shadow-sm'
                       : 'bg-white border border-slate-200 hover:border-slate-300'
                   }`}
@@ -193,8 +211,12 @@ export default function AvancementTab({
                     className={`absolute -left-[30px] top-5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border-2 ${
                       isValidee
                         ? 'bg-emerald-500 border-white text-white shadow'
-                        : isEnAttente
+                        : isWaitingForClient
                         ? 'bg-sky-600 border-white text-white ring-4 ring-sky-100'
+                        : isClientSignedWaitingEntreprise
+                        ? 'bg-amber-500 border-white text-white'
+                        : isRefusee
+                        ? 'bg-rose-500 border-white text-white'
                         : isEnCours
                         ? 'bg-blue-500 border-white text-white'
                         : 'bg-slate-300 border-white text-white'
@@ -214,6 +236,23 @@ export default function AvancementTab({
                       <div className="text-xs text-slate-500 mt-1">
                         {step.conditionsPassage || step.description || 'Étape opérationnelle'}
                       </div>
+
+                      {/* État des signatures si double validation */}
+                      {isDouble && (
+                        <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${step.valideParEntreprise ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                            <span>Entreprise CBE :</span>
+                            <strong>{step.valideParEntreprise ? 'Validé' : 'En attente'}</strong>
+                            {step.entrepriseValidateurNom && <span className="text-slate-500">({step.entrepriseValidateurNom})</span>}
+                          </span>
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded ${step.valideParTiers ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                            <span>Votre signature Client :</span>
+                            <strong>{step.valideParTiers ? 'Validé' : 'En attente'}</strong>
+                            {step.tiersValidateurNom && <span className="text-slate-500">({step.tiersValidateurNom})</span>}
+                          </span>
+                        </div>
+                      )}
+
                       {step.decisionParNom && isValidee && (
                         <div className="text-[11px] text-emerald-600 font-medium mt-1">
                           Validée par {step.decisionParNom} {step.decisionAt ? `le ${fmtDate(step.decisionAt)}` : ''}
@@ -222,7 +261,7 @@ export default function AvancementTab({
                     </div>
 
                     {/* Boutons d'action Valider / Refuser si en attente et non clôturé */}
-                    {isEnAttente && !isClosed && (
+                    {isWaitingForClient && !isClosed && (
                       <div className="flex items-center gap-2 flex-shrink-0 pt-2 sm:pt-0">
                         <button
                           type="button"
@@ -230,11 +269,11 @@ export default function AvancementTab({
                           className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shadow-sm flex items-center gap-1.5 transition-colors"
                         >
                           <Icon name="check" size={13} />
-                          <span>Valider</span>
+                          <span>{isDouble ? 'Valider (Signature Client)' : 'Valider cette étape'}</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => onOpenDecision(step, 'REJETER')}
+                          onClick={() => onOpenDecision(step, 'REFUSER')}
                           className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 transition-colors"
                         >
                           <span>Refuser</span>
