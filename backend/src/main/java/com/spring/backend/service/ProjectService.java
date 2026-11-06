@@ -743,10 +743,13 @@ public class ProjectService {
         Volet volet = voletRepository.findById(voletId)
                 .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
         verifyAccess(volet.getProjet(), currentUser);
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) || "PARTENAIRE".equalsIgnoreCase(currentUser.getRole())) {
+            verifyVoletParticipant(volet, currentUser);
+        }
 
         List<Tache> taches = tacheRepository.findByVoletIdOrderByCreatedAtDesc(voletId);
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            // Le client ne voit que les tâches qui lui sont assignées.
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) || "PARTENAIRE".equalsIgnoreCase(currentUser.getRole())) {
+            // Un participant ne voit que ses tâches assignées dans son propre volet.
             taches = taches.stream()
                     .filter(t -> t.getResponsable() != null && t.getResponsable().getId().equals(currentUser.getId()))
                     .collect(Collectors.toList());
@@ -755,6 +758,15 @@ public class ProjectService {
         return taches.stream()
                 .map(this::mapTaskToDto)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskResponseDto> getTasksForVolet(Long projectId, Long voletId, Utilisateur currentUser) {
+        Volet volet = voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable pour ce projet."));
+        if (volet.getProjet() == null || !Objects.equals(volet.getProjet().getId(), projectId))
+            throw new IllegalArgumentException("Volet introuvable pour ce projet.");
+        return getTasksForVolet(voletId, currentUser);
     }
 
     /**
