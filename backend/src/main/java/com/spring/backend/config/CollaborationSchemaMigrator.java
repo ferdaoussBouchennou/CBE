@@ -51,6 +51,13 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
                 + "CONSTRAINT fk_message_lecture_projet FOREIGN KEY (projet_id) REFERENCES projet (id)"
                 + ") ENGINE=InnoDB");
 
+        // Espace client : typage des demandes (nouveau projet / évolution) et rattachement projet.
+        runQuiet("ALTER TABLE demande_projet ADD COLUMN type VARCHAR(30) NULL DEFAULT 'NOUVEAU_PROJET'");
+        runQuiet("ALTER TABLE demande_projet ADD COLUMN projet_id BIGINT UNSIGNED NULL");
+        runQuiet("ALTER TABLE demande_projet ADD COLUMN projet_cree_id BIGINT UNSIGNED NULL");
+        runQuiet("UPDATE demande_projet SET type = 'NOUVEAU_PROJET' WHERE type IS NULL OR type = ''");
+        runQuiet("ALTER TABLE demande_projet MODIFY COLUMN type VARCHAR(30) NOT NULL DEFAULT 'NOUVEAU_PROJET'");
+
         log.info("Schéma collaboration (sujets d'échange) aligné.");
     }
 
