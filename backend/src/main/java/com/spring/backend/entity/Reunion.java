@@ -80,6 +80,10 @@ public class Reunion {
     @Builder.Default
     private Boolean rappelEnvoye = false;
 
+    @Column(name = "rappel_participants_migres", nullable = false)
+    @Builder.Default
+    private Boolean rappelParticipantsMigres = false;
+
     @Column(name = "rappel_minutes", nullable = false)
     @Builder.Default
     private Integer rappelMinutes = 60; // Par défaut 60 minutes avant

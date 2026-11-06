@@ -1,15 +1,13 @@
 // src/pages/spaces/PartenaireSpace.jsx
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
-import MeetingResponseActions from '../../components/MeetingResponseActions';
-import MeetingJoinLink from '../../components/MeetingJoinLink';
+import MeetingsCompactList from '../../components/MeetingsCompactList';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
-import { isMeetingClosedOrEnded } from '../../utils/meetings';
 import './PartenaireSpace.css';
 
 export default function PartenaireSpace({ user, onLogout }) {
-  const [activeNav, setActiveNav] = useState('projects'); // 'projects' | 'reunions'
+  const [activeNav, setActiveNav] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : 'projects'); // 'projects' | 'reunions'
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedProject, setSelectedProject] = useState(null);
@@ -17,7 +15,6 @@ export default function PartenaireSpace({ user, onLogout }) {
   // Reunions state
   const [reunions, setReunions] = useState([]);
   const [reunionsLoading, setReunionsLoading] = useState(false);
-  const [meetingTab, setMeetingTab] = useState('upcoming'); // 'upcoming' | 'past'
   const [respondingMeetingId, setRespondingMeetingId] = useState(null);
 
   // Notifications state
@@ -41,10 +38,25 @@ export default function PartenaireSpace({ user, onLogout }) {
   const fetchPartnerReunions = useCallback(async () => {
     try {
       setReunionsLoading(true);
-      const res = await api.get('/reunions');
-      if (Array.isArray(res.data)) {
-        setReunions(res.data);
+      let data = [];
+      try {
+        const res = await api.get('/reunions');
+        data = Array.isArray(res.data) ? res.data : [];
+      } catch (err) {
+        console.error('Erreur chargement global des réunions partenaire:', err);
       }
+      if (data.length === 0) {
+        try {
+          const projectsResponse = await api.get('/projects');
+          const partnerProjects = Array.isArray(projectsResponse.data) ? projectsResponse.data : [];
+          const results = await Promise.allSettled(partnerProjects.map((project) => api.get(`/reunions/projet/${project.id}`)));
+          data = results.flatMap((result) => result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
+        } catch (err) {
+          console.error('Erreur de récupération des réunions par projet partenaire:', err);
+        }
+      }
+      const unique = [...new Map(data.map((meeting) => [String(meeting.id), meeting])).values()];
+      setReunions(unique);
     } catch (err) {
       console.error('Erreur chargement réunions partenaire:', err);
     } finally {
@@ -87,19 +99,6 @@ export default function PartenaireSpace({ user, onLogout }) {
       setRespondingMeetingId(null);
     }
   };
-
-  const now = new Date();
-  const upcomingReunions = useMemo(() => {
-    return reunions.filter((r) => {
-      return !isMeetingClosedOrEnded(r, now);
-    });
-  }, [reunions, now]);
-
-  const pastReunions = useMemo(() => {
-    return reunions.filter((r) => {
-      return isMeetingClosedOrEnded(r, now);
-    });
-  }, [reunions, now]);
 
   if (selectedProject) {
     return (
@@ -420,177 +419,7 @@ export default function PartenaireSpace({ user, onLogout }) {
               </div>
             </div>
 
-            {/* Sub-tabs: À venir / Passées */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
-              <button
-                type="button"
-                className={`partner-nav-tab-btn ${meetingTab === 'upcoming' ? 'active' : ''}`}
-                style={{ padding: '8px 16px', background: meetingTab === 'upcoming' ? '#0891b2' : '#ffffff', color: meetingTab === 'upcoming' ? '#ffffff' : '#475569', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                onClick={() => setMeetingTab('upcoming')}
-              >
-                À venir ({upcomingReunions.length})
-              </button>
-              <button
-                type="button"
-                className={`partner-nav-tab-btn ${meetingTab === 'past' ? 'active' : ''}`}
-                style={{ padding: '8px 16px', background: meetingTab === 'past' ? '#0891b2' : '#ffffff', color: meetingTab === 'past' ? '#ffffff' : '#475569', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                onClick={() => setMeetingTab('past')}
-              >
-                Passées ({pastReunions.length})
-              </button>
-            </div>
-
-            {reunionsLoading ? (
-              <div className="partner-loading-box">
-                <p>Chargement de vos réunions...</p>
-              </div>
-            ) : (() => {
-              const displayed = meetingTab === 'upcoming' ? upcomingReunions : pastReunions;
-
-              if (displayed.length === 0) {
-                return (
-                  <div className="partner-empty-box">
-                    <div className="partner-empty-icon">
-                      <Icon name="calendar" size={32} />
-                    </div>
-                    <h4>{meetingTab === 'upcoming' ? 'Aucune réunion à venir' : 'Aucune réunion passée'}</h4>
-                    <p>
-                      {meetingTab === 'upcoming'
-                        ? 'Vous n\'avez aucune réunion planifiée pour le moment.'
-                        : 'Aucune réunion passée dans votre historique.'}
-                    </p>
-                  </div>
-                );
-              }
-
-              return (
-                <div className="partner-meetings-stack">
-                  {displayed.map((m) => {
-                    const dDebut = m.dateDebut ? new Date(m.dateDebut) : null;
-                    const dFin = m.dateFin ? new Date(m.dateFin) : null;
-                    const dateStr = dDebut
-                      ? dDebut.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })
-                      : 'Date non définie';
-                    const timeStr = dDebut
-                      ? `${dDebut.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
-                      : '';
-                    const finStr = dFin
-                      ? ` - ${dFin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
-                      : '';
-
-                    const isOnline = (m.type || '').toUpperCase() !== 'PRESENTIEL';
-                    const isPlanifiee = (m.statut || '').toUpperCase() === 'PLANIFIEE';
-
-                    const me = (m.participants || []).find((p) => String(p.userId) === String(user?.id));
-                    const myResponse = me?.reponse;
-
-                    return (
-                      <div key={m.id} className="partner-meeting-card">
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
-                          <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                              <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>
-                                {m.titre}
-                              </h4>
-                              <span className={`partner-meeting-badge-type ${isOnline ? 'online' : 'presential'}`}>
-                                <Icon name={isOnline ? 'external' : 'pin'} size={12} />
-                                <span>{isOnline ? 'En ligne' : 'Présentiel'}</span>
-                              </span>
-                              <span style={{
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                padding: '3px 8px',
-                                borderRadius: '6px',
-                                background: m.statut === 'ANNULEE' ? '#fee2e2' : (m.statut === 'CLOTUREE' ? '#f1f5f9' : '#ecfeff'),
-                                color: m.statut === 'ANNULEE' ? '#dc2626' : (m.statut === 'CLOTUREE' ? '#64748b' : '#0891b2'),
-                              }}>
-                                {m.statut === 'ANNULEE' ? 'Annulée' : (m.statut === 'CLOTUREE' ? 'Clôturée' : 'Planifiée')}
-                              </span>
-                            </div>
-
-                            <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '4px' }}>
-                              <strong>{dateStr} {timeStr && `à ${timeStr}${finStr}`}</strong> · Projet : <strong>{m.projetNom || 'Projet'}</strong> · Organisé par <strong>{m.auteurNom || 'Manager CBE'}</strong>
-                            </div>
-                            {m.statut === 'ANNULEE' && (
-                              <div className="meeting-cancellation-note"><strong>Réunion annulée</strong>{m.motifAnnulation ? ` — Motif : ${m.motifAnnulation}` : ' — Motif non renseigné.'}</div>
-                            )}
-                          </div>
-
-                          {/* Invitations & Reponses */}
-                          {isPlanifiee && (
-                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
-                              <span style={{
-                                fontSize: '12px',
-                                fontWeight: 600,
-                                padding: '4px 10px',
-                                borderRadius: '12px',
-                                background: myResponse === 'ACCEPTE' ? '#dcfce7' : (myResponse === 'REFUSE' ? '#fee2e2' : '#fef9c3'),
-                                color: myResponse === 'ACCEPTE' ? '#15803d' : (myResponse === 'REFUSE' ? '#b91c1c' : '#854d0e'),
-                              }}>
-                                {myResponse === 'ACCEPTE' ? 'Acceptée' : (myResponse === 'REFUSE' ? 'Déclinée' : 'En attente')}
-                              </span>
-                              {myResponse === 'REFUSE' && (
-                                <p className="meeting-refusal-note"><strong>Votre motif :</strong> {me?.motifRefus || 'Motif non renseigné.'}</p>
-                              )}
-                              <MeetingResponseActions
-                                meetingId={m.id}
-                                response={myResponse || 'EN_ATTENTE'}
-                                disabled={respondingMeetingId === m.id}
-                                onRespond={handleRespondMeeting}
-                              />
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Location / Visio details */}
-                        <div style={{ fontSize: '13px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
-                          {isOnline ? (
-                            m.lienVisio && m.statut !== 'ANNULEE' ? (
-                              <MeetingJoinLink meeting={m} style={{ color: '#0891b2', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                                <Icon name="external" size={13} />
-                                <span>Rejoindre la visio : {m.lienVisio}</span>
-                              </MeetingJoinLink>
-                            ) : m.statut === 'ANNULEE' ? null : (
-                              <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Lien de visio non renseigné</span>
-                            )
-                          ) : (
-                            <div style={{ color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <Icon name="pin" size={13} />
-                              <span><strong>Lieu :</strong> {m.lieuNom} – {m.lieuAdresse}, {m.lieuVille} {m.lieuComplement && `(${m.lieuComplement})`}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Description */}
-                        {m.description && (
-                          <div style={{ fontSize: '12.5px', color: '#475569', background: '#f8fafc', padding: '8px 12px', borderRadius: '6px' }}>
-                            {m.description}
-                          </div>
-                        )}
-
-                        {/* Compte-rendu */}
-                        {m.compteRendu && (
-                          <div className="partner-meeting-cr-box">
-                            <strong style={{ fontSize: '12px', color: '#0e7490', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
-                              <Icon name="file" size={13} />
-                              <span>Compte rendu rédigé par CBE :</span>
-                            </strong>
-                            <p style={{ margin: 0, fontSize: '12.5px', color: '#1e293b', whiteSpace: 'pre-wrap' }}>
-                              {m.compteRendu}
-                            </p>
-                          </div>
-                        )}
-                        {!m.compteRendu && meetingTab === 'past' && (
-                          <div style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic' }}>
-                            Aucun compte rendu rédigé pour le moment.
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
+            <MeetingsCompactList meetings={reunions} loading={reunionsLoading} currentUserId={user?.id} onRespond={handleRespondMeeting} />
           </div>
         )}
       </main>

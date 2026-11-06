@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Navbar from '../../components/Navbar';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
-import MeetingJoinLink from '../../components/MeetingJoinLink';
+import MeetingCardSummary from '../../components/MeetingCardSummary';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
 import '../projects/projects.css';
 import './ReunionsPage.css';
@@ -39,11 +39,6 @@ function parseDate(value) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function formatTime(d) {
-  if (!d) return '';
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-}
-
 function initials(prenom, nom) {
   return `${prenom?.[0] || ''}${nom?.[0] || ''}`.toUpperCase() || 'U';
 }
@@ -72,7 +67,12 @@ export default function ReunionsPage({ user, onLogout }) {
   const [activeSection, setActiveSection] = useState('UPCOMING'); // 'UPCOMING' | 'PAST' | 'ALL'
 
   // Navigation vers le projet au clic sur une réunion
-  const [selectedProjectMeeting, setSelectedProjectMeeting] = useState(null);
+  const [selectedProjectMeeting, setSelectedProjectMeeting] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const projectId = params.get('projectId');
+    const meetingId = params.get('meetingId');
+    return projectId && meetingId ? { projectId, meetingId } : null;
+  });
 
   const today = useMemo(() => startOfDay(new Date()), []);
   const weekStart = useMemo(() => startOfWeekMonday(anchorDate), [anchorDate]);
@@ -164,7 +164,8 @@ export default function ReunionsPage({ user, onLogout }) {
   const upcomingMeetings = useMemo(() => {
     return filteredReunions
       .filter((r) => {
-        return !isMeetingClosedOrEnded(r, now);
+        const start = parseDate(r.dateDebut);
+        return !isMeetingClosedOrEnded(r, now) && (!start || start > now);
       })
       .sort((a, b) => {
         const da = parseDate(a.dateDebut) || 0;
@@ -184,6 +185,12 @@ export default function ReunionsPage({ user, onLogout }) {
         return db - da; // plus récentes en premier
       });
   }, [filteredReunions, now]);
+
+  const inProgressMeetings = useMemo(() => filteredReunions.filter((r) => {
+    const start = parseDate(r.dateDebut);
+    const end = parseDate(r.dateFin) || (start ? new Date(start.getTime() + 60 * 60 * 1000) : null);
+    return (r.statut || '').toUpperCase() === 'PLANIFIEE' && start && start <= now && end && end > now;
+  }), [filteredReunions, now]);
 
   const calendarCells = useMemo(() => {
     const first = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
@@ -401,6 +408,14 @@ export default function ReunionsPage({ user, onLogout }) {
                 </button>
                 <button
                   type="button"
+                  className={`reu-subtab-btn ${activeSection === 'IN_PROGRESS' ? 'active' : ''}`}
+                  onClick={() => setActiveSection('IN_PROGRESS')}
+                >
+                  <span>En cours</span>
+                  <span style={{ fontSize: '11px', opacity: 0.85 }}>({inProgressMeetings.length})</span>
+                </button>
+                <button
+                  type="button"
                   className={`reu-subtab-btn ${activeSection === 'PAST' ? 'active' : ''}`}
                   onClick={() => setActiveSection('PAST')}
                 >
@@ -440,6 +455,8 @@ export default function ReunionsPage({ user, onLogout }) {
               const displayed =
                 activeSection === 'UPCOMING'
                   ? upcomingMeetings
+          : activeSection === 'IN_PROGRESS'
+                  ? inProgressMeetings
                   : activeSection === 'PAST'
                   ? pastMeetings
                   : filteredReunions;
@@ -471,14 +488,8 @@ export default function ReunionsPage({ user, onLogout }) {
               return (
                 <div className="reu-upcoming-list">
                   {displayed.map((r) => {
-                    const start = parseDate(r.dateDebut);
-                    const end = parseDate(r.dateFin);
-                    const isPartnerVolet = (r.voletType || '').toUpperCase() === 'PARTENAIRE';
-                    const isOnline = (r.type || '').toUpperCase() !== 'PRESENTIEL' && (r.type || '').toUpperCase() !== 'PRESENTIELLE';
-
                     const st = (r.statut || 'PLANIFIEE').toUpperCase();
-                    const statusLabel = st === 'ANNULEE' ? 'Annulée' : (st === 'CLOTUREE' ? 'Clôturée' : 'Planifiée');
-                    const statusClass = st === 'ANNULEE' ? 'annulee' : (st === 'CLOTUREE' ? 'confirmee' : 'attente');
+                    const inProgress = inProgressMeetings.some((meeting) => meeting.id === r.id);
 
                     return (
                       <article
@@ -487,66 +498,9 @@ export default function ReunionsPage({ user, onLogout }) {
                         onClick={() => setSelectedProjectMeeting({ projectId: r.projetId, meetingId: r.id })}
                         title="Cliquer pour ouvrir l'onglet Réunions de ce projet"
                       >
-                        {/* Date */}
-                        <div className="reu-upcoming-date">
-                          <span className="reu-upcoming-day">{start ? start.getDate() : '—'}</span>
-                          <span className="reu-upcoming-month">
-                            {start ? start.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '') : ''}
-                          </span>
-                        </div>
-
-                        {/* Corps : Titre, Projet, Volet, Date et heures, Lieu/Lien */}
-                        <div className="reu-upcoming-body">
-                          <div className="reu-upcoming-time">
-                            {start ? formatTime(start) : ''}
-                            {end ? ` – ${formatTime(end)}` : ''}
-                          </div>
-
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <h3 style={{ margin: 0 }}>{r.titre}</h3>
-
-                            {/* Badge type En ligne / Présentiel */}
-                            <span className={`reu-type-badge ${isOnline ? 'online' : 'presential'}`}>
-                              <Icon name={isOnline ? 'external' : 'pin'} size={11} />
-                              <span>{isOnline ? 'En ligne' : 'Présentiel'}</span>
-                            </span>
-
-                            {/* Volet : STRICTEMENT réservé à l'Admin et au Manager */}
-                            {isEntreprise && (
-                              <span className={`reu-volet-tag ${isPartnerVolet ? 'partner' : 'client'}`}>
-                                {isPartnerVolet ? 'Volet Partenaire' : 'Volet Client'}
-                              </span>
-                            )}
-                          </div>
-
-                          <p style={{ marginTop: '4px' }}>
-                            <strong>{r.projetNom || 'Projet'}</strong>
-                            {isEntreprise && r.voletNom && ` · ${r.voletNom}`}
-                          </p>
-
-                          {/* Lien cliquable ou Lieu */}
-                          <div style={{ marginTop: '6px' }} onClick={(e) => e.stopPropagation()}>
-                            {isOnline ? (
-                              r.lienVisio && st !== 'ANNULEE' ? (
-                                <MeetingJoinLink meeting={r} className="reu-visio-link-chip" title="Ouvrir la visioconférence">
-                                  <Icon name="external" size={12} />
-                                  <span>{r.lienVisio}</span>
-                                </MeetingJoinLink>
-                              ) : st === 'ANNULEE' ? null : (
-                                <span style={{ fontSize: '11.5px', color: '#94a3b8', fontStyle: 'italic' }}>
-                                  Lien visio non renseigné
-                                </span>
-                              )
-                            ) : (
-                              <div className="reu-location-info">
-                                <Icon name="pin" size={12} />
-                                <span>
-                                  <strong>Lieu :</strong> {r.lieuNom ? `${r.lieuNom} – ${r.lieuAdresse}, ${r.lieuVille}` : 'Adresse sur convocation'}
-                                  {r.lieuComplement && ` (${r.lieuComplement})`}
-                                </span>
-                              </div>
-                            )}
-                          </div>
+                        <div className="reu-upcoming-body" onClick={(e) => e.stopPropagation()}>
+                          <MeetingCardSummary meeting={r} isEnterprise={isEntreprise} inProgress={inProgress} showProject />
+                          {st === 'ANNULEE' && r.motifAnnulation && <p className="meeting-cancellation-note"><strong>Motif d’annulation :</strong> {r.motifAnnulation}</p>}
                         </div>
 
                         {/* Participants / Interlocuteur */}
@@ -565,12 +519,7 @@ export default function ReunionsPage({ user, onLogout }) {
                           )}
                         </div>
 
-                        {/* Statut de la réunion */}
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
-                          <span className={`reu-status-pill ${statusClass}`}>
-                            <span className="dot" />
-                            {statusLabel}
-                          </span>
                           {r.compteRendu && (
                             <span style={{ fontSize: '11px', color: '#0284c7', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                               <Icon name="file" size={11} />

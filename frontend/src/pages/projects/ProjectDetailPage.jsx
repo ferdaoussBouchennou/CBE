@@ -2,7 +2,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
-import MeetingJoinLink from '../../components/MeetingJoinLink';
+import MeetingCardSummary from '../../components/MeetingCardSummary';
+import MeetingsCompactList from '../../components/MeetingsCompactList';
 import { getMeetingEndDate } from '../../utils/meetings';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import './ProjectDetail.css';
@@ -157,6 +158,9 @@ export default function ProjectDetailPage({
   const [meetingFilterStatut, setMeetingFilterStatut] = useState('ALL');
   const [meetingFilterType, setMeetingFilterType] = useState('ALL');
   const [meetingFilterPeriode, setMeetingFilterPeriode] = useState('ALL'); // ALL, UPCOMING, PAST
+  const [meetingSort, setMeetingSort] = useState('CREATED_DESC');
+  const [recentlyCreatedMeetingId, setRecentlyCreatedMeetingId] = useState(null);
+  const [highlightedMeetingId, setHighlightedMeetingId] = useState(null);
   const [expandedMeetingId, setExpandedMeetingId] = useState(initialMeetingId || null);
   const [compteRenduDrafts, setCompteRenduDrafts] = useState({});
   const [savingCompteRendu, setSavingCompteRendu] = useState(false);
@@ -381,10 +385,16 @@ export default function ProjectDetailPage({
         participantIds: newMeetingData.participantIds
       };
 
+      let response;
       if (editingMeetingId) {
-        await api.put(`/reunions/${editingMeetingId}`, payload);
+        response = await api.put(`/reunions/${editingMeetingId}`, payload);
+        setMeetings((current) => current.map((meeting) => meeting.id === editingMeetingId ? response.data : meeting));
       } else {
-        await api.post('/reunions', payload);
+        response = await api.post('/reunions', payload);
+        setMeetings((current) => [response.data, ...current.filter((meeting) => meeting.id !== response.data.id)]);
+        setRecentlyCreatedMeetingId(response.data.id);
+        setHighlightedMeetingId(response.data.id);
+        window.setTimeout(() => setHighlightedMeetingId((id) => id === response.data.id ? null : id), 5000);
       }
 
       setIsMeetingModalOpen(false);
@@ -1541,12 +1551,12 @@ export default function ProjectDetailPage({
         <div className="prj-detail-box">
           <div className="prj-detail-box-header">
             <div>
-              <h3 className="prj-detail-box-title">Réunions de coordination du projet</h3>
+              <h3 className="prj-detail-box-title">{isPartenaire ? 'Mes réunions du projet' : 'Réunions de coordination du projet'}</h3>
               <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#64748b' }}>
-                Planifiées par volet (client ou partenaire) · Clôture automatique à l'échéance et rappels programmés
+                {isPartenaire ? 'Consultez vos invitations, répondez et retrouvez les comptes rendus.' : 'Clôture automatique à l’échéance et rappels programmés.'}
               </p>
             </div>
-            {!isProjectFrozen && (
+            {!isProjectFrozen && !isPartenaire && !isClient && (
               <button
                 type="button"
                 className="prj-btn-primary-action"
@@ -1559,7 +1569,7 @@ export default function ProjectDetailPage({
           </div>
 
           {/* Barre d'outils et de filtres (Volet, Statut, Période, Type) */}
-          <div className="prj-meetings-toolbar">
+          {!isPartenaire && <div className="prj-meetings-toolbar">
             <div className="prj-meetings-filters">
               {/* Filtre Volet */}
               <select
@@ -1608,14 +1618,37 @@ export default function ProjectDetailPage({
                 <option value="EN_LIGNE">En ligne (Visio)</option>
                 <option value="PRESENTIEL">Présentiel</option>
               </select>
+              <label className="prj-meeting-sort-label">
+                Trier par
+                <select className="prj-meeting-filter-select" value={meetingSort} onChange={(e) => setMeetingSort(e.target.value)}>
+                  <option value="CREATED_DESC">Création (plus récente)</option>
+                  <option value="START_ASC">Réunion (plus proche)</option>
+                  <option value="START_DESC">Réunion (plus lointaine)</option>
+                </select>
+              </label>
             </div>
 
             <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
               {meetings.length} réunion{meetings.length > 1 ? 's' : ''} au total
             </span>
-          </div>
+          </div>}
 
-          {loadingMeetings ? (
+          {!isPartenaire && recentlyCreatedMeetingId && !meetings.some((meeting) => meeting.id === recentlyCreatedMeetingId && (
+            (meetingFilterVolet === 'ALL' || String(meeting.voletId) === meetingFilterVolet)
+            && (meetingFilterStatut === 'ALL' || (meeting.statut || '').toUpperCase() === meetingFilterStatut)
+            && (meetingFilterType === 'ALL' || ((meeting.type || '').toUpperCase() === 'PRESENTIEL' ? 'PRESENTIEL' : 'EN_LIGNE') === meetingFilterType)
+            && (meetingFilterPeriode === 'ALL'
+              || (meetingFilterPeriode === 'UPCOMING' && !['CLOTUREE', 'ANNULEE'].includes((meeting.statut || '').toUpperCase()) && getMeetingEndDate(meeting) > new Date())
+              || (meetingFilterPeriode === 'PAST' && (['CLOTUREE', 'ANNULEE'].includes((meeting.statut || '').toUpperCase()) || getMeetingEndDate(meeting) <= new Date())))
+          )) && (
+            <div className="prj-meeting-filter-notice" role="status">
+              La réunion a bien été créée, mais elle est masquée par les filtres actifs.
+            </div>
+          )}
+
+          {isPartenaire ? (
+            <MeetingsCompactList meetings={meetings} loading={loadingMeetings} currentUserId={currentUser?.id} onRespond={handleRespondMeeting} readOnly={isProjectFrozen} />
+          ) : loadingMeetings ? (
             <div className="prj-empty-list">Chargement des réunions...</div>
           ) : (() => {
             const now = new Date();
@@ -1637,6 +1670,14 @@ export default function ProjectDetailPage({
               return true;
             });
 
+            filteredMeetings.sort((a, b) => {
+              if (meetingSort === 'START_ASC') return new Date(a.dateDebut) - new Date(b.dateDebut);
+              if (meetingSort === 'START_DESC') return new Date(b.dateDebut) - new Date(a.dateDebut);
+              const createdA = a.createdAt ? new Date(a.createdAt).getTime() : Number(a.id) || 0;
+              const createdB = b.createdAt ? new Date(b.createdAt).getTime() : Number(b.id) || 0;
+              return createdB - createdA;
+            });
+
             if (filteredMeetings.length === 0) {
               return (
                 <div className="prj-empty-list">
@@ -1645,70 +1686,44 @@ export default function ProjectDetailPage({
               );
             }
 
-            return (
-              <div className="prj-tasks-list">
-                {filteredMeetings.map((m) => {
-                  const dDebut = m.dateDebut ? new Date(m.dateDebut) : null;
-                  const dFin = m.dateFin ? new Date(m.dateFin) : null;
-                  const formattedDebut = dDebut ? dDebut.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'N/D';
-                  const formattedFin = dFin ? dFin.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : null;
+            const isInProgress = (meeting) => {
+              const start = meeting.dateDebut ? new Date(meeting.dateDebut) : null;
+              const end = getMeetingEndDate(meeting);
+              return (meeting.statut || '').toUpperCase() === 'PLANIFIEE' && start && start <= now && end && end > now;
+            };
+            const closed = (meeting) => ['CLOTUREE', 'ANNULEE'].includes((meeting.statut || '').toUpperCase())
+              || (getMeetingEndDate(meeting) && getMeetingEndDate(meeting) <= now);
+            const groups = [
+              { label: 'En cours', items: filteredMeetings.filter(isInProgress) },
+              { label: 'À venir', items: filteredMeetings.filter((meeting) => !closed(meeting) && !isInProgress(meeting)) },
+              { label: 'Passées', items: filteredMeetings.filter(closed) },
+            ];
 
-                  const isOnline = (m.type || '').toUpperCase() !== 'PRESENTIEL';
+            return (
+              <div className="prj-meeting-groups">
+                {groups.map((group) => group.items.length > 0 && (
+                <section className="prj-meeting-group" key={group.label}>
+                  <h4 className="prj-meeting-group-title">{group.label}<span>{group.items.length}</span></h4>
+                  <div className="prj-tasks-list">
+                {group.items.map((m) => {
                   const isPlanifiee = (m.statut || '').toUpperCase() === 'PLANIFIEE';
-                  const isCloturee = (m.statut || '').toUpperCase() === 'CLOTUREE';
                   const isAnnulee = (m.statut || '').toUpperCase() === 'ANNULEE';
+                  const isInProgressMeeting = isInProgress(m);
 
                   const canManage = !isProjectFrozen && !isAnnulee && (currentUser?.profil === 'ADMIN' || m.auteurId === currentUser?.id);
                   const canEdit = canManage && isPlanifiee;
                   const isExpanded = expandedMeetingId === m.id;
 
-                  const statusClass = isAnnulee ? 'afaire' : (isCloturee ? 'cloture' : 'encours');
-
                   return (
-                    <div key={m.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '14px', background: isAnnulee ? '#f8fafc' : '#ffffff' }}>
+                    <div key={m.id} className={`prj-meeting-card ${highlightedMeetingId === m.id ? 'highlighted' : ''} ${closed(m) ? 'finished' : ''}`}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>{m.titre}</span>
-                            <span className={`prj-meeting-badge-type ${isOnline ? 'online' : 'presential'}`}>
-                              <Icon name={isOnline ? 'external' : 'pin'} size={12} />
-                              <span>{isOnline ? 'En ligne' : 'Présentiel'}</span>
-                            </span>
-                            <span className={`prj-task-status-pill ${statusClass}`}>
-                              {isAnnulee ? 'Annulée' : isCloturee ? 'Clôturée' : 'Planifiée'}
-                            </span>
-                            <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '12px', background: '#f1f5f9', color: '#475569' }}>
-                              {m.voletNom || (m.voletType === 'PARTENAIRE' ? 'Volet Partenaire' : 'Volet Client')}
-                            </span>
-                          </div>
-
-                          <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '4px' }}>
-                            <strong>{formattedDebut}</strong> {formattedFin && `à ${formattedFin}`} · Organisé par <strong>{m.auteurNom || 'Manager'}</strong>
-                          </div>
+                        <div className="prj-meeting-summary-wrap">
+                          <MeetingCardSummary meeting={m} isEnterprise={isEntreprise} inProgress={isInProgressMeeting} />
                           {isAnnulee && m.motifAnnulation && (
                             <div style={{ fontSize: '12px', color: '#991b1b', marginTop: '5px' }}>
                               <strong>Motif d’annulation :</strong> {m.motifAnnulation}
                             </div>
                           )}
-
-                          {/* Lien cliquable ou Lieu affiché directement */}
-                          <div style={{ marginTop: '6px', fontSize: '12.5px' }}>
-                            {isOnline ? (
-                              m.lienVisio && !isAnnulee ? (
-                                <MeetingJoinLink meeting={m} style={{ color: '#0284c7', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                  <Icon name="external" size={13} />
-                                  <span>Rejoindre la visio : {m.lienVisio}</span>
-                                </MeetingJoinLink>
-                              ) : isAnnulee ? null : (
-                                <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Aucun lien de visio renseigné</span>
-                              )
-                            ) : (
-                              <div style={{ color: '#334155', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                <Icon name="pin" size={13} />
-                                <span><strong>Lieu :</strong> {m.lieuNom} – {m.lieuAdresse}, {m.lieuVille} {m.lieuComplement && `(${m.lieuComplement})`}</span>
-                              </div>
-                            )}
-                          </div>
                         </div>
 
                         {/* Actions à droite */}
@@ -1759,7 +1774,7 @@ export default function ProjectDetailPage({
                               onClick={() => { setCancellingMeetingId(m.id); setCancellationReason(''); }}
                               title="Annuler la réunion"
                             >
-                              <Icon name="close" size={13} />
+                              Annuler
                             </button>
                           )}
                         </div>
@@ -1848,6 +1863,9 @@ export default function ProjectDetailPage({
                     </div>
                   );
                 })}
+                  </div>
+                </section>
+                ))}
               </div>
             );
           })()}
@@ -2312,7 +2330,7 @@ export default function ProjectDetailPage({
 
                 {/* 6. Délai du rappel automatique */}
                 <div>
-                  <label>Rappel automatique par notification</label>
+                  <label>Rappel automatique</label>
                   <select
                     value={newMeetingData.rappelMinutes}
                     onChange={(e) => setNewMeetingData({ ...newMeetingData, rappelMinutes: Number(e.target.value) })}
@@ -2324,7 +2342,7 @@ export default function ProjectDetailPage({
                     <option value={1440}>24 heures avant le début</option>
                   </select>
                   <span style={{ fontSize: '11px', color: '#64748b' }}>
-                    Chaque participant (sauf ceux ayant refusé) recevra un rappel unique.
+                    Chaque participant (sauf ceux ayant refusé) recevra un rappel unique par email et par notification.
                   </span>
                 </div>
 

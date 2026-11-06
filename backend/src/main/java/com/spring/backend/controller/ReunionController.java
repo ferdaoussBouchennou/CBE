@@ -86,6 +86,8 @@ public class ReunionController {
             Utilisateur user = resolveUser(principal, authHeader);
             ReunionResponse response = reunionService.getReunionById(user, id);
             return ResponseEntity.ok(response);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

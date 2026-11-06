@@ -13,7 +13,7 @@ import HistoriquePage from '../historique/HistoriquePage';
 import './AdminSpace.css';
 
 export default function AdminSpace({ user, onLogout, defaultTab = 'overview' }) {
-  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : defaultTab);
 
   return (
     <div className="admin-space-layout">

@@ -11,7 +11,7 @@ import DemandesPage from '../demandes/DemandesPage';
 import './AdminSpace.css';
 
 export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }) {
-  const [activeTab, setActiveTab] = useState(defaultTab);
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : defaultTab);
   // 'overview' | 'projets' | 'reunions' | 'clients' | 'partenaires' | 'workflows'
 
   return (

@@ -173,7 +173,8 @@ public class NotificationService {
         }
 
         // Notification de rappel (si rappel déclenché et participant n'a pas refusé)
-        if (Boolean.TRUE.equals(r.getRappelEnvoye()) && !"REFUSE".equalsIgnoreCase(maReponse) && "PLANIFIEE".equalsIgnoreCase(r.getStatut())) {
+        if (me != null && Boolean.TRUE.equals(me.getRappelNotificationEnvoye())
+                && !"REFUSE".equalsIgnoreCase(maReponse) && "PLANIFIEE".equalsIgnoreCase(r.getStatut())) {
             String lieuInfo = "PRESENTIEL".equalsIgnoreCase(r.getType())
                     ? ("Lieu : " + (r.getLieuNom() != null ? r.getLieuNom() : "") + " (" + (r.getLieuVille() != null ? r.getLieuVille() : "") + ")")
                     : ("Lien : " + (r.getLienVisio() != null ? r.getLienVisio() : "disponible"));

@@ -765,3 +765,17 @@
     grid-column: 2;
   }
 }
+
+.reu-upcoming-item { grid-template-columns: minmax(0, 1fr) minmax(140px, auto) 20px; align-items: start; gap: 14px; padding: 18px 0; }
+.reu-upcoming-body { min-width: 0; }
+.reu-upcoming-meta { align-self: center; }
+@media (max-width: 1100px) {
+  .reu-upcoming-item { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; }
+  .reu-upcoming-body { grid-column: 1 / -1; }
+  .reu-upcoming-meta { grid-column: 1; grid-row: 2; }
+  .reu-upcoming-item > div:last-child { grid-column: 2; grid-row: 2; }
+}
+@media (max-width: 640px) {
+  .reu-upcoming-meta { display: none; }
+  .reu-upcoming-item { grid-template-columns: minmax(0, 1fr) 20px; gap: 8px; }
+}

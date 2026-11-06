@@ -71,10 +71,15 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_ville VARCHAR(100) NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_complement VARCHAR(255) NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN rappel_envoye BOOLEAN NOT NULL DEFAULT FALSE");
+        runQuiet("ALTER TABLE reunion ADD COLUMN rappel_participants_migres BOOLEAN NOT NULL DEFAULT FALSE");
         runQuiet("ALTER TABLE reunion ADD COLUMN rappel_minutes INT NOT NULL DEFAULT 60");
         runQuiet("ALTER TABLE reunion ADD COLUMN motif_annulation TEXT NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN time_zone VARCHAR(64) NULL DEFAULT 'Africa/Casablanca'");
         runQuiet("ALTER TABLE reunion_participant ADD COLUMN motif_refus TEXT NULL");
+        runQuiet("ALTER TABLE reunion_participant ADD COLUMN rappel_notification_envoye BOOLEAN NOT NULL DEFAULT FALSE");
+        runQuiet("ALTER TABLE reunion_participant ADD COLUMN rappel_email_envoye BOOLEAN NOT NULL DEFAULT FALSE");
+        runQuiet("UPDATE reunion_participant rp JOIN reunion r ON r.id = rp.reunion_id SET rp.rappel_notification_envoye = TRUE WHERE r.rappel_envoye = TRUE AND r.rappel_participants_migres = FALSE");
+        runQuiet("UPDATE reunion SET rappel_participants_migres = TRUE WHERE rappel_envoye = TRUE AND rappel_participants_migres = FALSE");
         runQuiet("UPDATE reunion SET type = 'EN_LIGNE' WHERE type IN ('CONFERENCE', 'VISIO')");
         runQuiet("UPDATE reunion SET type = 'PRESENTIEL' WHERE type IN ('PRESENTIELLE')");
 

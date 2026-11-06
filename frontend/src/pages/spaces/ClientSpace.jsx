@@ -7,19 +7,20 @@ import MeetingJoinLink from '../../components/MeetingJoinLink';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
-import { isMeetingClosedOrEnded } from '../../utils/meetings';
+import { isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
 function mapReunion(r, userId) {
-  const d = r.dateDebut ? new Date(r.dateDebut) : new Date();
-  const day = d.getDate().toString();
-  const month = d.toLocaleDateString('fr-FR', { month: 'short' }).toUpperCase().replace('.', '');
+  const zone = r.timeZone || 'Africa/Casablanca';
+  const d = r.dateDebut ? parseMeetingDate(r.dateDebut, zone) : new Date();
+  const day = d.toLocaleDateString('fr-FR', { day: 'numeric', timeZone: zone });
+  const month = d.toLocaleDateString('fr-FR', { month: 'short', timeZone: zone }).toUpperCase().replace('.', '');
   const startTime = r.dateDebut
-    ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: zone })
     : '10:00';
   const endTime = r.dateFin
-    ? new Date(r.dateFin).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    ? parseMeetingDate(r.dateFin, zone).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: zone })
     : '11:00';
   const me = (r.participants || []).find((p) => String(p.userId) === String(userId));
   return {
@@ -45,7 +46,22 @@ function mapReunion(r, userId) {
     maReponse: me?.reponse || null,
     motifRefus: me?.motifRefus || null,
     motifAnnulation: r.motifAnnulation || null,
+    timeZone: zone,
+    auteurNom: r.auteurNom,
+    participants: r.participants || [],
   };
+}
+
+function buildCalendarDays(year, month) {
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+  const startOffset = (firstDay + 6) % 7;
+  const cells = [];
+  for (let i = startOffset - 1; i >= 0; i -= 1) cells.push({ day: daysInPrevMonth - i, otherMonth: true });
+  for (let day = 1; day <= daysInMonth; day += 1) cells.push({ day, otherMonth: false });
+  while (cells.length % 7 !== 0) cells.push({ day: cells.length - daysInMonth - startOffset + 1, otherMonth: true });
+  return cells;
 }
 
 function formatFileSize(bytes) {
@@ -55,29 +71,8 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
-// Helper: build a mini-calendar for a given year/month
-function buildCalendarDays(year, month) {
-  // month is 0-indexed
-  const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const daysInPrevMonth = new Date(year, month, 0).getDate();
-  // Normalize: week starts Monday (0=Mon, 6=Sun)
-  const startOffset = (firstDay + 6) % 7;
-  const cells = [];
-  for (let i = startOffset - 1; i >= 0; i--) {
-    cells.push({ day: daysInPrevMonth - i, otherMonth: true });
-  }
-  for (let d = 1; d <= daysInMonth; d++) {
-    cells.push({ day: d, otherMonth: false });
-  }
-  while (cells.length % 7 !== 0) {
-    cells.push({ day: cells.length - daysInMonth - startOffset + 1, otherMonth: true });
-  }
-  return cells;
-}
-
 export default function ClientSpace({ user, onLogout, onUserUpdated }) {
-  const [activeTab, setActiveTab] = useState('projets');
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : 'projets');
   const [projects, setProjects] = useState([]);
   const [reunions, setReunions] = useState([]);
   const [demandes, setDemandes] = useState([]);
@@ -85,6 +80,10 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reunionsLoading, setReunionsLoading] = useState(true);
+  const [meetingTab, setMeetingTab] = useState('upcoming');
+  const today = new Date();
+  const [calYear, setCalYear] = useState(today.getFullYear());
+  const [calMonth, setCalMonth] = useState(today.getMonth());
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
@@ -104,11 +103,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [expandedDemandeId, setExpandedDemandeId] = useState(null);
 
   // Calendar & Meetings state
-  const [meetingTab, setMeetingTab] = useState('upcoming'); // 'upcoming' | 'past'
-  const today = new Date();
-  const [calYear, setCalYear] = useState(today.getFullYear());
-  const [calMonth, setCalMonth] = useState(today.getMonth());
-  const [selectedDayNum, setSelectedDayNum] = useState(today.getDate());
 
   // Modals
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
@@ -173,8 +167,26 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const fetchClientReunions = useCallback(async () => {
     try {
       setReunionsLoading(true);
-      const res = await api.get('/reunions');
-      const data = Array.isArray(res.data) ? res.data : [];
+      let data = [];
+      try {
+        const res = await api.get('/reunions');
+        data = Array.isArray(res.data) ? res.data : [];
+      } catch (err) {
+        console.error('Erreur chargement global des réunions client:', err);
+      }
+
+      // Fallback per project so meetings remain visible if the global endpoint
+      // is stale or returns an empty list while a project already has meetings.
+      if (data.length === 0) {
+        try {
+          const projectsResponse = await api.get('/projects');
+          const clientProjects = Array.isArray(projectsResponse.data) ? projectsResponse.data : [];
+          const results = await Promise.allSettled(clientProjects.map((project) => api.get(`/reunions/projet/${project.id}`)));
+          data = results.flatMap((result) => result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
+        } catch (err) {
+          console.error('Erreur de récupération des réunions par projet client:', err);
+        }
+      }
       setReunions(data.map((r) => mapReunion(r, user?.id)));
     } catch (err) {
       console.error('Erreur chargement réunions client:', err);
@@ -464,22 +476,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     document.body.removeChild(link);
   };
 
-  // ── Calendar helpers ────────────────────────────────────────────
   const calendarDays = useMemo(() => buildCalendarDays(calYear, calMonth), [calYear, calMonth]);
-  const calMonthLabel = new Date(calYear, calMonth, 1).toLocaleDateString('fr-FR', {
-    month: 'long',
-    year: 'numeric',
-  });
-  // Days that have meetings
+  const calMonthLabel = new Date(calYear, calMonth, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
   const meetingDays = useMemo(() => {
     const set = new Set();
-    reunions.forEach((r) => {
-      if (r.dateDebut) {
-        const d = new Date(r.dateDebut);
-        if (d.getFullYear() === calYear && d.getMonth() === calMonth) {
-          set.add(d.getDate());
-        }
-      }
+    reunions.forEach((meeting) => {
+      const date = parseMeetingDate(meeting.dateDebut, meeting.timeZone);
+      if (date && date.getFullYear() === calYear && date.getMonth() === calMonth) set.add(Number(date.toLocaleDateString('fr-FR', { day: 'numeric', timeZone: meeting.timeZone })));
     });
     return set;
   }, [reunions, calYear, calMonth]);
@@ -1024,9 +1027,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                         </span>
                                       </div>
 
-                                      {reu.statut === 'ANNULEE' && (
+                                      {reu.statut === 'ANNULEE' && reu.motifAnnulation && (
                                         <div className="meeting-cancellation-note">
-                                          <strong>Réunion annulée</strong>{reu.motifAnnulation ? ` — Motif : ${reu.motifAnnulation}` : ' — Motif non renseigné.'}
+                                          <strong>Motif d’annulation :</strong> {reu.motifAnnulation}
                                         </div>
                                       )}
 
@@ -1184,8 +1187,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   </div>
                 </>
               )}
-
-              {/* ====================================================
+                            {/* ====================================================
               TAB: DEMANDES
               ==================================================== */}
               {activeTab === 'demandes' && (

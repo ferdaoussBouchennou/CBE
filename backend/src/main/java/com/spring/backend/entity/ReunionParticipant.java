@@ -31,4 +31,12 @@ public class ReunionParticipant {
 
     @Column(name = "motif_refus", columnDefinition = "TEXT")
     private String motifRefus;
+
+    @Column(name = "rappel_notification_envoye", nullable = false)
+    @Builder.Default
+    private Boolean rappelNotificationEnvoye = false;
+
+    @Column(name = "rappel_email_envoye", nullable = false)
+    @Builder.Default
+    private Boolean rappelEmailEnvoye = false;
 }

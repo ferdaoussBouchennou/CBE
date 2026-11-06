@@ -20,6 +20,7 @@ const paths = {
   more:     <><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></>,
   arrow:    <><path d="m9 18 6-6-6-6"/></>,
   clock:    <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  video:    <><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></>,
   filter:   <><path d="M4 5h16l-6 7v6l-4 2v-8z"/></>,
   download: <><path d="M12 3v13m0 0 5-5m-5 5-5-5M5 21h14"/></>,
   logout:   <><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></>,

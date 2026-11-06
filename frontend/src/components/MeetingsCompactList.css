@@ -1,0 +1,62 @@
+.meetings-compact-list { display: grid; gap: 14px; min-width: 0; }
+.meeting-next-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border: 1px solid #bfdbfe; border-radius: 13px; background: #eff6ff; color: #172554; }
+.meeting-next-card.ongoing { border-color: #86efac; background: #f0fdf4; color: #14532d; }
+.meeting-next-copy { display: grid; gap: 4px; min-width: 0; }
+.meeting-next-copy strong { font-size: 17px; overflow-wrap: anywhere; }
+.meeting-next-copy > span { font-size: 13px; color: #334155; }
+.meeting-next-eyebrow { color: #0369a1 !important; font-size: 11px !important; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.meeting-next-card.ongoing .meeting-next-eyebrow { color: #15803d !important; }
+.meeting-next-countdown { font-weight: 700; }
+.meeting-next-location { color: #334155; font-size: 13px; }
+.meeting-compact-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.meeting-compact-tabs, .meeting-compact-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.meeting-compact-tabs button, .meeting-compact-filters input, .meeting-compact-filters select { min-height: 38px; padding: 7px 11px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #1e293b; font: inherit; }
+.meeting-compact-tabs button { cursor: pointer; font-size: 13px; font-weight: 600; }
+.meeting-compact-tabs button.active { border-color: #0284c7; background: #0284c7; color: #fff; }
+.meeting-compact-filters input { min-width: 190px; }
+.meeting-compact-items { display: grid; gap: 10px; }
+.meeting-compact-card { min-width: 0; overflow: hidden; border: 1px solid #dbe4ef; border-radius: 12px; background: #fff; color: #1e293b; }
+.meeting-compact-card.closed, .meeting-compact-card.cancelled { background: #f8fafc; }
+.meeting-compact-card.cancelled { border-color: #fecaca; }
+.meeting-compact-main { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 13px 15px; cursor: pointer; }
+.meeting-compact-date { display: grid; place-items: center; align-content: center; min-height: 52px; border-radius: 9px; background: #eff6ff; color: #075985; }
+.meeting-compact-date strong { font-size: 23px; line-height: 1; }
+.meeting-compact-date span { font-size: 10px; font-weight: 800; letter-spacing: .05em; }
+.meeting-compact-info { min-width: 0; }
+.meeting-compact-info h3 { margin: 0 0 5px; color: #0f172a; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.meeting-compact-subline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #475569; font-size: 13px; }
+.meeting-compact-card .meeting-status-badge { white-space: nowrap; }
+.meeting-compact-actions { display: flex; justify-content: flex-end; }
+.meeting-compact-primary, .meeting-compact-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 7px 11px; border: 1px solid #0284c7; border-radius: 8px; background: #0284c7; color: #fff; font: inherit; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.meeting-compact-secondary { border-color: #cbd5e1; background: #fff; color: #1e3a5f; }
+.meeting-compact-card.closed .meeting-compact-primary[aria-disabled="true"] { border-color: #cbd5e1; background: #e2e8f0; color: #475569; }
+.meeting-compact-rsvp { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 15px 12px 85px; }
+.meeting-compact-rsvp .meeting-refusal-note { margin: 0; }
+.meeting-compact-cancel-reason { margin: 0; padding: 0 15px 12px; color: #991b1b; font-size: 12px; }
+.meeting-compact-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 18px; padding: 12px 15px 14px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
+.meeting-compact-details > div { display: grid; gap: 3px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.meeting-compact-details > div strong { color: #475569; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.meeting-compact-detail-wide { grid-column: 1 / -1; }
+.meeting-compact-empty { display: grid; justify-items: center; gap: 6px; min-height: 74px; align-content: center; color: #64748b; text-align: center; font-size: 13px; }
+.meeting-compact-empty strong { color: #475569; }
+.client-meetings-list .meeting-compact-card { width: 100%; }
+.client-reunions-tab .client-meeting-group { padding: 16px; }
+.client-reunions-tab .client-meetings-list { display: grid; gap: 10px; }
+.client-reunions-tab .meeting-compact-empty { min-height: 64px; }
+@media (max-width: 700px) {
+  .meeting-next-card { align-items: stretch; flex-direction: column; }
+  .meeting-next-card .meeting-compact-primary { width: 100%; }
+  .meeting-compact-toolbar { align-items: stretch; }
+  .meeting-compact-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .meeting-compact-tabs button { padding-inline: 4px; }
+  .meeting-compact-filters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .meeting-compact-filters input { min-width: 0; }
+  .meeting-compact-main { grid-template-columns: 1fr auto; gap: 8px 10px; }
+  .meeting-compact-date { grid-column: 1 / -1; justify-self: start; min-height: 40px; min-width: 52px; padding: 4px 8px; }
+  .meeting-compact-info { grid-column: 1 / -1; }
+  .meeting-compact-card .meeting-status-badge { grid-column: 1; grid-row: 3; }
+  .meeting-compact-actions { grid-column: 1 / -1; }
+  .meeting-compact-actions > * { width: 100%; }
+  .meeting-compact-rsvp { padding: 0 12px 12px; }
+  .meeting-compact-details { grid-template-columns: 1fr; }
+}

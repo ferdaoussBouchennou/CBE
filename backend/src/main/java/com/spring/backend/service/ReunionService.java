@@ -31,6 +31,11 @@ public class ReunionService {
     @Value("${app.time-zone:Africa/Casablanca}")
     private String appTimeZone;
 
+    @Value("${app.frontend-url:http://localhost:5173}")
+    private String frontendUrl;
+
+    private final EmailService emailService;
+
     private final ReunionRepository reunionRepository;
     private final ReunionParticipantRepository reunionParticipantRepository;
     private final ProjetRepository projetRepository;
@@ -405,6 +410,13 @@ public class ReunionService {
         if (isVoletFerme(reunion.getVolet())) {
             throw new SecurityException("Le volet est fermé, aucune réponse possible.");
         }
+        String currentRole = currentUser.getRole() == null ? "" : currentUser.getRole().toUpperCase();
+        String meetingVolet = reunion.getVolet() == null || reunion.getVolet().getType() == null
+                ? "CLIENT" : reunion.getVolet().getType().toUpperCase();
+        if (("CLIENT".equals(currentRole) && !"CLIENT".equals(meetingVolet))
+                || ("PARTENAIRE".equals(currentRole) && !"PARTENAIRE".equals(meetingVolet))) {
+            throw new SecurityException("Accès refusé à cette réunion.");
+        }
 
         // Règle 6 : Un participant peut accepter ou refuser tant que la réunion est planifiée
         if (!"PLANIFIEE".equalsIgnoreCase(reunion.getStatut())) {
@@ -422,24 +434,7 @@ public class ReunionService {
         // Vérification de légitimité de l'invité
         ReunionParticipant participant = reunionParticipantRepository
                 .findByReunionIdAndUtilisateurId(reunionId, currentUser.getId())
-                .orElseGet(() -> {
-                    boolean isLegit = (reunion.getProjet() != null && reunion.getProjet().getClient() != null
-                            && reunion.getProjet().getClient().getId().equals(currentUser.getId()))
-                            || (reunion.getVolet() != null && reunion.getVolet().getPartenaire() != null
-                            && reunion.getVolet().getPartenaire().getId().equals(currentUser.getId()))
-                            || (reunion.getEntreprise() != null && currentUser.getEntreprise() != null
-                            && reunion.getEntreprise().getId().equals(currentUser.getEntreprise().getId()));
-                    if (!isLegit) {
-                        throw new SecurityException("Vous n'êtes pas participant à cette réunion.");
-                    }
-                    ReunionParticipant newP = ReunionParticipant.builder()
-                            .id(new ReunionParticipantId(reunion.getId(), currentUser.getId()))
-                            .reunion(reunion)
-                            .utilisateur(currentUser)
-                            .reponse("EN_ATTENTE")
-                            .build();
-                    return reunionParticipantRepository.save(newP);
-                });
+                .orElseThrow(() -> new SecurityException("Vous n'êtes pas invité à cette réunion."));
 
         participant.setReponse(reponse);
         participant.setMotifRefus("REFUSE".equals(reponse) ? motif.trim() : null);
@@ -497,8 +492,12 @@ public class ReunionService {
         }
 
         // Entreprise (Admin / Manager)
-        projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
+        Projet projet = projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())
+                && (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId()))) {
+            throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné à ce projet.");
+        }
 
         return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
                 .map(this::toResponse)
@@ -551,23 +550,30 @@ public class ReunionService {
     @Scheduled(fixedDelay = 60000)
     @Transactional
     public void autoCloturerReunionsDepassees() {
+        // Répare les clôtures prématurées enregistrées par l'ancienne comparaison
+        // de fuseau : dans l'application, CLOTUREE est uniquement posé par ce job.
+        for (Reunion r : reunionRepository.findByStatut("CLOTUREE")) {
+            LocalDateTime echeanceFin = getEcheanceFin(r);
+            if (echeanceFin == null) continue;
+
+            ZoneId meetingZone = getMeetingZone(r);
+            if (echeanceFin.isAfter(nowInTimeZone(meetingZone))) {
+                r.setStatut("PLANIFIEE");
+                reunionRepository.save(r);
+                log.warn("Réouverture de la réunion ID {} « {} » : clôture prématurée, fin prévue {} ({})",
+                        r.getId(), r.getTitre(), echeanceFin, meetingZone);
+            }
+        }
+
         List<Reunion> planifiees = reunionRepository.findByStatut("PLANIFIEE");
 
         for (Reunion r : planifiees) {
-            LocalDateTime echeanceFin = r.getDateFin();
-            if (echeanceFin == null && r.getDateDebut() != null) {
-                echeanceFin = r.getDateDebut().plusHours(1);
-            }
+            LocalDateTime echeanceFin = getEcheanceFin(r);
+            if (echeanceFin == null) continue;
 
             // date_debut/date_fin sont stockées comme heures locales du fuseau de la réunion.
             // Comparer avec le fuseau global du serveur clôturait certaines réunions trop tôt.
-            ZoneId meetingZone;
-            try {
-                meetingZone = ZoneId.of(normalizeTimeZone(r.getTimeZone()));
-            } catch (RuntimeException ex) {
-                meetingZone = ZoneId.of(appTimeZone == null || appTimeZone.isBlank()
-                        ? "Africa/Casablanca" : appTimeZone);
-            }
+            ZoneId meetingZone = getMeetingZone(r);
             LocalDateTime now = nowInTimeZone(meetingZone);
 
             if (echeanceFin != null && !echeanceFin.isAfter(now)) {
@@ -589,38 +595,94 @@ public class ReunionService {
         }
     }
 
+    private LocalDateTime getEcheanceFin(Reunion reunion) {
+        if (reunion.getDateFin() != null) return reunion.getDateFin();
+        return reunion.getDateDebut() != null ? reunion.getDateDebut().plusHours(1) : null;
+    }
+
+    private ZoneId getMeetingZone(Reunion reunion) {
+        try {
+            return ZoneId.of(normalizeTimeZone(reunion.getTimeZone()));
+        } catch (RuntimeException ex) {
+            String fallback = appTimeZone == null || appTimeZone.isBlank()
+                    ? "Africa/Casablanca" : appTimeZone;
+            return ZoneId.of(fallback);
+        }
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // RÈGLE 5 : RAPPEL AUTOMATIQUE DES RÉUNIONS (TOUTES LES 60 SECONDES)
     // ──────────────────────────────────────────────────────────────────────────
     @Scheduled(fixedDelay = 60000)
     @Transactional
     public void envoyerRappelsAutomatiques() {
-        LocalDateTime now = nowInAppTimeZone();
         List<Reunion> planifiees = reunionRepository.findByStatut("PLANIFIEE");
 
         for (Reunion r : planifiees) {
-            if (Boolean.TRUE.equals(r.getRappelEnvoye())) {
-                continue; // Déjà envoyé, jamais deux fois
-            }
-
             int minutesAvant = r.getRappelMinutes() != null && r.getRappelMinutes() > 0 ? r.getRappelMinutes() : 60;
             LocalDateTime momentRappel = r.getDateDebut().minusMinutes(minutesAvant);
+            ZoneId meetingZone = getMeetingZone(r);
+            LocalDateTime now = nowInTimeZone(meetingZone);
 
-            // Si l'heure de rappel est atteinte et que la réunion n'est pas encore passée
-            if (now.isAfter(momentRappel) && now.isBefore(r.getDateDebut())) {
-                r.setRappelEnvoye(true);
-                reunionRepository.save(r);
-                log.info("Rappel automatique déclenché pour la réunion ID {} « {} »", r.getId(), r.getTitre());
+            if (!now.isBefore(momentRappel) && now.isBefore(r.getDateDebut())) {
+                for (ReunionParticipant participant : reunionParticipantRepository.findByReunionId(r.getId())) {
+                    Utilisateur user = participant.getUtilisateur();
+                    if (user == null || !Boolean.TRUE.equals(user.getActif())
+                            || "REFUSE".equalsIgnoreCase(participant.getReponse())) continue;
 
-                // Traçabilité du système
-                Long entrepriseId = r.getEntreprise() != null ? r.getEntreprise().getId()
-                        : (r.getProjet() != null && r.getProjet().getEntreprise() != null ? r.getProjet().getEntreprise().getId() : 1L);
+                    if (!Boolean.TRUE.equals(participant.getRappelNotificationEnvoye())) {
+                        try {
+                            participant.setRappelNotificationEnvoye(true);
+                            reunionParticipantRepository.save(participant);
+                        } catch (Exception ex) {
+                            log.error("Échec de création du rappel notification réunion {} pour participant {}: {}",
+                                    r.getId(), user.getId(), ex.getMessage());
+                        }
+                    }
 
-                journalAuditService.logAction(entrepriseId, null,
-                        r.getProjet() != null ? r.getProjet().getId() : null,
-                        r.getVolet() != null ? r.getVolet().getId() : null,
-                        "REUNION_RAPPEL", "REUNION", r.getId(),
-                        "Rappel automatique envoyé aux participants (" + minutesAvant + " min avant)", "SYSTEM");
+                    if (!Boolean.TRUE.equals(participant.getRappelEmailEnvoye())) {
+                        try {
+                            String venue = String.join(", ", List.of(
+                                    r.getLieuNom() == null ? "" : r.getLieuNom(),
+                                    r.getLieuAdresse() == null ? "" : r.getLieuAdresse(),
+                                    r.getLieuVille() == null ? "" : r.getLieuVille(),
+                                    r.getLieuComplement() == null ? "" : r.getLieuComplement()
+                            ).stream().filter(s -> !s.isBlank()).toList());
+                            String route = "CLIENT".equalsIgnoreCase(user.getRole()) ? "/client"
+                                    : "PARTENAIRE".equalsIgnoreCase(user.getRole()) ? "/partenaire"
+                                    : "MANAGER".equalsIgnoreCase(user.getProfil()) ? "/manager" : "/admin";
+                            String meetingUrl = frontendUrl.replaceAll("/$", "") + route
+                                    + "?projectId=" + (r.getProjet() != null ? r.getProjet().getId() : "")
+                                    + "&meetingId=" + r.getId();
+                            emailService.sendMeetingReminder(user.getEmail(), user.getPrenom(), r.getTitre(),
+                                    r.getProjet() != null ? r.getProjet().getNom() : "votre projet",
+                                    r.getDateDebut(), r.getType(), r.getLienVisio(), venue,
+                                    meetingZone.getId(), meetingUrl);
+                            participant.setRappelEmailEnvoye(true);
+                            reunionParticipantRepository.save(participant);
+                        } catch (Exception ex) {
+                            log.error("Échec du rappel email réunion {} pour participant {}: {}",
+                                    r.getId(), user.getId(), ex.getMessage());
+                        }
+                    }
+                }
+
+                boolean allSent = reunionParticipantRepository.findByReunionId(r.getId()).stream()
+                        .filter(p -> p.getUtilisateur() != null && Boolean.TRUE.equals(p.getUtilisateur().getActif())
+                                && !"REFUSE".equalsIgnoreCase(p.getReponse()))
+                        .allMatch(p -> Boolean.TRUE.equals(p.getRappelNotificationEnvoye())
+                                && Boolean.TRUE.equals(p.getRappelEmailEnvoye()));
+                if (allSent && !Boolean.TRUE.equals(r.getRappelEnvoye())) {
+                    r.setRappelEnvoye(true);
+                    reunionRepository.save(r);
+                    Long entrepriseId = r.getEntreprise() != null ? r.getEntreprise().getId()
+                            : (r.getProjet() != null && r.getProjet().getEntreprise() != null ? r.getProjet().getEntreprise().getId() : 1L);
+                    journalAuditService.logAction(entrepriseId, null,
+                            r.getProjet() != null ? r.getProjet().getId() : null,
+                            r.getVolet() != null ? r.getVolet().getId() : null,
+                            "REUNION_RAPPEL", "REUNION", r.getId(),
+                            "Rappels email et notification envoyés aux participants (" + minutesAvant + " min avant)", "SYSTEM");
+                }
             }
         }
     }
@@ -688,6 +750,11 @@ public class ReunionService {
 
         if (entId != null && !entId.equals(currentUser.getEntreprise().getId())) {
             throw new SecurityException("Accès non autorisé : cette réunion appartient à une autre entreprise.");
+        }
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())
+                && (reunion.getProjet() == null || reunion.getProjet().getManager() == null
+                || !reunion.getProjet().getManager().getId().equals(currentUser.getId()))) {
+            throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné au projet de cette réunion.");
         }
     }
 
@@ -807,7 +874,6 @@ public class ReunionService {
                         .userId(p.getUtilisateur().getId())
                         .nom(p.getUtilisateur().getNom())
                         .prenom(p.getUtilisateur().getPrenom())
-                        .email(p.getUtilisateur().getEmail())
                         .reponse(p.getReponse())
                         .motifRefus(p.getMotifRefus())
                         .build())
