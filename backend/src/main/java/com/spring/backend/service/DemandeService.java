@@ -1,15 +1,20 @@
 package com.spring.backend.service;
 
 import com.spring.backend.dto.demande.CreateDemandeRequest;
+import com.spring.backend.dto.demande.DemandeConversionRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
 import com.spring.backend.dto.demande.PlanifierReunionDemandeRequest;
 import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
+import com.spring.backend.dto.project.ProjectCreateRequest;
+import com.spring.backend.dto.project.ProjectResponseDto;
 import com.spring.backend.entity.DemandeProjet;
+import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Reunion;
 import com.spring.backend.entity.ReunionParticipant;
 import com.spring.backend.entity.ReunionParticipantId;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.DemandeProjetRepository;
+import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.ReunionParticipantRepository;
 import com.spring.backend.repository.ReunionRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,11 +31,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DemandeService {
 
-    private static final Set<String> STATUTS = Set.of("EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE");
+    private static final Set<String> STATUTS = Set.of(
+            "EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE", "CONVERTIE_EN_PROJET");
 
     private final DemandeProjetRepository demandeProjetRepository;
     private final ReunionRepository reunionRepository;
     private final ReunionParticipantRepository reunionParticipantRepository;
+    private final ProjetRepository projetRepository;
+    private final ProjectService projectService;
+    private final JournalAuditService journalAuditService;
 
     @Transactional
     public DemandeResponse create(Utilisateur currentUser, CreateDemandeRequest request) {
@@ -44,6 +53,23 @@ public class DemandeService {
             throw new IllegalArgumentException("L'intitulé de la demande est obligatoire.");
         }
 
+        String type = request.getType() != null ? request.getType().trim().toUpperCase() : "NOUVEAU_PROJET";
+        if (!"NOUVEAU_PROJET".equals(type) && !"EVOLUTION".equals(type)) {
+            throw new IllegalArgumentException("Type de demande invalide. Utilisez NOUVEAU_PROJET ou EVOLUTION.");
+        }
+
+        Projet projet = null;
+        if ("EVOLUTION".equals(type)) {
+            if (request.getProjetId() == null) {
+                throw new IllegalArgumentException("Le projet est obligatoire pour une demande d'évolution.");
+            }
+            projet = projetRepository.findById(request.getProjetId())
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+            if (projet.getClient() == null || !projet.getClient().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Ce projet ne vous est pas rattaché.");
+            }
+        }
+
         DemandeProjet demande = DemandeProjet.builder()
                 .entreprise(currentUser.getEntreprise())
                 .client(currentUser)
@@ -51,6 +77,8 @@ public class DemandeService {
                 .description(request.getDescription() != null ? request.getDescription().trim() : null)
                 .besoin(request.getBesoin() != null ? request.getBesoin().trim() : null)
                 .echeanceSouhaitee(request.getEcheanceSouhaitee())
+                .type(type)
+                .projet(projet)
                 .statut("EN_ATTENTE")
                 .build();
 
@@ -175,6 +203,66 @@ public class DemandeService {
         return toResponse(updated);
     }
 
+    /**
+     * Convertit une demande « nouveau projet » acceptée en projet réel.
+     * Réservé à l'équipe CBE (Admin / Manager). Réutilise la création de projet standard.
+     */
+    @Transactional
+    public DemandeResponse convertir(Utilisateur currentUser, Long id, DemandeConversionRequest request) {
+        if (currentUser == null || currentUser.getEntreprise() == null) {
+            throw new IllegalArgumentException("Authentification requise.");
+        }
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "";
+        if ("CLIENT".equals(role) || "PARTENAIRE".equals(role)) {
+            throw new SecurityException("La conversion d'une demande en projet est réservée à l'équipe CBE.");
+        }
+
+        DemandeProjet demande = demandeProjetRepository
+                .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable."));
+
+        String type = demande.getType() != null ? demande.getType().toUpperCase() : "NOUVEAU_PROJET";
+        if (!"NOUVEAU_PROJET".equals(type)) {
+            throw new IllegalArgumentException("Seules les demandes de nouveau projet peuvent être converties.");
+        }
+        if (!"ACCEPTEE".equalsIgnoreCase(demande.getStatut())) {
+            throw new IllegalArgumentException("Seule une demande acceptée peut être convertie en projet.");
+        }
+        if (demande.getProjetCree() != null) {
+            throw new IllegalStateException("Cette demande a déjà été convertie en projet.");
+        }
+
+        String nom = request != null && request.getTitre() != null && !request.getTitre().trim().isBlank()
+                ? request.getTitre().trim()
+                : demande.getTitre();
+        String description = request != null && request.getDescription() != null
+                ? request.getDescription()
+                : demande.getDescription();
+
+        ProjectCreateRequest projectRequest = ProjectCreateRequest.builder()
+                .nom(nom)
+                .description(description)
+                .statut("ACTIF")
+                .dateDebut(request != null ? request.getDateDebut() : null)
+                .dateEcheance(request != null ? request.getDateEcheance() : null)
+                .clientId(demande.getClient().getId())
+                .managerId(request != null ? request.getManagerId() : null)
+                .build();
+
+        ProjectResponseDto created = projectService.createProject(projectRequest, currentUser);
+        Projet projet = projetRepository.findById(created.getId())
+                .orElseThrow(() -> new IllegalStateException("Projet créé introuvable."));
+
+        demande.setStatut("CONVERTIE_EN_PROJET");
+        demande.setProjetCree(projet);
+        DemandeProjet saved = demandeProjetRepository.save(demande);
+
+        journalAuditService.logUserAction(currentUser, projet.getId(), null, "DEMANDE_CONVERTIE",
+                "DEMANDE", saved.getId(), demande.getTitre());
+
+        return toResponse(saved);
+    }
+
     private DemandeResponse toResponse(DemandeProjet d) {
         Utilisateur client = d.getClient();
         String clientNom = client != null
@@ -189,6 +277,7 @@ public class DemandeService {
                 .besoin(d.getBesoin())
                 .echeanceSouhaitee(d.getEcheanceSouhaitee())
                 .statut(d.getStatut())
+                .type(d.getType() != null ? d.getType() : "NOUVEAU_PROJET")
                 .commentaire(d.getCommentaire())
                 .clientId(client != null ? client.getId() : null)
                 .clientNom(clientNom)
@@ -196,6 +285,12 @@ public class DemandeService {
                 .clientEntreprise(client != null ? client.getRaisonSociale() : null)
                 .createdAt(d.getCreatedAt())
                 .updatedAt(d.getUpdatedAt());
+
+        if (d.getProjetCree() != null) {
+            builder.projetCreeId(d.getProjetCree().getId())
+                    .projetCreeNom(d.getProjetCree().getNom())
+                    .projetCreeCode(d.getProjetCree().getCode());
+        }
 
         List<Reunion> reunions = reunionRepository.findByDemandeIdOrderByDateDebutDesc(d.getId());
         if (!reunions.isEmpty()) {
