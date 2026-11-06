@@ -385,10 +385,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
       const normStatut = (p.statut || '').toUpperCase();
       let matchStatus = true;
-      if (statusFilter === 'En cours') matchStatus = normStatut === 'EN_COURS';
-      if (statusFilter === 'À valider') matchStatus = normStatut === 'A_VALIDER' || normStatut === 'EN_ATTENTE';
-      if (statusFilter === 'En retard') matchStatus = normStatut === 'EN_RETARD';
-      if (statusFilter === 'Clôturé') matchStatus = normStatut === 'CLOTURE' || normStatut === 'TERMINE';
+      if (statusFilter === 'Actif' || statusFilter === 'En cours') matchStatus = normStatut === 'ACTIF' || normStatut === 'EN_COURS';
+      if (statusFilter === 'En pause') matchStatus = normStatut === 'EN_PAUSE';
+      if (statusFilter === 'Archivé' || statusFilter === 'Clôturé') matchStatus = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(normStatut);
 
       return matchSearch && matchStatus;
     });
@@ -401,7 +400,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       (p.volets || []).forEach((v) => {
         if (v.type === 'CLIENT') {
           (v.etapes || []).forEach((e) => {
-            if (e.statut === 'EN_COURS' && e.roleAutorise === 'CLIENT') count++;
+            if (e.statut === 'EN_ATTENTE_VALIDATION' && (e.roleAutorise === 'CLIENT' || !e.roleAutorise)) count++;
           });
         }
       });
@@ -465,10 +464,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   // ── Status badge helpers ────────────────────────────────────────
   function getStatusBadge(statut) {
     const norm = (statut || '').toUpperCase();
-    if (norm === 'A_VALIDER' || norm === 'EN_ATTENTE') return { cls: 'avalider', label: '• À valider' };
-    if (norm === 'EN_RETARD') return { cls: 'enretard', label: '• En retard' };
-    if (norm === 'CLOTURE' || norm === 'TERMINE') return { cls: 'cloture', label: '• Clôturé' };
-    return { cls: 'encours', label: '• En cours' };
+    if (norm === 'EN_PAUSE') return { cls: 'avalider', label: '• En pause' };
+    if (norm === 'ARCHIVE' || norm === 'CLOTURE' || norm === 'TERMINE') return { cls: 'cloture', label: '• Archivé' };
+    return { cls: 'encours', label: '• Actif' };
   }
 
   const INITIAL_COLORS = {
@@ -660,7 +658,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h1 className="client-page-title">Mes Projets</h1>
                   <p className="client-page-subtitle">
-                    Suivez l'avancement de vos projets et validez vos étapes de workflow.
+                    Suivez vos échanges et validez les sujets soumis par l'entreprise.
                   </p>
                 </div>
                 <button type="button" className="client-btn-primary" onClick={() => setIsRequestModalOpen(true)}>
@@ -695,7 +693,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
                   {showFilterMenu && (
                     <div className="client-filter-dropdown-menu">
-                      {['Tous', 'En cours', 'À valider', 'En retard', 'Clôturé'].map((status) => (
+                      {['Tous', 'Actif', 'En pause', 'Archivé'].map((status) => (
                         <button
                           key={status}
                           type="button"
@@ -880,7 +878,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 </div>
                 <button type="button" className="client-btn-primary" onClick={() => setIsMeetingModalOpen(true)}>
                   <Icon name="plus" size={16} />
-                  <span>+ Planifier une réunion</span>
+                  <span>Planifier une réunion</span>
                 </button>
               </div>
 
@@ -1250,7 +1248,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <div>
                   <h2>Bienvenue, {clientFullName} 👋</h2>
                   <p>
-                    Suivez en temps réel l'avancement de vos projets, validez vos étapes de workflow
+                    Suivez en temps réel vos projets, validez les sujets d'échange et rouvrez un fil si besoin.
                     et collaborez en toute sécurité avec votre équipe CBE dédiée.
                   </p>
                 </div>
@@ -1300,7 +1298,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   </div>
                   <div>
                     <div className="client-kpi-val">
-                      {projects.filter((p) => (p.statut || '').toUpperCase() === 'EN_COURS').length}
+                      {projects.filter((p) => ['ACTIF', 'EN_COURS'].includes((p.statut || '').toUpperCase())).length}
                     </div>
                     <div className="client-kpi-lbl">Projets en cours</div>
                   </div>

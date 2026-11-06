@@ -18,8 +18,7 @@ public interface WorkflowEtapeRepository extends JpaRepository<WorkflowEtape, Lo
 
     @Query("""
             SELECT e FROM WorkflowEtape e
-            WHERE e.statut = 'EN_COURS'
-              AND UPPER(e.roleAutorise) = 'CLIENT'
+            WHERE e.statut = 'EN_ATTENTE_VALIDATION'
               AND e.volet.type = 'CLIENT'
               AND e.volet.projet.client.id = :clientId
             ORDER BY e.updatedAt DESC

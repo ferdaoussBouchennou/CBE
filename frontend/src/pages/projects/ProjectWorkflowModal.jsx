@@ -26,7 +26,9 @@ export default function ProjectWorkflowModal({
 
       await api.patch(`/projects/steps/${stepId}/decision`, {
         action: action,
-        commentaire: action === 'APPROUVER' ? 'Étape approuvée avec succès' : 'Étape rejetée'
+        commentaire: action === 'ROUVRIR'
+          ? 'Réouverture demandée depuis le suivi du projet.'
+          : 'Sujet approuvé.'
       });
 
       // Rafraîchir les données complètes du projet
@@ -43,16 +45,17 @@ export default function ProjectWorkflowModal({
   };
 
   const getStepStatusBadge = (statut) => {
-    switch (statut) {
+    switch ((statut || '').toUpperCase()) {
       case 'VALIDEE':
-        return { label: 'Validée', className: 'prj-step-status-validee', icon: 'check' };
+      case 'APPROUVE':
+        return { label: 'Approuvé', className: 'prj-step-status-validee', icon: 'check' };
+      case 'EN_ATTENTE_VALIDATION':
+        return { label: 'En attente de validation', className: 'prj-step-status-encours', icon: 'loader' };
+      case 'EN_REVISION':
+        return { label: 'En révision', className: 'prj-step-status-rejetee', icon: 'x' };
       case 'EN_COURS':
-        return { label: 'En cours', className: 'prj-step-status-encours', icon: 'loader' };
-      case 'REJETEE':
-        return { label: 'Rejetée', className: 'prj-step-status-rejetee', icon: 'x' };
-      case 'A_VENIR':
       default:
-        return { label: 'À venir', className: 'prj-step-status-avenir', icon: 'clock' };
+        return { label: 'En cours', className: 'prj-step-status-encours', icon: 'loader' };
     }
   };
 
@@ -79,15 +82,35 @@ export default function ProjectWorkflowModal({
             </p>
           </div>
           <button type="button" className="prj-modal-btn-close" onClick={onClose}>
-            <Icon name="x" size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
 
         {/* Modal Body */}
         <div className="prj-modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+          {/* Status Alert Banner */}
+          {(() => {
+            const ps = (project.statut || '').toUpperCase();
+            if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(ps)) {
+              return (
+                <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', marginBottom: '16px', fontSize: '13px', color: '#b91c1c' }}>
+                  <strong>Projet archivé</strong> : Aucune modification ou validation d'étape n'est autorisée.
+                </div>
+              );
+            }
+            if (ps === 'EN_PAUSE') {
+              return (
+                <div style={{ padding: '10px 14px', background: '#fffbeb', border: '1px solid #fef3c7', borderRadius: '8px', marginBottom: '16px', fontSize: '13px', color: '#92400e' }}>
+                  <strong>Projet en pause</strong> : Les validations et réouvertures sont suspendues.
+                </div>
+              );
+            }
+            return null;
+          })()}
+
           {actionError && (
             <div className="prj-alert-error" style={{ marginBottom: '16px' }}>
-              <Icon name="alert" size={16} />
+              <Icon name="alertCircle" size={16} />
               <span>{actionError}</span>
             </div>
           )}
@@ -102,7 +125,7 @@ export default function ProjectWorkflowModal({
           {/* Avancement */}
           <div style={{ marginBottom: '24px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '13px', fontWeight: '600' }}>
-              <span style={{ color: '#64748b' }}>Progression globale du workflow</span>
+              <span style={{ color: '#64748b' }}>Sujets approuvés</span>
               <span style={{ color: '#0f172a' }}>{project.avancement || 0}%</span>
             </div>
             <div className="prj-progress-bar-track" style={{ height: '8px' }}>
@@ -150,15 +173,15 @@ export default function ProjectWorkflowModal({
           {currentVolet ? (
             <div>
               <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>
-                Étapes séquentielles du <strong>{currentVolet.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire (${currentVolet.partenaireNom || ''})`}</strong> :
+                Sujets d'échange du <strong>{currentVolet.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire (${currentVolet.partenaireNom || ''})`}</strong> :
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {(currentVolet.etapes || []).map((step, sIdx) => {
                   const badge = getStepStatusBadge(step.statut);
-                  const isCurrent = step.statut === 'EN_COURS';
-                  const isDone = step.statut === 'VALIDEE';
-                  const isActionable = isCurrent && !loadingStepId;
+                  const st = (step.statut || '').toUpperCase();
+                  const isDone = st === 'VALIDEE' || st === 'APPROUVE';
+                  const isOpen = !isDone;
 
                   return (
                     <div
@@ -169,9 +192,9 @@ export default function ProjectWorkflowModal({
                         justifyContent: 'space-between',
                         padding: '16px 20px',
                         borderRadius: '10px',
-                        border: isCurrent ? '2px solid #3b82f6' : '1px solid #e2e8f0',
-                        background: isCurrent ? '#eff6ff' : (isDone ? '#f8fafc' : '#ffffff'),
-                        boxShadow: isCurrent ? '0 4px 12px rgba(59, 130, 246, 0.08)' : 'none'
+                        border: isOpen ? '2px solid #3b82f6' : '1px solid #e2e8f0',
+                        background: isOpen ? '#eff6ff' : '#f8fafc',
+                        boxShadow: isOpen ? '0 4px 12px rgba(59, 130, 246, 0.08)' : 'none'
                       }}
                     >
                       {/* Left: Step Info */}
@@ -186,8 +209,8 @@ export default function ProjectWorkflowModal({
                             justifyContent: 'center',
                             fontWeight: '700',
                             fontSize: '13px',
-                            background: isDone ? '#10b981' : (isCurrent ? '#3b82f6' : '#e2e8f0'),
-                            color: isDone || isCurrent ? '#ffffff' : '#64748b'
+                            background: isDone ? '#10b981' : '#3b82f6',
+                            color: '#ffffff'
                           }}
                         >
                           {isDone ? '✓' : step.ordre}
@@ -204,8 +227,8 @@ export default function ProjectWorkflowModal({
                                 fontWeight: '600',
                                 padding: '3px 8px',
                                 borderRadius: '12px',
-                                background: isDone ? '#dcfce7' : (isCurrent ? '#dbeafe' : '#f1f5f9'),
-                                color: isDone ? '#15803d' : (isCurrent ? '#1d4ed8' : '#64748b')
+                                background: isDone ? '#dcfce7' : '#dbeafe',
+                                color: isDone ? '#15803d' : '#1d4ed8'
                               }}
                             >
                               {badge.label}
@@ -222,54 +245,44 @@ export default function ProjectWorkflowModal({
 
                       {/* Right: Actions */}
                       <div>
-                        {isCurrent && (
-                          <div style={{ display: 'flex', gap: '8px' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleDecision(step.id, 'APPROUVER')}
-                              disabled={loadingStepId === step.id}
-                              style={{
-                                padding: '8px 14px',
-                                background: '#10b981',
-                                color: '#ffffff',
-                                border: 'none',
-                                borderRadius: '6px',
-                                fontWeight: '600',
-                                fontSize: '13px',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '6px'
-                              }}
-                            >
-                              <Icon name="check" size={14} />
-                              <span>{loadingStepId === step.id ? 'Validation...' : 'Valider l\'étape'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDecision(step.id, 'REJETER')}
-                              disabled={loadingStepId === step.id}
-                              style={{
-                                padding: '8px 12px',
-                                background: '#fee2e2',
-                                color: '#b91c1c',
-                                border: '1px solid #fecaca',
-                                borderRadius: '6px',
-                                fontWeight: '600',
-                                fontSize: '13px',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              Rejeter
-                            </button>
-                          </div>
+                        {isOpen && (
+                          <button
+                            type="button"
+                            onClick={() => handleDecision(step.id, 'APPROUVER')}
+                            disabled={loadingStepId === step.id || ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase())}
+                            style={{
+                              padding: '8px 14px',
+                              background: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#cbd5e1' : '#10b981',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              fontWeight: '600',
+                              fontSize: '13px',
+                              cursor: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? 'not-allowed' : 'pointer'
+                            }}
+                          >
+                            {loadingStepId === step.id ? 'Validation...' : 'Approuver'}
+                          </button>
                         )}
                         {isDone && (
-                          <span style={{ fontSize: '13px', color: '#10b981', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <Icon name="check" size={14} />
-                            Validée
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleDecision(step.id, 'ROUVRIR')}
+                            disabled={loadingStepId === step.id || ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase())}
+                            style={{
+                              padding: '8px 12px',
+                              background: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#f1f5f9' : '#ffedd5',
+                              color: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#94a3b8' : '#c2410c',
+                              border: '1px solid',
+                              borderColor: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? '#e2e8f0' : '#fed7aa',
+                              borderRadius: '6px',
+                              fontWeight: '600',
+                              fontSize: '13px',
+                              cursor: ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase()) ? 'not-allowed' : 'pointer'
+                            }}
+                          >
+                            Demander une révision
+                          </button>
                         )}
                       </div>
                     </div>

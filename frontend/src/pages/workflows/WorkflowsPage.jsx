@@ -145,11 +145,11 @@ export default function WorkflowsPage({ user, onLogout }) {
     setCurrentModeleId(modele.id);
     const existingEtapes = (modele.etapes && modele.etapes.length > 0)
       ? modele.etapes.map(e => ({
-          nom: e.nom || '',
-          roleAutorise: e.roleAutorise || 'ENTREPRISE',
-          actionsPossibles: e.actionsPossibles || 'APPROUVER,REJETER',
-          conditionsPassage: e.conditionsPassage || ''
-        }))
+        nom: e.nom || '',
+        roleAutorise: e.roleAutorise || 'ENTREPRISE',
+        actionsPossibles: e.actionsPossibles || 'APPROUVER,REJETER',
+        conditionsPassage: e.conditionsPassage || ''
+      }))
       : [{ nom: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }];
 
     setFormData({
@@ -202,7 +202,7 @@ export default function WorkflowsPage({ user, onLogout }) {
       }));
 
     if (cleanEtapes.length === 0) {
-      setFormError('Veuillez définir au moins une étape pour ce workflow.');
+      setFormError('Veuillez définir au moins un sujet pour ce modèle.');
       return;
     }
 
@@ -314,7 +314,7 @@ export default function WorkflowsPage({ user, onLogout }) {
             <h1>Workflows</h1>
             <p>
               {isAdmin
-                ? 'Créez des modèles d’étapes adaptés à chaque volet.'
+                ? 'Créez des modèles de workflows à appliquer sur un volet.'
                 : 'Consultez les modèles et appliquez-les aux volets de vos projets.'}
             </p>
           </div>
@@ -347,7 +347,7 @@ export default function WorkflowsPage({ user, onLogout }) {
         </div>
 
         {/* Bandeau d'information « Des workflows indépendants » */}
-        
+
 
         {/* Message d'erreur éventuel */}
         {error && (

@@ -104,7 +104,7 @@ public class WorkflowService {
                                             .nom(s.getNom())
                                             .roleAutorise(s.getRoleAutorise() != null ? s.getRoleAutorise() : "ENTREPRISE")
                                             .actionsPossibles(s.getActionsPossibles() != null ? s.getActionsPossibles() : "APPROUVER,REJETER")
-                                            .statut(i == 0 ? "EN_COURS" : "A_VENIR")
+                                            .statut("EN_COURS")
                                             .build();
                                     workflowEtapeRepository.save(etape);
                                 }

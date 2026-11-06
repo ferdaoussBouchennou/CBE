@@ -43,7 +43,7 @@ public class WorkflowEtape {
 
     @Column(nullable = false, length = 50)
     @Builder.Default
-    private String statut = "A_VENIR"; // A_VENIR, EN_COURS, VALIDEE, REJETEE
+    private String statut = "EN_COURS"; // EN_COURS, EN_ATTENTE_VALIDATION, VALIDEE, EN_REVISION
 
     @Column(name = "decision_action", length = 50)
     private String decisionAction; // APPROUVER, REJETER, MODIFIER

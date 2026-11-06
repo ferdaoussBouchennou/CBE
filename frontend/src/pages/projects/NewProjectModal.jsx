@@ -87,7 +87,7 @@ export default function NewProjectModal({
   const [formData, setFormData] = useState({
     nom: '',
     code: nextCode,
-    statut: 'Planifié',
+    statut: 'ACTIF',
     description: '',
     dateDebut: '',
     dateEcheance: '',
@@ -291,8 +291,9 @@ export default function NewProjectModal({
         }));
 
         const partnerWorkflowsPayload = {};
-        Object.entries(partnerWorkflows).forEach(([pId, steps]) => {
-          partnerWorkflowsPayload[pId] = steps.map((s, idx) => ({
+        (formData.selectedPartners || []).forEach((p) => {
+          const steps = partnerWorkflows[p.id] || INITIAL_PARTNER_WORKFLOW;
+          partnerWorkflowsPayload[p.id] = steps.map((s, idx) => ({
             ordre: idx + 1,
             nom: s.nom,
             validateur: s.validateur,
@@ -313,7 +314,7 @@ export default function NewProjectModal({
         const payload = {
           nom: formData.nom.trim(),
           code: formData.code?.trim() || undefined,
-          statut: formData.statut || 'EN_COURS',
+          statut: formData.statut || 'ACTIF',
           description: formData.description || '',
           dateDebut: formData.dateDebut || null,
           dateFin: formData.dateEcheance || null,
@@ -394,7 +395,7 @@ export default function NewProjectModal({
               <div className="prj-step-circle">
                 {step > 3 ? <Icon name="check" size={14} /> : '3'}
               </div>
-              <span className="prj-step-label">Workflows</span>
+              <span className="prj-step-label">Sujets</span>
             </div>
 
             <div className={`prj-step-line ${step > 3 ? 'completed' : ''}`} />
@@ -463,10 +464,8 @@ export default function NewProjectModal({
                     value={formData.statut}
                     onChange={handleChange}
                   >
-                    <option value="Planifié">Planifié</option>
-                    <option value="En cours">En cours</option>
-                    <option value="À valider">À valider</option>
-                    <option value="En pause">En pause</option>
+                    <option value="ACTIF">Actif</option>
+                    <option value="EN_PAUSE">En pause</option>
                   </select>
                 </div>
               </div>
@@ -721,7 +720,7 @@ export default function NewProjectModal({
                 </div>
                 <div>
                   <h3>Configuration des workflows</h3>
-                  <p>Chaque volet possède ses propres étapes, validations et progression.</p>
+                  <p>Chaque volet regroupe des sujets d'échange indépendants (discussion, validation, révision).</p>
                 </div>
               </div>
 
@@ -733,7 +732,7 @@ export default function NewProjectModal({
                       <Icon name="users" size={17} />
                     </span>
                     <div>
-                      <h4>Workflow du volet client</h4>
+                      <h4>Sujets du volet client</h4>
                       <small>Visible par le client et l'équipe entreprise</small>
                     </div>
                   </div>
@@ -807,7 +806,7 @@ export default function NewProjectModal({
                           <Icon name="partner" size={17} />
                         </span>
                         <div>
-                          <h4>Workflow partenaire · {p.nom}</h4>
+                          <h4>Sujets partenaire · {p.nom}</h4>
                           <small>Visible uniquement par {p.nom} et l'équipe entreprise</small>
                         </div>
                       </div>
@@ -905,7 +904,7 @@ export default function NewProjectModal({
                   </div>
                   <div className="prj-summary-badge-status">
                     <span className="prj-status-dot" />
-                    <span>{formData.statut || 'Planifié'}</span>
+                    <span>{formData.statut === 'EN_PAUSE' ? 'En pause' : formData.statut === 'ARCHIVE' ? 'Archivé' : 'Actif'}</span>
                   </div>
                 </div>
 
@@ -917,7 +916,7 @@ export default function NewProjectModal({
                   <div className="prj-summary-details">
                     <span className="prj-summary-label">VOLET CLIENT</span>
                     <strong className="prj-summary-title">
-                      {clientWorkflow.length} étapes de workflow
+                      {clientWorkflow.length} sujets d'échange
                     </strong>
                   </div>
                   <span className="prj-summary-tag-success">
@@ -936,7 +935,7 @@ export default function NewProjectModal({
                       <div className="prj-summary-details">
                         <span className="prj-summary-label">VOLET PARTENAIRE</span>
                         <strong className="prj-summary-title">
-                          {p.nom} · {partnerSteps.length} étapes
+                          {p.nom} · {partnerSteps.length} sujets
                         </strong>
                       </div>
                       <span className="prj-summary-tag-success">
