@@ -17,4 +17,6 @@ public class MessageResponse {
     private String auteurRole;
     private String contenu;
     private LocalDateTime createdAt;
+    private LocalDateTime editedAt;
+    private Boolean supprime;
 }

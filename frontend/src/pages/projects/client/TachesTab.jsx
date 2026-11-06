@@ -2,18 +2,32 @@
 import React, { useState } from 'react';
 import Icon from '../../../components/Icon';
 
+const STATUT_LABELS = {
+  A_FAIRE: 'À faire',
+  EN_COURS: 'En cours',
+  EN_ATTENTE_VALIDATION: 'En attente de validation',
+  TERMINEE: 'Terminée',
+};
+
 export default function TachesTab({
   tasks = [],
   isClosed,
+  currentUserId,
   onUpdateStatus,
   onAddComment,
   onAttachFile,
+  onError,
 }) {
   const [filter, setFilter] = useState('TOUTES'); // TOUTES, A_FAIRE, EN_RETARD, TERMINEES
   const [commentingTaskId, setCommentingTaskId] = useState(null);
   const [commentText, setCommentText] = useState('');
   const [commentFile, setCommentFile] = useState(null);
   const [submittingComment, setSubmittingComment] = useState(false);
+
+  const reportError = (message) => {
+    if (onError) onError(message);
+    else console.error(message);
+  };
 
   // Statistiques
   const totalTasks = tasks.length;
@@ -45,7 +59,10 @@ export default function TachesTab({
       setCommentFile(null);
       setCommentingTaskId(null);
     } catch (err) {
-      alert('Erreur lors de l’envoi du commentaire / pièce jointe.');
+      reportError(
+        err?.response?.data?.error ||
+          'Erreur lors de l’envoi du commentaire / pièce jointe.'
+      );
     } finally {
       setSubmittingComment(false);
     }
@@ -110,6 +127,11 @@ export default function TachesTab({
             const isDone = task.statut === 'TERMINEE';
             const isLate = !isDone && task.dateEcheance && task.dateEcheance < todayStr;
             const isCommenting = commentingTaskId === task.id;
+            // Une tâche est « mienne » si je suis son responsable (comparaison par id).
+            const isMine =
+              currentUserId != null &&
+              task.responsableId != null &&
+              String(task.responsableId) === String(currentUserId);
 
             return (
               <div key={task.id} className="client-task-card">
@@ -126,24 +148,40 @@ export default function TachesTab({
                     )}
                     <div className="client-task-meta">
                       <span>Échéance : {task.dateEcheance || 'Non définie'}</span>
-                      {task.responsableNom && <span>· Responsable : {task.responsableNom}</span>}
+                      {task.auteurNom && <span>· Confiée par {task.auteurNom}</span>}
+                      {task.priorite && <span className={`client-task-priority ${String(task.priorite).toLowerCase()}`}>{task.priorite}</span>}
                     </div>
                   </div>
 
-                  {/* Actions client : Modifier Statut (Select) & Bouton Commenter */}
+                  {/* Actions client : Modifier Statut (select si la tâche m'est assignée) & Commenter */}
                   <div className="client-task-actions">
-                    <select
-                      value={task.statut || 'A_FAIRE'}
-                      disabled={isClosed}
-                      onChange={(e) => onUpdateStatus(task.id, e.target.value)}
-                      className={`client-status-select ${
-                        isDone ? 'done' : task.statut === 'EN_COURS' ? 'ongoing' : ''
-                      }`}
-                    >
-                      <option value="A_FAIRE">À faire</option>
-                      <option value="EN_COURS">En cours</option>
-                      <option value="TERMINEE">Terminée</option>
-                    </select>
+                    {isMine && !isClosed ? (
+                      <select
+                        value={task.statut || 'A_FAIRE'}
+                        onChange={(e) => onUpdateStatus(task.id, e.target.value, task.statut)}
+                        className={`client-status-select ${
+                          isDone ? 'done' : task.statut === 'EN_COURS' ? 'ongoing' : ''
+                        }`}
+                        aria-label="Statut de la tâche"
+                      >
+                        <option value="A_FAIRE">À faire</option>
+                        <option value="EN_COURS">En cours</option>
+                        <option value="TERMINEE">Terminée</option>
+                      </select>
+                    ) : (
+                      <span
+                        className={`client-status-pill ${
+                          isDone ? 'encours' : task.statut === 'EN_COURS' ? 'planifie' : 'cloture'
+                        }`}
+                        title={
+                          isMine
+                            ? 'Projet clôturé : modification impossible'
+                            : 'Seul le responsable peut modifier le statut'
+                        }
+                      >
+                        {STATUT_LABELS[task.statut] || 'À faire'}
+                      </span>
+                    )}
 
                     {!isClosed && (
                       <button

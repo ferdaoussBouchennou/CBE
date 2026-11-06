@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import './ProjectDetail.css';
 
 function projectStatusLabel(statut) {
@@ -60,7 +61,8 @@ export default function ProjectDetailPage({
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState(defaultTab); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'documents' | 'history'
+  const [activeTab, setActiveTab] = useState(defaultTab); // 'overview' | 'volet-client' | 'volet-{id}' | 'meetings' | 'taches' | 'messages' | 'documents' | 'history'
+  const [messagesVoletId, setMessagesVoletId] = useState(null);
 
   // Modals state
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
@@ -103,6 +105,25 @@ export default function ProjectDetailPage({
   // History state
   const [historyList, setHistoryList] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+
+  // Tasks state (création par l'entreprise : Admin et Manager assigné)
+  const [tasks, setTasks] = useState([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+  const [taskFilter, setTaskFilter] = useState('TOUTES');
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [isSubmittingTask, setIsSubmittingTask] = useState(false);
+  const [taskTransition, setTaskTransition] = useState(null);
+  const [taskTransitionReason, setTaskTransitionReason] = useState('');
+  const [taskTransitionError, setTaskTransitionError] = useState('');
+  const [taskStatusError, setTaskStatusError] = useState('');
+  const [taskForm, setTaskForm] = useState({
+    voletId: '',
+    titre: '',
+    description: '',
+    dateEcheance: '',
+    priorite: 'NORMALE',
+    file: null
+  });
 
   const effectiveProjectId = initialProject?.id || propProjectId;
 
@@ -166,11 +187,122 @@ export default function ProjectDetailPage({
     }
   }, [effectiveProjectId]);
 
+  const fetchTasks = useCallback(async () => {
+    if (!effectiveProjectId || !project?.volets?.length) return;
+    try {
+      setLoadingTasks(true);
+      const scopedVolets = isPartenaire
+        ? project.volets.filter((volet) => String(volet.partenaireId || volet.partenaire?.id) === String(currentUser?.id))
+        : project.volets;
+      const results = await Promise.all(
+        scopedVolets.map((v) =>
+          api
+            .get(`/projects/${effectiveProjectId}/volets/${v.id}/tasks`)
+            .then((r) => ({ volet: v, items: r.data || [] }))
+            .catch(() => ({ volet: v, items: [] }))
+        )
+      );
+      const merged = results.flatMap(({ volet, items }) =>
+        items.map((t) => ({
+          ...t,
+          voletId: t.voletId || volet.id,
+          voletNom: volet.type === 'CLIENT' ? 'Client' : (volet.partenaireNom || 'Partenaire'),
+          voletType: volet.type
+        }))
+      );
+      merged.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      setTasks(merged);
+    } catch (err) {
+      console.error('Erreur chargement tâches:', err);
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, [effectiveProjectId, project, isPartenaire, currentUser?.id]);
+
   useEffect(() => {
     if (activeTab === 'meetings') fetchMeetings();
     if (activeTab === 'documents') fetchDocuments();
     if (activeTab === 'history') fetchHistory();
-  }, [activeTab, fetchMeetings, fetchDocuments, fetchHistory]);
+    if (activeTab === 'taches') fetchTasks();
+  }, [activeTab, fetchMeetings, fetchDocuments, fetchHistory, fetchTasks]);
+
+  const resetTaskForm = () => {
+    setTaskForm({
+      voletId: '',
+      titre: '',
+      description: '',
+      dateEcheance: '',
+      priorite: 'NORMALE',
+      file: null
+    });
+  };
+
+  const openTaskModal = () => {
+    const clientVolet = project?.volets?.find((v) => v.type === 'CLIENT') || null;
+    setTaskForm((prev) => ({ ...prev, voletId: clientVolet ? String(clientVolet.id) : '' }));
+    setIsTaskModalOpen(true);
+  };
+
+  const handleCreateTask = async (e) => {
+    e.preventDefault();
+    const voletId = taskForm.voletId;
+    if (!voletId || !taskForm.titre.trim()) return;
+    try {
+      setIsSubmittingTask(true);
+      await api.post(`/projects/${effectiveProjectId}/volets/${voletId}/tasks`, {
+        titre: taskForm.titre.trim(),
+        description: taskForm.description ? taskForm.description.trim() : null,
+        dateEcheance: taskForm.dateEcheance || null,
+        priorite: taskForm.priorite,
+        statut: 'A_FAIRE'
+      });
+      // Pièce jointe optionnelle rattachée au volet sélectionné
+      if (taskForm.file) {
+        const form = new FormData();
+        form.append('file', taskForm.file);
+        form.append('projetId', effectiveProjectId);
+        form.append('voletId', voletId);
+        await api.post('/documents/upload', form, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      }
+      setIsTaskModalOpen(false);
+      resetTaskForm();
+      fetchTasks();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors de la création de la tâche.');
+    } finally {
+      setIsSubmittingTask(false);
+    }
+  };
+
+  const handleUpdateTaskStatus = async (taskId, statut) => {
+    const previous = tasks.find((task) => String(task.id) === String(taskId))?.statut;
+    setTasks((items) => items.map((task) => String(task.id) === String(taskId) ? { ...task, statut } : task));
+    try {
+      await api.patch(`/projects/tasks/${taskId}/status`, { statut });
+      fetchTasks();
+    } catch (err) {
+      setTasks((items) => items.map((task) => String(task.id) === String(taskId) ? { ...task, statut: previous } : task));
+      setTaskStatusError(err.response?.data?.error || 'Erreur lors de la mise à jour du statut.');
+    }
+  };
+
+  const submitTaskTransition = async () => {
+    if (!taskTransition) return;
+    try {
+      await api.post(`/projects/tasks/${taskTransition.id}/manager-transition`, {
+        statut: taskTransition.statut,
+        motif: taskTransitionReason.trim() || null,
+      });
+      setTaskTransition(null);
+      setTaskTransitionReason('');
+      setTaskTransitionError('');
+      fetchTasks();
+    } catch (err) {
+      setTaskTransitionError(err.response?.data?.error || 'Impossible de modifier cette tâche.');
+    }
+  };
 
   const handleCreateMeeting = async (e) => {
     e.preventDefault();
@@ -278,8 +410,18 @@ export default function ProjectDetailPage({
 
   const voletsPartenaire = useMemo(() => {
     if (!project?.volets) return [];
-    return project.volets.filter((v) => v.type === 'PARTENAIRE');
-  }, [project]);
+    return project.volets.filter((v) => v.type === 'PARTENAIRE'
+      && (!isPartenaire || String(v.partenaireId) === String(currentUser?.id)));
+  }, [project, isPartenaire, currentUser?.id]);
+
+  // Volet courant de l'onglet Messages (par défaut : volet client)
+  const messagesVolet = useMemo(() => {
+    const all = isPartenaire ? voletsPartenaire : (project?.volets || []);
+    if (messagesVoletId != null) {
+      return all.find((v) => v.id === messagesVoletId) || (isPartenaire ? voletsPartenaire[0] || null : voletClient);
+    }
+    return isPartenaire ? voletsPartenaire[0] || null : voletClient;
+  }, [project, messagesVoletId, voletClient, isPartenaire, voletsPartenaire]);
 
   // Current active volet based on tab
   const activeVolet = useMemo(() => {
@@ -584,6 +726,26 @@ export default function ProjectDetailPage({
         >
           Réunions
         </button>
+
+        {!isClient && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'taches' ? 'active' : ''}`}
+            onClick={() => setActiveTab('taches')}
+          >
+            Tâches
+          </button>
+        )}
+
+        {!isClient && (
+          <button
+            type="button"
+            className={`prj-detail-tab-btn ${activeTab === 'messages' ? 'active' : ''}`}
+            onClick={() => setActiveTab('messages')}
+          >
+            Messages
+          </button>
+        )}
 
         <button
           type="button"
@@ -1334,6 +1496,153 @@ export default function ProjectDetailPage({
         );
       })()}
 
+      {/* ── Tab: TÂCHES (entreprise) ───────────────────────────── */}
+      {activeTab === 'taches' && (() => {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const statutMeta = (s) => {
+          const v = (s || '').toUpperCase();
+          if (v === 'TERMINEE') return { label: 'Terminée', cls: 'cloture' };
+          if (v === 'EN_COURS') return { label: 'En cours', cls: 'encours' };
+          if (v === 'EN_ATTENTE_VALIDATION') return { label: 'En attente', cls: 'afaire' };
+          return { label: 'À faire', cls: 'afaire' };
+        };
+        const filtered = tasks.filter((t) => {
+          if (taskFilter === 'TERMINEES') return t.statut === 'TERMINEE';
+          if (taskFilter === 'A_FAIRE') return t.statut === 'A_FAIRE' || t.statut === 'EN_COURS';
+          if (taskFilter === 'EN_RETARD') {
+            return t.statut !== 'TERMINEE' && t.dateEcheance && t.dateEcheance < todayStr;
+          }
+          return true;
+        });
+        const lateCount = tasks.filter(
+          (t) => t.statut !== 'TERMINEE' && t.dateEcheance && t.dateEcheance < todayStr
+        ).length;
+
+        return (
+          <div className="prj-detail-box">
+            <div className="prj-detail-box-header">
+              <h3 className="prj-detail-box-title">Tâches du projet</h3>
+              <button type="button" className="prj-btn-primary-action" onClick={openTaskModal}>
+                <Icon name="plus" size={14} />
+                <span>Nouvelle tâche</span>
+              </button>
+            </div>
+
+            <div className="prj-task-filters">
+              {[
+                { id: 'TOUTES', label: 'Toutes' },
+                { id: 'A_FAIRE', label: 'À faire' },
+                { id: 'EN_RETARD', label: 'En retard' },
+                { id: 'TERMINEES', label: 'Terminées' }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`prj-task-filter ${taskFilter === f.id ? 'active' : ''}`}
+                  onClick={() => setTaskFilter(f.id)}
+                >
+                  {f.label}
+                  {f.id === 'EN_RETARD' && lateCount > 0 ? ` (${lateCount})` : ''}
+                </button>
+              ))}
+            </div>
+
+            {loadingTasks ? (
+              <div className="prj-empty-list">Chargement des tâches...</div>
+            ) : filtered.length > 0 ? (
+              <div className="prj-tasks-list">
+                {taskStatusError && <div className="prj-task-status-error" role="alert">{taskStatusError}<button type="button" aria-label="Fermer" onClick={() => setTaskStatusError('')}><Icon name="close" size={13} /></button></div>}
+                {filtered.map((t) => {
+                  const meta = statutMeta(t.statut);
+                  const isDone = t.statut === 'TERMINEE';
+                  const isLate = !isDone && t.dateEcheance && t.dateEcheance < todayStr;
+                  return (
+                    <div key={t.id} className="prj-task-row">
+                      <div className="prj-task-left">
+                        <div className="prj-task-info">
+                          <span className={`prj-task-title ${isDone ? 'done' : ''}`}>{t.titre}</span>
+                          <span className="prj-task-due">
+                            Destinataire : {t.voletNom} · Responsable : {t.responsableNom || 'N/D'}
+                            {t.dateEcheance ? ` · Échéance : ${t.dateEcheance}` : ''}
+                            {t.priorite ? ` · Priorité : ${t.priorite}` : ''}
+                          </span>
+                          {t.description && (
+                            <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
+                              {t.description}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {isLate && <span className="prj-badge-late">En retard</span>}
+                        <span className={`prj-task-status-pill ${meta.cls}`}>{meta.label}</span>
+                        {isPartenaire && String(t.responsableId) === String(currentUser?.id) && !isProjectFrozen ? (
+                          <select className="prj-task-status-select" value={t.statut || 'A_FAIRE'} onChange={(event) => handleUpdateTaskStatus(t.id, event.target.value)} aria-label={`Statut de la tâche ${t.titre}`}>
+                            <option value="A_FAIRE">À faire</option><option value="EN_COURS">En cours</option><option value="TERMINEE">Terminée</option>
+                          </select>
+                        ) : <span className="prj-task-updated-note">Statut mis à jour par le responsable · {t.updatedAt ? formatFilDate(t.updatedAt) : 'date inconnue'}</span>}
+                        {userProfil === 'MANAGER' && t.statut !== 'ANNULEE' && (
+                          <button type="button" className="prj-task-transition-btn" onClick={() => {
+                            setTaskTransition({ id: t.id, statut: t.statut === 'TERMINEE' ? 'EN_COURS' : 'ANNULEE' });
+                            setTaskTransitionReason('');
+                            setTaskTransitionError('');
+                          }}>{t.statut === 'TERMINEE' ? 'Rouvrir' : 'Annuler la tâche'}</button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="prj-empty-list">
+                Aucune tâche pour ce filtre. Cliquez sur <strong>+ Nouvelle tâche</strong> pour en créer une.
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* ── Tab: MESSAGES (entreprise, par volet) ──────────────── */}
+      {activeTab === 'messages' && !isClient && (
+        <div className="prj-detail-box">
+          <div className="prj-detail-box-header">
+            <div>
+              <h3 className="prj-detail-box-title">Messages du projet</h3>
+              <p className="prj-detail-box-sub">Un fil de discussion par étape (volet).</p>
+            </div>
+            {!isPartenaire && (project?.volets?.length || 0) > 0 && (
+              <select
+                className="prj-msg-volet-select"
+                value={messagesVolet?.id || ''}
+                onChange={(e) => setMessagesVoletId(Number(e.target.value))}
+              >
+                {(project?.volets || []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.type === 'PARTENAIRE' ? 'Volet partenaire' : 'Volet client'}
+                    {v.partenaireNom ? ` — ${v.partenaireNom}` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          {messagesVolet ? (
+            <MessagesVoletPanel
+              projetId={effectiveProjectId}
+              voletId={messagesVolet.id}
+              currentUserId={currentUser?.id}
+              isClosed={['CLOTURE', 'TERMINE', 'ARCHIVE'].includes((project?.statut || '').toUpperCase())
+                || ['FERME', 'CLOTURE', 'ARCHIVE', 'CLOSED'].includes((messagesVolet?.statut || '').toUpperCase())}
+              isAdmin={(currentUser?.profil || '').toUpperCase() === 'ADMIN'}
+              isParticipant={isPartenaire}
+              title={messagesVolet.type === 'PARTENAIRE' ? 'Fil du volet partenaire' : 'Fil du volet client'}
+              subtitle="Communication asynchrone"
+            />
+          ) : (
+            <div className="prj-empty-list">Aucun volet disponible pour ce projet.</div>
+          )}
+        </div>
+      )}
+
       {/* ── Tab: MEETINGS (Réunions) ───────────────────────────── */}
       {activeTab === 'meetings' && (
         <div className="prj-detail-box">
@@ -1631,6 +1940,124 @@ export default function ProjectDetailPage({
         </div>
       )}
 
+      {/* ── Modal: Nouvelle tâche ──────────────────────────────── */}
+      {isTaskModalOpen && (
+        <div className="prj-modal-backdrop" onClick={() => setIsTaskModalOpen(false)}>
+          <div className="prj-detail-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header">
+              <h3>Nouvelle tâche</h3>
+              <button
+                type="button"
+                className="prj-detail-modal-close-btn"
+                onClick={() => setIsTaskModalOpen(false)}
+              ><Icon name="close" size={13} /></button>
+            </div>
+            <form onSubmit={handleCreateTask}>
+              <div className="prj-detail-modal-body-pad">
+                <div>
+                  <label>Destinataire *</label>
+                  <select
+                    value={taskForm.voletId}
+                    onChange={(e) => setTaskForm({ ...taskForm, voletId: e.target.value })}
+                  >
+                    <option value="">-- Sélectionner un destinataire --</option>
+                    {project.volets?.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.type === 'CLIENT'
+                          ? `Client : ${clientName}`
+                          : `Partenaire : ${v.partenaireNom || v.partenaireId}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label>Responsable (interlocuteur du volet)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={(() => {
+                      const v = project.volets?.find((x) => String(x.id) === String(taskForm.voletId));
+                      if (!v) return '';
+                      return v.type === 'CLIENT' ? clientName : (v.partenaireNom || 'Partenaire');
+                    })()}
+                    placeholder="Déduit du destinataire"
+                  />
+                </div>
+
+                <div>
+                  <label>Intitulé de la tâche *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Fournir les documents administratifs"
+                    value={taskForm.titre}
+                    onChange={(e) => setTaskForm({ ...taskForm, titre: e.target.value })}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label>Échéance</label>
+                    <input
+                      type="date"
+                      value={taskForm.dateEcheance}
+                      onChange={(e) => setTaskForm({ ...taskForm, dateEcheance: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label>Priorité</label>
+                    <select
+                      value={taskForm.priorite}
+                      onChange={(e) => setTaskForm({ ...taskForm, priorite: e.target.value })}
+                    >
+                      <option value="BASSE">Basse</option>
+                      <option value="NORMALE">Normale</option>
+                      <option value="HAUTE">Haute</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label>Description</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Détail de la tâche..."
+                    value={taskForm.description}
+                    onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label>Pièce jointe (optionnelle, rattachée au volet)</label>
+                  <input
+                    type="file"
+                    onChange={(e) => setTaskForm({ ...taskForm, file: e.target.files?.[0] || null })}
+                  />
+                </div>
+              </div>
+              <div className="prj-detail-modal-footer">
+                <button
+                  type="button"
+                  className="prj-btn-outline"
+                  onClick={() => setIsTaskModalOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="prj-btn-primary-action"
+                  disabled={isSubmittingTask || !taskForm.voletId}
+                >
+                  {isSubmittingTask ? 'Création...' : 'Créer la tâche'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ── Modal: Déposer un document ─────────────────────────── */}
       {isDocModalOpen && (
         <div className="prj-modal-backdrop" onClick={() => setIsDocModalOpen(false)}>
@@ -1831,6 +2258,23 @@ export default function ProjectDetailPage({
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {taskTransition && (
+        <div className="prj-modal-backdrop" role="presentation" onClick={() => setTaskTransition(null)}>
+          <section className="prj-detail-modal-card" role="dialog" aria-modal="true" aria-labelledby="task-transition-title" onClick={(e) => e.stopPropagation()}>
+            <div className="prj-detail-modal-header"><h3 id="task-transition-title">{taskTransition.statut === 'ANNULEE' ? 'Annuler la tâche' : 'Rouvrir la tâche'}</h3></div>
+            <div className="prj-detail-modal-body-pad">
+              <label htmlFor="task-transition-reason">Motif {taskTransition.statut === 'EN_COURS' ? '(obligatoire)' : '(facultatif)'}</label>
+              <textarea id="task-transition-reason" value={taskTransitionReason} onChange={(e) => setTaskTransitionReason(e.target.value)} />
+              {taskTransitionError && <p role="alert">{taskTransitionError}</p>}
+            </div>
+            <div className="prj-detail-modal-footer">
+              <button type="button" className="prj-btn-outline" onClick={() => setTaskTransition(null)}>Annuler</button>
+              <button type="button" className="prj-btn-primary-action" disabled={taskTransition.statut === 'EN_COURS' && !taskTransitionReason.trim()} onClick={submitTaskTransition}>Confirmer</button>
+            </div>
+          </section>
         </div>
       )}
     </div>

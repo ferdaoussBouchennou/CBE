@@ -1,5 +1,6 @@
 package com.spring.backend.controller;
 
+import com.spring.backend.dto.demande.ConvertirTacheRequest;
 import com.spring.backend.dto.demande.CreateDemandeRequest;
 import com.spring.backend.dto.demande.DemandeConversionRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
@@ -8,6 +9,7 @@ import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.service.DemandeService;
+import com.spring.backend.service.DemandeNotFoundException;
 import com.spring.backend.service.JwtService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -53,11 +55,14 @@ public class DemandeController {
     @GetMapping
     public ResponseEntity<?> list(
             @AuthenticationPrincipal Utilisateur principal,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(value = "projectId", required = false) Long projectId) {
         try {
             Utilisateur user = resolveUser(principal, authHeader);
-            List<DemandeResponse> list = demandeService.list(user);
+            List<DemandeResponse> list = demandeService.list(user, projectId);
             return ResponseEntity.ok(list);
+        } catch (DemandeNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -77,6 +82,8 @@ public class DemandeController {
             Utilisateur user = resolveUser(principal, authHeader);
             DemandeResponse updated = demandeService.updateStatut(user, id, request);
             return ResponseEntity.ok(updated);
+        } catch (DemandeNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -98,6 +105,8 @@ public class DemandeController {
             Utilisateur user = resolveUser(principal, authHeader);
             DemandeResponse updated = demandeService.planifierReunion(user, id, request);
             return ResponseEntity.ok(updated);
+        } catch (DemandeNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
@@ -119,6 +128,8 @@ public class DemandeController {
             Utilisateur user = resolveUser(principal, authHeader);
             DemandeResponse converted = demandeService.convertir(user, id, request);
             return ResponseEntity.ok(converted);
+        } catch (DemandeNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -129,6 +140,31 @@ public class DemandeController {
             log.error("Erreur conversion demande: ", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur lors de la conversion de la demande en projet."));
+        }
+    }
+
+    @PostMapping("/{id}/convertir-tache")
+    public ResponseEntity<?> convertirTache(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable Long id,
+            @RequestBody(required = false) ConvertirTacheRequest request) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            DemandeResponse converted = demandeService.convertirTache(user, id, request);
+            return ResponseEntity.ok(converted);
+        } catch (DemandeNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Erreur conversion demande en tache: ", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Erreur lors de la conversion de la demande en tâche."));
         }
     }
 

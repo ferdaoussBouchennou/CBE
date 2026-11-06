@@ -3,7 +3,7 @@ import Logo from './Logo';
 import Icon from './Icon';
 import './AdminSidebar.css';
 
-export default function AdminSidebar({ activeTab, onSelectTab, onLogout, user }) {
+export default function AdminSidebar({ activeTab, onSelectTab, onLogout, user, messageNonLus = 0 }) {
   const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
 
   return (
@@ -56,6 +56,17 @@ export default function AdminSidebar({ activeTab, onSelectTab, onLogout, user })
           >
             <Icon name="send" size={18} />
             <span>Demandes</span>
+          </button>
+
+          {/* 4bis. Messages */}
+          <button
+            type="button"
+            className={`admin-sidebar-item ${activeTab === 'messages' ? 'active' : ''}`}
+            onClick={() => onSelectTab('messages')}
+          >
+            <Icon name="message" size={18} />
+            <span>Messages</span>
+            {messageNonLus > 0 && <span className="admin-sidebar-badge">{messageNonLus}</span>}
           </button>
 
           {/* 5. Clients */}

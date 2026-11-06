@@ -347,6 +347,27 @@
   margin: 0;
 }
 
+.prj-detail-box-sub {
+  font-size: 12.5px;
+  color: #64748b;
+  margin: 3px 0 0 0;
+}
+
+.prj-msg-volet-select {
+  padding: 7px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #1e293b;
+  background: #ffffff;
+  outline: none;
+  cursor: pointer;
+}
+
+.prj-msg-volet-select:focus {
+  border-color: #0284c7;
+}
+
 .prj-btn-text-action {
   background: none;
   border: none;
@@ -1842,4 +1863,65 @@
   font-size: 13px;
   color: #0f172a;
   font-weight: 500;
+}
+
+/* ── Onglet Tâches (entreprise) ─────────────────────────────── */
+.prj-task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.prj-task-filter {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.prj-task-filter:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.prj-task-filter.active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.prj-badge-late {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.prj-task-status-select {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 3px 8px;
+  color: #334155;
+  background: #fff;
+  cursor: pointer;
+}
+
+.prj-task-updated-note { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.prj-task-transition-btn { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 9px; color: var(--navy); background: var(--surface); font-size: 12px; }
+.prj-task-transition-btn:hover { border-color: var(--blue); color: var(--blue); }
+.prj-task-status-error { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px; padding: 10px 12px; border: 1px solid #efcaca; border-radius: var(--radius); background: #fdf0f0; color: var(--red); font-size: 12px; }
+.prj-task-status-error button { border: 0; background: transparent; color: inherit; }
+.prj-detail-modal-body-pad textarea { width: 100%; min-height: 92px; border: 1px solid var(--line); border-radius: var(--radius); padding: 9px; color: var(--navy); resize: vertical; }
+@media (max-width: 600px) {
+  .prj-task-updated-note { white-space: normal; }
 }

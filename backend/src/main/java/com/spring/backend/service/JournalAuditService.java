@@ -42,6 +42,8 @@ public class JournalAuditService {
 
         return journalAuditRepository.findByProjetIdOrderByCreatedAtDesc(projetId)
                 .stream()
+                .filter(audit -> "ADMIN".equalsIgnoreCase(currentUser.getProfil())
+                        || !isSensitiveMessageAudit(audit))
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
@@ -88,6 +90,11 @@ public class JournalAuditService {
         if (!"ADMIN".equalsIgnoreCase(user.getProfil())) {
             throw new SecurityException("Le journal d'audit est réservé à l'administrateur.");
         }
+    }
+
+    private boolean isSensitiveMessageAudit(JournalAudit audit) {
+        return audit != null && ("MESSAGE_MODIFIE".equals(audit.getAction())
+                || "MESSAGE_SUPPRIME".equals(audit.getAction()));
     }
 
     private AuditResponse toResponse(JournalAudit audit) {
@@ -159,6 +166,7 @@ public class JournalAuditService {
             case "MANAGER_SUPPRIME" -> actor + " a supprimé ou désactivé le manager" + suffix(cible) + ".";
             case "PROJET_CREE" -> actor + " a créé le projet" + suffix(cible) + ".";
             case "DEMANDE_CONVERTIE" -> actor + " a converti la demande" + suffix(cible) + " en projet.";
+            case "DEMANDE_CONVERTIE_EN_TACHE" -> actor + " a converti la demande" + suffix(cible) + " en tâche.";
             case "PROJET_STATUT" -> actor + " a changé le statut du projet" + suffix(cible != null ? cible : projetNom) + ".";
             case "WORKFLOW_DECISION" -> actor + " a pris une décision de workflow" + suffix(cible) + projet + ".";
             case "SUJET_CREE" -> actor + " a créé l'étape" + suffix(cible) + projet + ".";
@@ -167,6 +175,7 @@ public class JournalAuditService {
             case "VALIDATION_PARTIELLE" -> actor + " a signé la validation partielle (1/2) de l'étape" + suffix(cible) + projet + ".";
             case "REOUVERTURE" -> actor + " a demandé une révision de l'étape" + suffix(cible) + projet + ".";
             case "MESSAGE" -> actor + " a envoyé un message sur l'étape" + suffix(cible) + projet + ".";
+            case "MESSAGE_SUPPRIME" -> actor + " a supprimé un message" + suffix(cible) + projet + ".";
             case "WORKFLOW_MODELE_CREE" -> actor + " a créé le modèle de workflow" + suffix(cible) + ".";
             case "WORKFLOW_MODELE_MODIFIE" -> actor + " a modifié le modèle de workflow" + suffix(cible) + ".";
             case "WORKFLOW_MODELE_SUPPRIME" -> actor + " a supprimé le modèle de workflow" + suffix(cible) + ".";

@@ -23,6 +23,14 @@ export default function AvancementTab({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (globalProgress / 100) * circumference;
 
+  // ── Logique séquentielle : seule la première étape non clôturée est « active ».
+  //    Les étapes suivantes sont « À venir » (sans boutons), les précédentes sont
+  //    terminées. Une validation client n'est possible que sur l'étape active.
+  const CLOSED_STATUTS = ['VALIDEE', 'APPROUVE', 'REFUSEE', 'REFUSE', 'REJETEE'];
+  const activeIndex = (steps || []).findIndex(
+    (s) => !CLOSED_STATUTS.includes((s.statut || '').toUpperCase())
+  );
+
   return (
     <div className="client-stack">
       {/* ── Bandeau Actions prioritaires ── */}
@@ -32,8 +40,8 @@ export default function AvancementTab({
             <Icon name="check" size={20} />
           </div>
           <div>
-            <div className="text-sm font-bold">Actions prioritaires à traiter</div>
-            <div className="text-xs text-amber-800">
+            <div className="client-priority-title">Actions prioritaires à traiter</div>
+            <div className="client-priority-sub">
               {pendingValidationsCount} validation{pendingValidationsCount > 1 ? 's' : ''} et {pendingTasksCount} tâche{pendingTasksCount > 1 ? 's' : ''} en attente sur ce projet.
             </div>
           </div>
@@ -151,103 +159,114 @@ export default function AvancementTab({
         ) : (
           <div className="client-timeline">
             {steps.map((step, idx) => {
-              const isValidee = ['VALIDEE', 'APPROUVE'].includes((step.statut || '').toUpperCase());
-              const isRefusee = ['REFUSEE', 'REFUSE'].includes((step.statut || '').toUpperCase());
+              const statutUp = (step.statut || '').toUpperCase();
+              const isValidee = ['VALIDEE', 'APPROUVE'].includes(statutUp);
+              const isRefusee = ['REFUSEE', 'REFUSE', 'REJETEE'].includes(statutUp);
 
               const roleAut = (step.roleAutorise || '').toUpperCase();
               const valName = (step.validateur || '').toUpperCase();
               const isDouble = roleAut.includes('DOUBLE') || valName.includes('DOUBLE');
-              const isClientTarget = roleAut.includes('CLIENT') || valName.includes('CLIENT') || isDouble;
+              const isClientTarget =
+                roleAut.includes('CLIENT') || valName.includes('CLIENT') || isDouble;
 
-              const isWaitingForClient = !isValidee && !isRefusee && isClientTarget && (
-                isDouble ? !Boolean(step.valideParTiers) : true
-              );
+              const isCurrent = idx === activeIndex;
 
-              const isClientSignedWaitingEntreprise = !isValidee && !isRefusee && isDouble && Boolean(step.valideParTiers) && !Boolean(step.valideParEntreprise);
-              const isEnCours = !isValidee && !isRefusee && !isWaitingForClient && !isClientSignedWaitingEntreprise;
+              const clientSigne = Boolean(step.valideParTiers);
+              const entrepriseSigne = Boolean(step.valideParEntreprise);
+
+              // Le client ne peut agir que sur l'étape active qui le cible et
+              // uniquement s'il n'a pas déjà signé (cas de la double validation).
+              const awaitingClientSignature =
+                isCurrent && !isClosed && isClientTarget && (!isDouble || !clientSigne);
+              const awaitingEntreprise =
+                isCurrent && isDouble && clientSigne && !entrepriseSigne;
 
               let badgeText = 'À venir';
               let badgeClass = 'upcoming';
               if (isValidee) {
                 badgeText = 'Validée';
                 badgeClass = 'validated';
-              } else if (isWaitingForClient) {
+              } else if (isRefusee) {
+                badgeText = 'Refusée';
+                badgeClass = 'refused';
+              } else if (awaitingClientSignature) {
                 badgeText = 'En attente de votre validation';
                 badgeClass = 'pending';
-              } else if (isClientSignedWaitingEntreprise) {
+              } else if (awaitingEntreprise) {
                 badgeText = 'Signé — en attente de validation interne';
                 badgeClass = 'ongoing';
-              } else if (isEnCours) {
+              } else if (isCurrent) {
                 badgeText = 'En cours';
                 badgeClass = 'ongoing';
               }
 
               const dotClass = isValidee
                 ? 'validated'
-                : isWaitingForClient
-                  ? 'pending'
-                  : isEnCours || isClientSignedWaitingEntreprise
-                    ? 'ongoing'
-                    : '';
+                : isRefusee
+                  ? 'refused'
+                  : awaitingClientSignature
+                    ? 'pending'
+                    : isCurrent
+                      ? 'ongoing'
+                      : '';
 
               return (
-                <div
-                  key={step.id || idx}
-                  className={`relative p-4 rounded-xl transition-all ${isWaitingForClient
-                      ? 'bg-sky-50/50 border-2 border-sky-500 shadow-sm'
-                      : 'bg-white border border-slate-200 hover:border-slate-300'
-                    }`}
-                >
+                <div key={step.id || idx} className="client-timeline-item">
                   {/* Point sur la timeline */}
-                  <div
-                    className={`client-timeline-dot ${dotClass}`}
-                  >
-                    {isValidee ? '✓' : idx + 1}
+                  <div className={`client-timeline-dot ${dotClass}`}>
+                    {isValidee ? '✓' : isRefusee ? '✕' : idx + 1}
                   </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">{step.nom}</span>
-                        <span className={`client-step-badge ${badgeClass}`}>
-                          {badgeText}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-500 mt-1">
-                        {step.conditionsPassage || step.description || 'Étape opérationnelle'}
-                      </div>
-                      {step.decisionParNom && isValidee && (
-                        <div className="text-[11px] text-emerald-600 font-medium mt-1">
-                          Validée par {step.decisionParNom} {step.decisionAt ? `le ${fmtDate(step.decisionAt)}` : ''}
+                  <div className={`client-step-card ${awaitingClientSignature ? 'pending' : ''}`}>
+                    <div className="client-step-head">
+                      <div>
+                        <div className="client-step-title-row">
+                          <span className="client-step-title">{step.nom}</span>
+                          <span className={`client-step-badge ${badgeClass}`}>{badgeText}</span>
                         </div>
-                      )}
-                      {isClientSignedWaitingEntreprise && (
-                        <div className="text-[11px] text-amber-700 font-medium mt-1">
-                          Votre signature a été enregistrée — en attente de validation interne.
+                        <div className="client-step-desc">
+                          {step.conditionsPassage || step.description || 'Étape opérationnelle'}
+                        </div>
+                        {step.decisionParNom && isValidee && (
+                          <div className="client-step-validated-by">
+                            Validée par {step.decisionParNom}
+                            {step.decisionAt ? ` le ${fmtDate(step.decisionAt)}` : ''}
+                          </div>
+                        )}
+                        {isRefusee && step.decisionCommentaire && (
+                          <div className="client-step-refused-note">
+                            Motif : {step.decisionCommentaire}
+                          </div>
+                        )}
+                        {awaitingEntreprise && (
+                          <div className="client-step-waiting-note">
+                            Votre signature a été enregistrée — en attente de validation interne.
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Boutons d'action Valider / Refuser sur l'étape active */}
+                      {awaitingClientSignature && (
+                        <div className="client-step-actions">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDecision(step, 'APPROUVER')}
+                            className="client-btn-success client-btn-sm"
+                          >
+                            <Icon name="checkCircle" size={14} />
+                            <span>{isDouble ? 'Valider (Signature Client)' : 'Valider'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenDecision(step, 'REFUSER')}
+                            className="client-btn-outline-danger client-btn-sm"
+                          >
+                            <Icon name="xCircle" size={14} />
+                            <span>Refuser</span>
+                          </button>
                         </div>
                       )}
                     </div>
-
-                    {/* Boutons d'action Valider / Refuser si en attente et non clôturé */}
-                    {isWaitingForClient && !isClosed && (
-                      <div className="flex items-center gap-2 flex-shrink-0 pt-2 sm:pt-0">
-                        <button
-                          type="button"
-                          onClick={() => onOpenDecision(step, 'APPROUVER')}
-                          className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shadow-sm flex items-center gap-1.5 transition-colors"
-                        >
-                          <Icon name="check" size={13} />
-                          <span>{isDouble ? 'Valider (Signature Client)' : 'Valider'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenDecision(step, 'REFUSER')}
-                          className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 transition-colors"
-                        >
-                          <span>Refuser</span>
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </div>
               );
