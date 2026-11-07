@@ -7,7 +7,7 @@ import MeetingCardSummary from '../../components/MeetingCardSummary';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
 import '../projects/projects.css';
 import './ReunionsPage.css';
-import { isMeetingClosedOrEnded } from '../../utils/meetings';
+import { getEffectiveMeetingStatus, getMeetingEndDate, getMeetingTimeZone, isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
 
 function startOfDay(d) {
   const x = new Date(d);
@@ -33,10 +33,9 @@ function sameDay(a, b) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
-function parseDate(value) {
+function parseDate(value, meeting) {
   if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return parseMeetingDate(value, getMeetingTimeZone(meeting));
 }
 
 function initials(prenom, nom) {
@@ -114,7 +113,7 @@ export default function ReunionsPage({ user, onLogout }) {
   const meetingsOnDay = useCallback(
     (day) =>
       reunions.filter((r) => {
-        const d = parseDate(r.dateDebut);
+        const d = parseDate(r.dateDebut, r);
         return d && sameDay(d, day) && r.statut !== 'ANNULEE';
       }),
     [reunions]
@@ -136,7 +135,7 @@ export default function ReunionsPage({ user, onLogout }) {
 
       // Filtre Statut
       if (filterStatut !== 'ALL') {
-        const st = (r.statut || '').toUpperCase();
+        const st = getEffectiveMeetingStatus(r);
         if (st !== filterStatut) return false;
       }
 
@@ -150,7 +149,7 @@ export default function ReunionsPage({ user, onLogout }) {
 
       // Filtre Jour cliqué
       if (filterDayActive) {
-        const d = parseDate(r.dateDebut);
+        const d = parseDate(r.dateDebut, r);
         if (!d || !sameDay(d, anchorDate)) return false;
       }
 
@@ -164,12 +163,12 @@ export default function ReunionsPage({ user, onLogout }) {
   const upcomingMeetings = useMemo(() => {
     return filteredReunions
       .filter((r) => {
-        const start = parseDate(r.dateDebut);
+        const start = parseDate(r.dateDebut, r);
         return !isMeetingClosedOrEnded(r, now) && (!start || start > now);
       })
       .sort((a, b) => {
-        const da = parseDate(a.dateDebut) || 0;
-        const db = parseDate(b.dateDebut) || 0;
+        const da = parseDate(a.dateDebut, a) || 0;
+        const db = parseDate(b.dateDebut, b) || 0;
         return da - db;
       });
   }, [filteredReunions, now]);
@@ -180,16 +179,16 @@ export default function ReunionsPage({ user, onLogout }) {
         return isMeetingClosedOrEnded(r, now);
       })
       .sort((a, b) => {
-        const da = parseDate(a.dateDebut) || 0;
-        const db = parseDate(b.dateDebut) || 0;
+        const da = parseDate(a.dateDebut, a) || 0;
+        const db = parseDate(b.dateDebut, b) || 0;
         return db - da; // plus récentes en premier
       });
   }, [filteredReunions, now]);
 
   const inProgressMeetings = useMemo(() => filteredReunions.filter((r) => {
-    const start = parseDate(r.dateDebut);
-    const end = parseDate(r.dateFin) || (start ? new Date(start.getTime() + 60 * 60 * 1000) : null);
-    return (r.statut || '').toUpperCase() === 'PLANIFIEE' && start && start <= now && end && end > now;
+    const start = parseDate(r.dateDebut, r);
+    const end = getMeetingEndDate(r);
+    return getEffectiveMeetingStatus(r, now) === 'PLANIFIEE' && start && start <= now && end && end > now;
   }), [filteredReunions, now]);
 
   const calendarCells = useMemo(() => {
@@ -488,7 +487,7 @@ export default function ReunionsPage({ user, onLogout }) {
               return (
                 <div className="reu-upcoming-list">
                   {displayed.map((r) => {
-                    const st = (r.statut || 'PLANIFIEE').toUpperCase();
+                    const st = getEffectiveMeetingStatus(r);
                     const inProgress = inProgressMeetings.some((meeting) => meeting.id === r.id);
 
                     return (

@@ -198,6 +198,8 @@ public class ReunionService {
 
         verifyEnterpriseCompanyAccess(currentUser, reunion);
 
+        refreshMeetingStatus(reunion);
+
         Projet projet = reunion.getProjet();
         if (isProjetCloture(projet)) {
             throw new IllegalStateException("Ce projet est clôturé ou archivé. Les réunions sont en lecture seule.");
@@ -219,7 +221,7 @@ public class ReunionService {
         }
 
         // Règle 2 : Seul l'auteur de la réunion (ou un Admin de l'entreprise) peut la modifier
-        verifyAuthorOrAdmin(currentUser, reunion, "Seul l'auteur de la réunion peut la modifier.");
+        verifyAuthorOrAdmin(currentUser, reunion, "Seul l'auteur, le manager assigné ou un administrateur peut modifier cette réunion.");
 
         // Règle 3 : Une réunion Clôturée ou Annulée n'est plus modifiable
         if (!"PLANIFIEE".equalsIgnoreCase(reunion.getStatut())) {
@@ -360,6 +362,8 @@ public class ReunionService {
 
         verifyEnterpriseCompanyAccess(currentUser, reunion);
 
+        refreshMeetingStatus(reunion);
+
         if (motif == null || motif.trim().isEmpty()) {
             throw new IllegalArgumentException("Le motif d'annulation est obligatoire.");
         }
@@ -372,7 +376,7 @@ public class ReunionService {
         }
 
         // Règle 2 : Seul l'auteur de la réunion (ou un Admin de l'entreprise) peut l'annuler
-        verifyAuthorOrAdmin(currentUser, reunion, "Seul l'auteur de la réunion peut l'annuler.");
+        verifyAuthorOrAdmin(currentUser, reunion, "Seul l'auteur, le manager assigné ou un administrateur peut annuler cette réunion.");
 
         // Règle 3 : Une réunion Clôturée ou déjà Annulée n'est plus annulable
         if (!"PLANIFIEE".equalsIgnoreCase(reunion.getStatut())) {
@@ -613,6 +617,15 @@ public class ReunionService {
         return isEndReached(reunion, Instant.now()) ? "CLOTUREE" : "PLANIFIEE";
     }
 
+    /** Keep the persisted state aligned with the scheduled end, never the start. */
+    private void refreshMeetingStatus(Reunion reunion) {
+        String effectiveStatus = getEffectiveMeetingStatus(reunion);
+        if (!effectiveStatus.equalsIgnoreCase(reunion.getStatut())) {
+            reunion.setStatut(effectiveStatus);
+            reunionRepository.save(reunion);
+        }
+    }
+
     private ZoneId getMeetingZone(Reunion reunion) {
         try {
             return ZoneId.of(normalizeTimeZone(reunion.getTimeZone()));
@@ -718,6 +731,14 @@ public class ReunionService {
             }
         }
 
+        // Chaque réunion inclut automatiquement le responsable affecté au projet.
+        // Ainsi, une réunion créée par l'admin invite bien le manager du projet;
+        // si ce manager crée lui-même la réunion, il reste l'organisateur et n'est
+        // pas dupliqué comme participant.
+        if (projet.getManager() != null) {
+            allowed.add(projet.getManager().getId());
+        }
+
         // L'auteur ou le manager du projet de l'entreprise
         if (requestedIds != null) {
             for (Long uid : requestedIds) {
@@ -751,6 +772,12 @@ public class ReunionService {
             return; // Admin a tous les droits au sein de son entreprise
         }
         if (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId())) {
+            return;
+        }
+        boolean isManager = "MANAGER".equalsIgnoreCase(currentUser.getProfil())
+                || "MANAGER".equalsIgnoreCase(currentUser.getRole());
+        if (isManager && reunion.getProjet() != null && reunion.getProjet().getManager() != null
+                && reunion.getProjet().getManager().getId().equals(currentUser.getId())) {
             return;
         }
         throw new SecurityException(message);

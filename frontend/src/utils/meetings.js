@@ -59,9 +59,22 @@ export function getMeetingEndDate(meeting) {
 }
 
 export function isMeetingClosedOrEnded(meeting, now = new Date()) {
-  const status = (meeting?.statut || '').toUpperCase();
-  if (status === 'ANNULEE') return true;
+  const status = getEffectiveMeetingStatus(meeting, now);
+  return status === 'ANNULEE' || status === 'CLOTUREE';
+}
+
+export function getEffectiveMeetingStatus(meeting, now = new Date()) {
+  const storedStatus = (meeting?.statut || '').toUpperCase();
+  if (storedStatus === 'ANNULEE') return 'ANNULEE';
   const end = getMeetingEndDate(meeting);
-  if (end) return end <= now;
-  return status === 'CLOTUREE';
+  if (end) return end <= now ? 'CLOTUREE' : 'PLANIFIEE';
+  return storedStatus || 'PLANIFIEE';
+}
+
+export function isMeetingPlanned(meeting, now = new Date()) {
+  if (getEffectiveMeetingStatus(meeting, now) !== 'PLANIFIEE') return false;
+  const start = meeting?.dateDebut
+    ? parseMeetingDate(meeting.dateDebut, getMeetingTimeZone(meeting))
+    : null;
+  return start ? start > now : true;
 }

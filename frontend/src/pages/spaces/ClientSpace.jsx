@@ -7,7 +7,7 @@ import MeetingJoinLink from '../../components/MeetingJoinLink';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
-import { isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
+import { getEffectiveMeetingStatus, isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -39,7 +39,7 @@ function mapReunion(r, userId) {
     subtitle: r.projetNom || 'Projet',
     participantInit: (r.auteurNom?.[0] || 'C').toUpperCase(),
     participantNom: r.auteurNom || 'Manager CBE',
-    statut: r.statut || 'PLANIFIEE',
+    statut: getEffectiveMeetingStatus(r),
     lienVisio: r.lienVisio,
     dateDebut: r.dateDebut,
     dateFin: r.dateFin,

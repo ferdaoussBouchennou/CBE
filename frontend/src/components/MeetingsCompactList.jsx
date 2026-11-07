@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import MeetingJoinLink from './MeetingJoinLink';
 import MeetingResponseActions from './MeetingResponseActions';
-import { getMeetingEndDate, getMeetingTimeZone, parseMeetingDate } from '../utils/meetings';
+import { getEffectiveMeetingStatus, getMeetingEndDate, getMeetingTimeZone, parseMeetingDate } from '../utils/meetings';
 import './MeetingsCompactList.css';
 
 function startDate(meeting) {
@@ -17,7 +17,7 @@ function isOngoing(meeting, now) {
 }
 
 function stateFor(meeting, now) {
-  const status = (meeting?.statut || 'PLANIFIEE').toUpperCase();
+  const status = getEffectiveMeetingStatus(meeting, now);
   if (status === 'ANNULEE') return { label: 'Annulée', tone: 'cancelled', icon: 'xCircle' };
   const end = getMeetingEndDate(meeting);
   if ((status === 'CLOTUREE' && (!end || end <= now)) || (end && end <= now)) return { label: 'Clôturée', tone: 'closed', icon: 'checkCircle' };
@@ -77,7 +77,7 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
     const expanded = String(expandedId) === String(meeting.id);
     const me = (meeting.participants || []).find((participant) => String(participant.userId) === String(currentUserId));
     const response = me?.reponse || meeting.maReponse;
-    const canRespond = !readOnly && (meeting.statut || '').toUpperCase() === 'PLANIFIEE';
+    const canRespond = !readOnly && getEffectiveMeetingStatus(meeting, now) === 'PLANIFIEE';
     return (
       <article key={meeting.id} className={`meeting-compact-card ${status.tone}`}>
         <div className="meeting-compact-main" onClick={() => setExpandedId(expanded ? null : meeting.id)} role="button" tabIndex={0}

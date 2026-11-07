@@ -4,7 +4,7 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
-import { getMeetingEndDate } from '../../utils/meetings';
+import { getMeetingEndDate, isMeetingPlanned } from '../../utils/meetings';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import './ProjectDetail.css';
 
@@ -1706,11 +1706,20 @@ export default function ProjectDetailPage({
                   <h4 className="prj-meeting-group-title">{group.label}<span>{group.items.length}</span></h4>
                   <div className="prj-tasks-list">
                 {group.items.map((m) => {
-                  const isPlanifiee = (m.statut || '').toUpperCase() === 'PLANIFIEE';
+                  // Le statut peut être resté CLOTUREE en base après une ancienne
+                  // clôture prématurée. Les dates font foi pour afficher les actions.
+                  const isPlanifiee = isMeetingPlanned(m);
                   const isAnnulee = (m.statut || '').toUpperCase() === 'ANNULEE';
                   const isInProgressMeeting = isInProgress(m);
 
-                  const canManage = !isProjectFrozen && !isAnnulee && (currentUser?.profil === 'ADMIN' || m.auteurId === currentUser?.id);
+                  const isAdminUser = (currentUser?.profil || '').toUpperCase() === 'ADMIN'
+                    || (currentUser?.role || '').toUpperCase() === 'ADMIN';
+                  const isManagerUser = (currentUser?.profil || '').toUpperCase() === 'MANAGER'
+                    || (currentUser?.role || '').toUpperCase() === 'MANAGER';
+                  const isAssignedManager = isManagerUser && project.managerId != null
+                    && String(project.managerId) === String(currentUser?.id);
+                  const isMeetingAuthor = m.auteurId != null && String(m.auteurId) === String(currentUser?.id);
+                  const canManage = !isProjectFrozen && !isAnnulee && (isAdminUser || isAssignedManager || isMeetingAuthor);
                   const canEdit = canManage && isPlanifiee;
                   const isExpanded = expandedMeetingId === m.id;
 
