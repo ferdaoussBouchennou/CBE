@@ -61,7 +61,8 @@ public class NotificationService {
 
             // Réunions du client (Volet client uniquement)
             for (Reunion r : reunionRepository.findByClientIdOrParticipant(currentUser.getId())) {
-                if (r.getVolet() != null && !"CLIENT".equalsIgnoreCase(r.getVolet().getType())) continue;
+                if (r.getVolet() == null || !"ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
+                        || !"CLIENT".equalsIgnoreCase(r.getVolet().getType())) continue;
                 addReunionNotifications(r, currentUser, items);
             }
 
@@ -79,7 +80,8 @@ public class NotificationService {
         } else if ("PARTENAIRE".equals(role)) {
             // Réunions du partenaire (son propre volet uniquement)
             for (Reunion r : reunionRepository.findByPartenaireIdOrParticipant(currentUser.getId())) {
-                if (r.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())) continue;
+                if (r.getVolet() == null || !"ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
+                        || !"PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())) continue;
                 if (r.getVolet().getPartenaire() == null || !r.getVolet().getPartenaire().getId().equals(currentUser.getId())) continue;
                 addReunionNotifications(r, currentUser, items);
             }
@@ -107,6 +109,15 @@ public class NotificationService {
 
             // Notifications pour l'auteur de la réunion quand un participant a répondu
             for (Reunion r : reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())) {
+                // Les managers et collaborateurs invités doivent aussi recevoir
+                // l'invitation et le rappel calculés à partir de leur réponse.
+                boolean estInvite = reunionParticipantRepository
+                        .findByReunionIdAndUtilisateurId(r.getId(), currentUser.getId())
+                        .isPresent();
+                if (estInvite) {
+                    addReunionNotifications(r, currentUser, items);
+                }
+
                 if (r.getAuteur() != null && r.getAuteur().getId().equals(currentUser.getId())) {
                     for (ReunionParticipant p : r.getParticipants()) {
                         if (p.getReponse() != null && !"EN_ATTENTE".equalsIgnoreCase(p.getReponse())) {

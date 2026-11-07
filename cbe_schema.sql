@@ -86,14 +86,13 @@ CREATE TABLE workflow_modele (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- 4. projet (1 manager, 1 client, 0..N partenaires via volet)
--- manager_id -> utilisateur(profil MANAGER) et client_id -> utilisateur(role CLIENT)
--- sont à contrôler dans le service (MySQL ne peut pas l'imposer par FK).
+-- 4. projet (0..N managers, 1 client obligatoire, 0..N partenaires via volet)
+-- Les profils/roles et l'appartenance à l'entreprise sont contrôlés dans le service.
 -- ---------------------------------------------------------------------
 CREATE TABLE projet (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   entreprise_id  BIGINT UNSIGNED NOT NULL,
-  manager_id     BIGINT UNSIGNED NOT NULL,
+  manager_id     BIGINT UNSIGNED NULL, -- compatibilité ancienne API, manager principal éventuel
   client_id      BIGINT UNSIGNED NOT NULL,
   modele_id      BIGINT UNSIGNED NULL,
   nom            VARCHAR(255)    NOT NULL,
@@ -118,6 +117,15 @@ CREATE TABLE projet (
   CONSTRAINT ck_projet_dates CHECK (date_fin IS NULL OR date_debut IS NULL OR date_fin >= date_debut)
 ) ENGINE=InnoDB;
 
+-- Une association manager/projet unique; un manager peut être lié à plusieurs projets.
+CREATE TABLE projet_manager (
+  projet_id      BIGINT UNSIGNED NOT NULL,
+  manager_id     BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (projet_id, manager_id),
+  CONSTRAINT fk_projet_manager_projet FOREIGN KEY (projet_id) REFERENCES projet (id),
+  CONSTRAINT fk_projet_manager_utilisateur FOREIGN KEY (manager_id) REFERENCES utilisateur (id)
+) ENGINE=InnoDB;
+
 -- ---------------------------------------------------------------------
 -- 5. volet (1 volet CLIENT par projet + 1 volet PARTENAIRE par partenaire)
 -- partenaire_id -> utilisateur(role PARTENAIRE) : à contrôler dans le service.
@@ -127,6 +135,7 @@ CREATE TABLE volet (
   projet_id      BIGINT UNSIGNED NOT NULL,
   type           ENUM('CLIENT','PARTENAIRE') NOT NULL,
   partenaire_id  BIGINT UNSIGNED NULL,                           -- NULL si volet CLIENT
+  partenaire_actif_id BIGINT UNSIGNED NULL,                      -- NULL pour historique fermé; unicité active
   statut         ENUM('ACTIF','FERME') NOT NULL DEFAULT 'ACTIF', -- RG-20
   closed_at      DATETIME        NULL,
   created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -137,6 +146,7 @@ CREATE TABLE volet (
   PRIMARY KEY (id),
   UNIQUE KEY uq_volet_id_projet (id, projet_id),                 -- cible des FK composites
   UNIQUE KEY uq_volet_projet_partenaire (projet_id, partenaire_id),
+  UNIQUE KEY uq_volet_partenaire_actif (projet_id, partenaire_actif_id),
   UNIQUE KEY uq_volet_client (client_unique),
   KEY idx_volet_partenaire (partenaire_id),
   CONSTRAINT fk_volet_projet     FOREIGN KEY (projet_id)     REFERENCES projet (id),

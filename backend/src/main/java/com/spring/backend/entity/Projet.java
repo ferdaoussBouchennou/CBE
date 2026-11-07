@@ -30,9 +30,21 @@ public class Projet {
     @JoinColumn(name = "entreprise_id", nullable = false)
     private Entreprise entreprise;
 
+    /** Legacy primary manager column retained to migrate existing data and old clients. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "manager_id", nullable = false)
+    @JoinColumn(name = "manager_id")
     private Utilisateur manager;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "projet_manager",
+            joinColumns = @JoinColumn(name = "projet_id", columnDefinition = "BIGINT UNSIGNED",
+                    foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT)),
+            inverseJoinColumns = @JoinColumn(name = "manager_id", columnDefinition = "BIGINT UNSIGNED",
+                    foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT)),
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT),
+            inverseForeignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    @Builder.Default
+    private List<Utilisateur> managers = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "client_id", nullable = false)
@@ -82,5 +94,10 @@ public class Projet {
         }
         volets.add(volet);
         volet.setProjet(this);
+    }
+
+    public boolean hasManager(Long managerId) {
+        return managerId != null && managers != null && managers.stream()
+                .anyMatch(assigned -> assigned.getId().equals(managerId));
     }
 }

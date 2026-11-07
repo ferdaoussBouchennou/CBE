@@ -444,9 +444,13 @@
 
 /* Column: Portefeuille */
 .portfolio-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   font-size: 13px;
   color: #475569;
 }
+.portfolio-cell small, .part-portefeuille-cell small, .mgr-portefeuille-cell small { color: #64748b; font-size: 11px; font-weight: 400; }
 
 /* Column: Statut */
 .status-pill {

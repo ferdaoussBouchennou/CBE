@@ -10,12 +10,9 @@ import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -26,16 +23,9 @@ public class ManagerService {
 
     private final UtilisateurRepository utilisateurRepository;
     private final ProjetRepository projetRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final EmailService emailService;
+    private final AccountInvitationService accountInvitationService;
     private final JournalAuditService journalAuditService;
 
-    private static final String CHAR_LOWER = "abcdefghjkmnpqrstuvwxyz";
-    private static final String CHAR_UPPER = "ABCDEFGHJKMNPQRSTUVWXYZ";
-    private static final String NUMBER = "23456789";
-    private static final String SPECIAL = "!@#$%&*";
-    private static final String ALL_CHARS = CHAR_LOWER + CHAR_UPPER + NUMBER + SPECIAL;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     /**
      * Crée un nouveau compte manager rattaché à l'entreprise de l'administrateur.
@@ -76,51 +66,30 @@ public class ManagerService {
             throw new IllegalArgumentException("Cet email est déjà utilisé par un autre compte.");
         }
 
-        // 3. Génération du mot de passe temporaire sécurisé
-        String rawPassword = request.getMotDePasse();
-        if (rawPassword == null || rawPassword.isBlank()) {
-            rawPassword = generateSecureTemporaryPassword();
-        }
-
         Utilisateur manager = Utilisateur.builder()
                 .entreprise(entreprise)
                 .email(email)
-                .motDePasseHash(passwordEncoder.encode(rawPassword))
+                .motDePasseHash(null)
                 .nom(nom)
                 .prenom(prenom)
                 .telephone(request.getTelephone() != null ? request.getTelephone().trim() : null)
                 .role("ENTREPRISE")
                 .profil("MANAGER")
-                .actif(true)
+                .actif(false)
                 .mustChangePassword(true)
-                .mdpTempExpireAt(LocalDateTime.now().plusDays(7))
+                .mdpTempExpireAt(null)
                 .createdBy(admin.getId())
                 .build();
 
         manager = utilisateurRepository.save(manager);
 
-        // 4. Assignation optionnelle au projet sélectionné
-        if (request.getProjetId() != null) {
-            final Utilisateur savedManager = manager;
-            projetRepository.findByIdAndEntrepriseId(request.getProjetId(), entreprise.getId()).ifPresent(projet -> {
-                projet.setManager(savedManager);
-                projetRepository.save(projet);
-            });
-        }
+        boolean invitationSent = accountInvitationService.sendInvitation(admin, manager, "Manager");
 
-        // 5. Envoi email d'invitation avec identifiants
-        emailService.sendManagerCredentials(
-                manager.getEmail(),
-                manager.getPrenom() + " " + manager.getNom(),
-                rawPassword,
-                entreprise.getNom()
-        );
-
-        journalAuditService.logUserAction(admin, request.getProjetId(), null, "MANAGER_CREE", "MANAGER",
+        journalAuditService.logUserAction(admin, null, null, "MANAGER_CREE", "MANAGER",
                 manager.getId(), manager.getPrenom() + " " + manager.getNom() + " — " + manager.getEmail());
 
         ManagerResponse response = toManagerResponse(manager);
-        response.setTempPassword(rawPassword);
+        response.setInvitationEnvoyee(invitationSent);
         return response;
     }
 
@@ -196,17 +165,8 @@ public class ManagerService {
             manager.setTelephone(request.getTelephone().trim());
         }
 
-        // Assignation éventuelle au projet
-        if (request.getProjetId() != null) {
-            final Utilisateur m = manager;
-            projetRepository.findByIdAndEntrepriseId(request.getProjetId(), admin.getEntreprise().getId()).ifPresent(p -> {
-                p.setManager(m);
-                projetRepository.save(p);
-            });
-        }
-
         Utilisateur saved = utilisateurRepository.save(manager);
-        journalAuditService.logUserAction(admin, request.getProjetId(), null, "MANAGER_MODIFIE", "MANAGER",
+        journalAuditService.logUserAction(admin, null, null, "MANAGER_MODIFIE", "MANAGER",
                 saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
         return toManagerResponse(saved);
     }
@@ -219,7 +179,11 @@ public class ManagerService {
         verifyAdminAccess(admin);
         Utilisateur manager = findManagerOrThrow(admin, id);
 
+        if (actif && Boolean.TRUE.equals(manager.getMustChangePassword())) {
+            throw new IllegalStateException("Une invitation en attente ne peut pas être activée avant le choix du mot de passe.");
+        }
         manager.setActif(actif);
+        manager.setSessionVersion((manager.getSessionVersion() == null ? 0 : manager.getSessionVersion()) + 1);
         manager = utilisateurRepository.save(manager);
         journalAuditService.logUserAction(admin, null, null, "MANAGER_STATUT", "MANAGER",
                 manager.getId(), manager.getPrenom() + " " + manager.getNom()
@@ -228,31 +192,34 @@ public class ManagerService {
     }
 
     /**
-     * Réinitialise le mot de passe d'un manager et lui renvoie un nouveau mot de passe temporaire.
+     * Envoie un lien d'invitation ou de réinitialisation à un manager.
      */
     @Transactional
     public ManagerResponse resetPassword(Utilisateur admin, Long id) {
         verifyAdminAccess(admin);
         Utilisateur manager = findManagerOrThrow(admin, id);
-
-        String newTempPassword = generateSecureTemporaryPassword();
-        manager.setMotDePasseHash(passwordEncoder.encode(newTempPassword));
-        manager.setMustChangePassword(true);
-        manager.setMdpTempExpireAt(LocalDateTime.now().plusDays(7));
-        manager = utilisateurRepository.save(manager);
-
-        emailService.sendManagerCredentials(
-                manager.getEmail(),
-                manager.getPrenom() + " " + manager.getNom(),
-                newTempPassword,
-                manager.getEntreprise().getNom()
-        );
-
+        boolean sent = Boolean.TRUE.equals(manager.getMustChangePassword()) && !Boolean.TRUE.equals(manager.getActif())
+                ? accountInvitationService.resendInvitation(admin, manager, "Manager")
+                : accountInvitationService.sendPasswordReset(admin, manager, "Manager");
         ManagerResponse response = toManagerResponse(manager);
-        response.setTempPassword(newTempPassword);
-        journalAuditService.logUserAction(admin, null, null, "MANAGER_MDP_REINITIALISE", "MANAGER",
-                manager.getId(), manager.getPrenom() + " " + manager.getNom() + " — " + manager.getEmail());
+        response.setInvitationEnvoyee(sent);
         return response;
+    }
+
+    @Transactional
+    public ManagerResponse resendInvitation(Utilisateur admin, Long id) {
+        verifyAdminAccess(admin);
+        Utilisateur manager = findManagerOrThrow(admin, id);
+        boolean sent = accountInvitationService.resendInvitation(admin, manager, "Manager");
+        ManagerResponse response = toManagerResponse(manager);
+        response.setInvitationEnvoyee(sent);
+        return response;
+    }
+
+    @Transactional
+    public void cancelInvitation(Utilisateur admin, Long id) {
+        verifyAdminAccess(admin);
+        accountInvitationService.cancelInvitation(admin, findManagerOrThrow(admin, id));
     }
 
     /**
@@ -291,37 +258,20 @@ public class ManagerService {
         }
     }
 
-    private String generateSecureTemporaryPassword() {
-        StringBuilder sb = new StringBuilder(10);
-        sb.append(CHAR_LOWER.charAt(RANDOM.nextInt(CHAR_LOWER.length())));
-        sb.append(CHAR_UPPER.charAt(RANDOM.nextInt(CHAR_UPPER.length())));
-        sb.append(NUMBER.charAt(RANDOM.nextInt(NUMBER.length())));
-        sb.append(SPECIAL.charAt(RANDOM.nextInt(SPECIAL.length())));
-
-        for (int i = 4; i < 10; i++) {
-            sb.append(ALL_CHARS.charAt(RANDOM.nextInt(ALL_CHARS.length())));
-        }
-
-        char[] chars = sb.toString().toCharArray();
-        for (int i = chars.length - 1; i > 0; i--) {
-            int j = RANDOM.nextInt(i + 1);
-            char temp = chars[i];
-            chars[i] = chars[j];
-            chars[j] = temp;
-        }
-        return new String(chars);
-    }
-
     public ManagerResponse toManagerResponse(Utilisateur u) {
         List<Projet> projets = projetRepository.findByManagerIdOrderByCreatedAtDesc(u.getId());
         int nb = projets.size();
         List<String> projetNoms = projets.stream().map(Projet::getNom).collect(Collectors.toList());
+        List<Long> projetIds = projets.stream().map(Projet::getId).toList();
+        List<com.spring.backend.dto.project.ProjectAssociationDto> projetSummaries = projets.stream()
+                .map(p -> com.spring.backend.dto.project.ProjectAssociationDto.builder()
+                        .projetId(p.getId()).code(p.getCode()).nom(p.getNom()).build()).toList();
 
         String statutText;
-        if (!Boolean.TRUE.equals(u.getActif())) {
-            statutText = "Inactif";
-        } else if (Boolean.TRUE.equals(u.getMustChangePassword())) {
-            statutText = "Invitation envoyée";
+        if (Boolean.TRUE.equals(u.getMustChangePassword()) && !Boolean.TRUE.equals(u.getActif())) {
+            statutText = "Invité";
+        } else if (!Boolean.TRUE.equals(u.getActif())) {
+            statutText = "Désactivé";
         } else {
             statutText = "Actif";
         }
@@ -339,10 +289,12 @@ public class ManagerService {
                 .statut(statutText)
                 .nbProjets(nb)
                 .projets(projetNoms)
+                .projetIds(projetIds)
+                .projetsAssocies(projetSummaries)
                 .entrepriseId(u.getEntreprise() != null ? u.getEntreprise().getId() : null)
                 .entrepriseNom(u.getEntreprise() != null ? u.getEntreprise().getNom() : null)
                 .createdBy(u.getCreatedBy())
-                .mdpTempExpireAt(u.getMdpTempExpireAt())
+                .mdpTempExpireAt(null)
                 .derniereConnexion(u.getDerniereConnexion())
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())

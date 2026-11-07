@@ -32,15 +32,8 @@ public class CreateManagerRequest {
     private String telephone;
 
     /**
-     * Mot de passe temporaire optionnel.
-     * S'il n'est pas fourni, le système en génère un aléatoire sécurisé.
-     */
-    private String motDePasse;
-
-    /**
      * ID du projet initial à assigner au manager (dropdown "Projet / organisation").
      */
-    private Long projetId;
 
     /**
      * Nom du responsable / superviseur (dropdown "Responsable").

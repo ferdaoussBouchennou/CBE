@@ -30,6 +30,9 @@ public class ProjectCreateRequest {
     @NotNull(message = "Le client est obligatoire")
     private Long clientId;
 
+    private List<Long> managerIds;
+
+    /** Legacy field accepted for older clients during migration. */
     private Long managerId;
 
     private List<Long> partnerIds;

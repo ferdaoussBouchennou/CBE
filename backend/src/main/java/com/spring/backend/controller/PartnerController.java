@@ -143,6 +143,22 @@ public class PartnerController {
         }
     }
 
+    @PostMapping("/{id}/resend-invitation")
+    public ResponseEntity<?> resendInvitation(@AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader, @PathVariable Long id) {
+        try { return ResponseEntity.ok(partnerService.resendInvitation(resolveUser(principal, authHeader), id)); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+        catch (IllegalStateException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
+    }
+
+    @DeleteMapping("/{id}/invitation")
+    public ResponseEntity<?> cancelInvitation(@AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader, @PathVariable Long id) {
+        try { partnerService.cancelInvitation(resolveUser(principal, authHeader), id); return ResponseEntity.ok(Map.of("message", "Invitation annulée.")); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+        catch (IllegalStateException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
+    }
+
     private Utilisateur resolveUser(Utilisateur principal, String authHeader) {
         if (principal != null) {
             return principal;

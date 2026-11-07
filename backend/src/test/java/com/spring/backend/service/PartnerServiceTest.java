@@ -33,10 +33,7 @@ class PartnerServiceTest {
     private UtilisateurRepository utilisateurRepository;
 
     @Mock
-    private PasswordEncoder passwordEncoder;
-
-    @Mock
-    private EmailService emailService;
+    private AccountInvitationService accountInvitationService;
 
     @Mock
     private ProjetRepository projetRepository;
@@ -105,9 +102,12 @@ class PartnerServiceTest {
                 .build();
 
         when(utilisateurRepository.existsByEmail("karim@partner.com")).thenReturn(false);
-        when(passwordEncoder.encode(any())).thenReturn("hashed_temp_pwd");
-        when(utilisateurRepository.save(any(Utilisateur.class))).thenReturn(partner);
-        when(projetRepository.countByPartenaireId(any())).thenReturn(0L);
+        when(utilisateurRepository.save(any(Utilisateur.class))).thenAnswer(call -> {
+            Utilisateur created = call.getArgument(0);
+            created.setId(partner.getId());
+            return created;
+        });
+        when(accountInvitationService.sendInvitation(eq(admin), any(Utilisateur.class), eq("Partenaire"))).thenReturn(true);
 
         PartnerResponse response = partnerService.createPartner(admin, request);
 
@@ -116,8 +116,9 @@ class PartnerServiceTest {
         assertEquals("Design Studio SARL", response.getRaisonSociale());
         assertEquals("PARTENAIRE", response.getRole());
         assertTrue(response.getMustChangePassword());
-        assertNotNull(response.getTempPassword());
-        verify(emailService, times(1)).sendPartnerCredentials(eq("karim@partner.com"), any(), any(), eq("Acme Corp"));
+        assertFalse(response.getActif());
+        assertTrue(response.getInvitationEnvoyee());
+        verify(accountInvitationService).sendInvitation(eq(admin), any(Utilisateur.class), eq("Partenaire"));
     }
 
     @Test
@@ -204,13 +205,12 @@ class PartnerServiceTest {
     void testResetPassword_Success() {
         when(utilisateurRepository.findByIdAndEntrepriseIdAndRole(20L, 1L, "PARTENAIRE"))
                 .thenReturn(Optional.of(partner));
-        when(passwordEncoder.encode(any())).thenReturn("hashed_new_pwd");
-        when(utilisateurRepository.save(any(Utilisateur.class))).thenAnswer(i -> i.getArgument(0));
+        when(accountInvitationService.sendPasswordReset(admin, partner, "Partenaire")).thenReturn(true);
 
         PartnerResponse res = partnerService.resetPassword(admin, 20L);
 
         assertTrue(res.getMustChangePassword());
-        assertNotNull(res.getTempPassword());
-        verify(emailService, times(1)).sendPartnerCredentials(eq("karim@partner.com"), any(), any(), eq("Acme Corp"));
+        assertTrue(res.getInvitationEnvoyee());
+        verify(accountInvitationService).sendPasswordReset(admin, partner, "Partenaire");
     }
 }

@@ -33,10 +33,4 @@ public class ClientRequestDto {
 
     @Size(max = 30, message = "Le numéro de téléphone ne doit pas dépasser 30 caractères.")
     private String telephone;
-
-    // Optionnel : si non renseigné, un mot de passe temporaire sera généré automatiquement
-    private String motDePasse;
-
-    /** Projet à assigner au client (optionnel). */
-    private Long projetId;
 }

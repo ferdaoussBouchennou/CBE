@@ -19,7 +19,8 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             SELECT d FROM Document d
             WHERE d.supprime = false
               AND d.projet.client.id = :clientId
-              AND (d.volet IS NULL OR d.volet.type = 'CLIENT')
+              AND d.volet.type = 'CLIENT'
+              AND d.volet.statut = 'ACTIF'
             ORDER BY d.createdAt DESC
             """)
     List<Document> findVisibleForClient(@Param("clientId") Long clientId);

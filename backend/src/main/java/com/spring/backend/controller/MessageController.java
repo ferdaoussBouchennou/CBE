@@ -29,12 +29,13 @@ public class MessageController {
     @GetMapping("/projet/{projetId}")
     public ResponseEntity<?> getMessages(
             @PathVariable Long projetId,
+            @RequestParam(required = false) Long voletId,
             @AuthenticationPrincipal Utilisateur principalUser,
             @RequestHeader(value = "Authorization", required = false) String authHeader
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<MessageResponse> list = messageService.getMessagesByProjet(projetId, currentUser);
+            List<MessageResponse> list = messageService.getMessagesByProjet(projetId, voletId, currentUser);
             return ResponseEntity.ok(list);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -79,6 +80,8 @@ public class MessageController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
         }

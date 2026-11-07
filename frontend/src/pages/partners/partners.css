@@ -508,6 +508,9 @@
 
 /* Portefeuille cell */
 .part-portefeuille-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   color: #334155;
   font-size: 13px;
   font-weight: 500;

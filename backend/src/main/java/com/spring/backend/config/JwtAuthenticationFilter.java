@@ -50,7 +50,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                     Utilisateur user = utilisateurRepository.findByEmail(email).orElse(null);
 
-                    if (user != null && Boolean.TRUE.equals(user.getActif())) {
+                    if (user != null && Boolean.TRUE.equals(user.getActif())
+                            && (user.getSessionVersion() == null ? 0 : user.getSessionVersion()) == jwtService.extractSessionVersion(jwt)) {
                         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
                         if (user.getRole() != null) {
                             authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase()));

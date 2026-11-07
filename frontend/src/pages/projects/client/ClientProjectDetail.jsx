@@ -48,6 +48,9 @@ export default function ClientProjectDetail({
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
 
   const effectiveProjectId = initialProject?.id || propProjectId;
+  const clientVoletId = useMemo(() =>
+    (project?.volets || []).find((volet) => volet.type === 'CLIENT')?.id || null,
+  [project?.volets]);
 
   // 1. Fetch full project
   const fetchProjectDetails = useCallback(async () => {
@@ -106,7 +109,7 @@ export default function ClientProjectDetail({
     if (!effectiveProjectId) return;
     try {
       setLoadingMessages(true);
-      const res = await api.get(`/messages/projet/${effectiveProjectId}`);
+      const res = await api.get(`/messages/projet/${effectiveProjectId}`, { params: clientVoletId ? { voletId: clientVoletId } : {} });
       const list = Array.isArray(res.data) ? res.data : [];
       setMessages(list);
 
@@ -129,7 +132,7 @@ export default function ClientProjectDetail({
     } finally {
       setLoadingMessages(false);
     }
-  }, [effectiveProjectId, currentUser?.id]);
+  }, [effectiveProjectId, clientVoletId, currentUser?.id]);
 
   useEffect(() => {
     fetchMeetings();
@@ -237,6 +240,7 @@ export default function ClientProjectDetail({
       await api.post(`/messages/projet/${effectiveProjectId}`, {
         contenu: `[Tâche] ${comment}`,
         tacheId: taskId,
+        voletId: clientVoletId,
       });
       await fetchMessages();
     } catch (err) {
@@ -277,6 +281,7 @@ export default function ClientProjectDetail({
   const handleSendMessage = async (text) => {
     const res = await api.post(`/messages/projet/${effectiveProjectId}`, {
       contenu: text,
+      voletId: clientVoletId,
     });
     setMessages((prev) => [...prev, res.data]);
   };

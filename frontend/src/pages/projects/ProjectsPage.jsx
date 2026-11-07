@@ -10,6 +10,7 @@ import './projects.css';
 
 export default function ProjectsPage({ user, onLogout }) {
   const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
+  const isAdmin = (user?.role || '').toUpperCase() === 'ENTREPRISE' && (user?.profil || '').toUpperCase() === 'ADMIN';
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState([]);
@@ -20,6 +21,9 @@ export default function ProjectsPage({ user, onLogout }) {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('Tous');
+  const [clientFilter, setClientFilter] = useState('');
+  const [managerFilter, setManagerFilter] = useState('');
+  const [partnerFilter, setPartnerFilter] = useState('');
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -113,7 +117,8 @@ export default function ProjectsPage({ user, onLogout }) {
         (p.code || '').toLowerCase().includes(q) ||
         (p.clientNom && p.clientNom.toLowerCase().includes(q)) ||
         (p.manager && p.manager.toLowerCase().includes(q)) ||
-        (p.managerNom && p.managerNom.toLowerCase().includes(q));
+        (p.managerNom && p.managerNom.toLowerCase().includes(q)) ||
+        (p.managers || []).some((name) => name.toLowerCase().includes(q));
 
       const s = (p.statut || '').toUpperCase();
       const matchStatus =
@@ -122,9 +127,12 @@ export default function ProjectsPage({ user, onLogout }) {
         (statusFilter === 'En pause' && s === 'EN_PAUSE') ||
         (statusFilter === 'Archivé' && ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s));
 
-      return matchSearch && matchStatus;
+      const matchClient = !clientFilter || String(p.clientId) === clientFilter;
+      const matchManager = !managerFilter || (p.managerIds || []).map(String).includes(managerFilter);
+      const matchPartner = !partnerFilter || (p.partenaires || []).some((partner) => String(partner.id) === partnerFilter);
+      return matchSearch && matchStatus && matchClient && matchManager && matchPartner;
     });
-  }, [projects, search, statusFilter]);
+  }, [projects, search, statusFilter, clientFilter, managerFilter, partnerFilter]);
 
   // Handle new project creation
   const handleProjectCreated = (newProject) => {
@@ -146,12 +154,13 @@ export default function ProjectsPage({ user, onLogout }) {
   // Export CSV
   const handleExportCSV = () => {
     if (projects.length === 0) return;
-    const headers = ['Code', 'Nom du projet', 'Client', 'Manager', 'Statut', 'Avancement', 'Échéance'];
+    const headers = ['Code', 'Nom du projet', 'Client', 'Managers', 'Partenaires', 'Statut', 'Avancement', 'Échéance'];
     const rows = projects.map((p) => [
       p.code,
       `"${p.nom || ''}"`,
       `"${p.clientNom || ''}"`,
-      `"${p.manager || ''}"`,
+      `"${(p.managers || []).join('; ')}"`,
+      (p.partenaires || []).length,
       p.statut,
       `${p.avancement || 0}%`,
       p.dateEcheance || ''
@@ -237,6 +246,21 @@ export default function ProjectsPage({ user, onLogout }) {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+
+          {isAdmin && <div className="projects-assignment-filters">
+            <select aria-label="Filtrer par client" value={clientFilter} onChange={(e) => setClientFilter(e.target.value)}>
+              <option value="">Tous les clients</option>
+              {clients.map((client) => <option key={client.id} value={client.id}>{client.raisonSociale || `${client.prenom} ${client.nom}`}</option>)}
+            </select>
+            <select aria-label="Filtrer par manager" value={managerFilter} onChange={(e) => setManagerFilter(e.target.value)}>
+              <option value="">Tous les managers</option>
+              {availableManagers.map((manager) => <option key={manager.id} value={manager.id}>{manager.nom}</option>)}
+            </select>
+            <select aria-label="Filtrer par partenaire" value={partnerFilter} onChange={(e) => setPartnerFilter(e.target.value)}>
+              <option value="">Tous les partenaires</option>
+              {partners.map((partner) => <option key={partner.id} value={partner.id}>{partner.raisonSociale || `${partner.prenom} ${partner.nom}`}</option>)}
+            </select>
+          </div>}
 
           <div className="projects-toolbar-right">
             {/* Filter */}
@@ -337,8 +361,16 @@ export default function ProjectsPage({ user, onLogout }) {
                   {/* Card Metadata */}
                   <div className="prj-card-meta-grid">
                     <div className="prj-meta-item">
-                      <span className="prj-meta-label">Manager</span>
-                      <span className="prj-meta-value">{p.managerNom || p.manager || 'Sarah Amrani'}</span>
+                      <span className="prj-meta-label">Managers</span>
+                      <span className="prj-meta-value" title={(p.managers || []).join(', ')}>
+                        {(p.managers || []).length > 0
+                          ? `${p.managers.slice(0, 2).join(', ')}${p.managers.length > 2 ? ` +${p.managers.length - 2}` : ''}`
+                          : 'Aucun manager'}
+                      </span>
+                    </div>
+                    <div className="prj-meta-item">
+                      <span className="prj-meta-label">Partenaires</span>
+                      <span className="prj-meta-value">{(p.partenaires || []).length}</span>
                     </div>
                     <div className="prj-meta-item">
                       <span className="prj-meta-label">Échéance</span>

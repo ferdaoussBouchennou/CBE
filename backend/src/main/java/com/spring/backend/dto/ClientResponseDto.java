@@ -7,6 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import com.spring.backend.dto.project.ProjectAssociationDto;
 
 @Data
 @Builder
@@ -24,13 +26,14 @@ public class ClientResponseDto {
     private String role;
     private Boolean actif;
     private Boolean mustChangePassword;
+    private String statut;
+    private Boolean invitationEnvoyee;
     private Long entrepriseId;
     private Integer nbProjets;
+    private List<ProjectAssociationDto> projets;
     private Long createdBy;
     private LocalDateTime mdpTempExpireAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    // Présent uniquement lors de la création ou réinitialisation (transmis par l'Admin au client - RG-07)
-    private String tempPassword;
 }

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import com.spring.backend.dto.project.ProjectAssociationDto;
 
 @Getter
 @Setter
@@ -21,7 +23,10 @@ public class PartnerResponse {
     private String role;
     private Boolean actif;
     private Boolean mustChangePassword;
+    private String statut;
+    private Boolean invitationEnvoyee;
     private Integer nbProjets;
+    private List<ProjectAssociationDto> projets;
     private Long entrepriseId;
     private Long createdBy;
     private LocalDateTime mdpTempExpireAt;
@@ -29,9 +34,4 @@ public class PartnerResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    /**
-     * Mot de passe temporaire en clair retourné uniquement lors de la création
-     * ou de la réinitialisation pour affichage immédiat à l'Admin.
-     */
-    private String tempPassword;
 }

@@ -19,12 +19,27 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        runQuiet("ALTER TABLE projet MODIFY COLUMN manager_id BIGINT UNSIGNED NULL");
+        runQuiet("CREATE TABLE IF NOT EXISTS projet_manager (projet_id BIGINT UNSIGNED NOT NULL, manager_id BIGINT UNSIGNED NOT NULL, PRIMARY KEY (projet_id, manager_id), CONSTRAINT fk_projet_manager_projet FOREIGN KEY (projet_id) REFERENCES projet (id), CONSTRAINT fk_projet_manager_utilisateur FOREIGN KEY (manager_id) REFERENCES utilisateur (id)) ENGINE=InnoDB");
+        runQuiet("INSERT IGNORE INTO projet_manager (projet_id, manager_id) SELECT p.id, p.manager_id FROM projet p JOIN utilisateur u ON u.id = p.manager_id AND u.entreprise_id = p.entreprise_id AND UPPER(u.profil) = 'MANAGER' WHERE p.manager_id IS NOT NULL");
+        runQuiet("ALTER TABLE volet ADD COLUMN partenaire_actif_id BIGINT UNSIGNED NULL");
+        runQuiet("UPDATE volet SET partenaire_actif_id = partenaire_id WHERE type = 'PARTENAIRE' AND statut = 'ACTIF' AND partenaire_id IS NOT NULL AND partenaire_actif_id IS NULL");
+        runQuiet("UPDATE volet v JOIN (SELECT projet_id, partenaire_id, MIN(id) AS keep_id FROM volet WHERE type = 'PARTENAIRE' AND statut = 'ACTIF' AND partenaire_id IS NOT NULL GROUP BY projet_id, partenaire_id HAVING COUNT(*) > 1) d ON v.projet_id = d.projet_id AND v.partenaire_id = d.partenaire_id SET v.statut = 'FERME', v.closed_at = COALESCE(v.closed_at, CURRENT_TIMESTAMP), v.partenaire_actif_id = NULL WHERE v.id <> d.keep_id");
+        runQuiet("ALTER TABLE volet ADD UNIQUE KEY uq_volet_partenaire_actif (projet_id, partenaire_actif_id)");
+        runQuiet("UPDATE message m JOIN tache t ON t.id = m.tache_id SET m.volet_id = t.volet_id WHERE m.volet_id IS NULL AND m.projet_id = t.projet_id");
+        runQuiet("UPDATE message m JOIN (SELECT projet_id, MIN(id) volet_id FROM volet WHERE type = 'CLIENT' AND statut = 'ACTIF' GROUP BY projet_id) v ON v.projet_id = m.projet_id SET m.volet_id = v.volet_id WHERE m.volet_id IS NULL AND m.projet_id IS NOT NULL");
         runQuiet("ALTER TABLE projet MODIFY COLUMN statut VARCHAR(50) NOT NULL DEFAULT 'ACTIF'");
         runQuiet("ALTER TABLE workflow_etape MODIFY COLUMN statut VARCHAR(50) NOT NULL DEFAULT 'EN_COURS'");
         runQuiet("ALTER TABLE echange_evenement ADD INDEX idx_echange_sujet (sujet_id, created_at)");
 
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN valide_par_entreprise BOOLEAN DEFAULT FALSE");
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN entreprise_validateur_nom VARCHAR(255) NULL");
+
+        // Invitations de compte: aucun mot de passe n'est créé avant l'acceptation.
+        runQuiet("ALTER TABLE utilisateur MODIFY COLUMN mot_de_passe_hash VARCHAR(255) NULL");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN reset_token_type VARCHAR(20) NULL");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN session_version BIGINT NOT NULL DEFAULT 0");
+        runQuiet("UPDATE utilisateur SET actif = FALSE, mot_de_passe_hash = NULL, mdp_temp_expire_at = NULL, reset_token_hash = NULL, reset_token_expires_at = NULL, reset_token_type = 'INVITATION' WHERE actif = TRUE AND must_change_password = TRUE");
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN entreprise_valide_at DATETIME NULL");
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN valide_par_tiers BOOLEAN DEFAULT FALSE");
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN tiers_validateur_nom VARCHAR(255) NULL");

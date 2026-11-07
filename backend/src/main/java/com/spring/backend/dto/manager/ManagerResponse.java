@@ -5,6 +5,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import com.spring.backend.dto.project.ProjectAssociationDto;
 
 @Getter
 @Setter
@@ -23,9 +24,12 @@ public class ManagerResponse {
     private Boolean actif;
     private Boolean mustChangePassword;
     private String statut; // "Actif", "Inactif", "Invitation envoyée"
+    private Boolean invitationEnvoyee;
 
     private Integer nbProjets;
     private List<String> projets;
+    private List<Long> projetIds;
+    private List<ProjectAssociationDto> projetsAssocies;
 
     private Long projetId;
     private String projetNom;
@@ -42,9 +46,4 @@ public class ManagerResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    /**
-     * Mot de passe temporaire en clair retourné uniquement lors de la création
-     * ou de la réinitialisation pour affichage immédiat à l'Admin.
-     */
-    private String tempPassword;
 }

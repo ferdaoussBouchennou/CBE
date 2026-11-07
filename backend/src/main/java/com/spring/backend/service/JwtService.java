@@ -40,6 +40,7 @@ public class JwtService {
             payload.append("\"prenom\":\"").append(escapeJson(user.getPrenom())).append("\",");
             payload.append("\"role\":\"").append(escapeJson(user.getRole())).append("\",");
             payload.append("\"profil\":\"").append(user.getProfil() != null ? escapeJson(user.getProfil()) : "").append("\",");
+            payload.append("\"sv\":").append(user.getSessionVersion() == null ? 0 : user.getSessionVersion()).append(",");
             if (entId != null) {
                 payload.append("\"entrepriseId\":").append(entId).append(",");
                 payload.append("\"nomEntreprise\":\"").append(entNom).append("\",");
@@ -111,6 +112,11 @@ public class JwtService {
     public Long extractEntrepriseId(String token) {
         String ent = extractClaim(token, "\"entrepriseId\":\\s*(\\d+)");
         return ent != null ? Long.parseLong(ent) : null;
+    }
+
+    public Long extractSessionVersion(String token) {
+        String version = extractClaim(token, "\"sv\":\\s*(\\d+)");
+        return version != null ? Long.parseLong(version) : 0L;
     }
 
     public String cleanToken(String token) {

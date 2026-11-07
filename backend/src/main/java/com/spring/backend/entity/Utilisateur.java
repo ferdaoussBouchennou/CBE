@@ -27,7 +27,7 @@ public class Utilisateur {
     @Column(nullable = false, unique = true, length = 255)
     private String email;
 
-    @Column(name = "mot_de_passe_hash", nullable = false, length = 255)
+    @Column(name = "mot_de_passe_hash", length = 255)
     private String motDePasseHash;
 
     @Column(nullable = false, length = 100)
@@ -63,6 +63,13 @@ public class Utilisateur {
 
     @Column(name = "reset_token_expires_at")
     private LocalDateTime resetTokenExpiresAt;
+
+    @Column(name = "reset_token_type", length = 20)
+    private String resetTokenType;
+
+    @Column(name = "session_version", nullable = false)
+    @Builder.Default
+    private Long sessionVersion = 0L;
 
     @Column(name = "derniere_connexion")
     private LocalDateTime derniereConnexion;

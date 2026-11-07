@@ -4,12 +4,14 @@ import com.spring.backend.dto.document.DocumentResponse;
 import com.spring.backend.entity.Document;
 import com.spring.backend.entity.EchangeEvenement;
 import com.spring.backend.entity.Projet;
+import com.spring.backend.entity.Tache;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
 import com.spring.backend.entity.WorkflowEtape;
 import com.spring.backend.repository.DocumentRepository;
 import com.spring.backend.repository.EchangeEvenementRepository;
 import com.spring.backend.repository.ProjetRepository;
+import com.spring.backend.repository.TacheRepository;
 import com.spring.backend.repository.VoletRepository;
 import com.spring.backend.repository.WorkflowEtapeRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,10 +40,12 @@ public class DocumentService {
 
     private final DocumentRepository documentRepository;
     private final ProjetRepository projetRepository;
+    private final TacheRepository tacheRepository;
     private final VoletRepository voletRepository;
     private final WorkflowEtapeRepository workflowEtapeRepository;
     private final EchangeEvenementRepository echangeEvenementRepository;
     private final JournalAuditService auditService;
+    private final ProjectService projectService;
 
     @Value("${app.upload.dir:uploads/documents}")
     private String uploadDir;
@@ -50,6 +54,43 @@ public class DocumentService {
     public DocumentResponse upload(Utilisateur currentUser, Long projetId, Long voletId, Long tacheId,
                                    Long sujetId, MultipartFile file) throws IOException {
         Projet projet = requireProjectAccess(currentUser, projetId);
+
+        Volet volet = voletId == null ? null : voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable."));
+        if (volet == null && ("CLIENT".equalsIgnoreCase(currentUser.getRole())
+                || "PARTENAIRE".equalsIgnoreCase(currentUser.getRole()))) {
+            throw new IllegalArgumentException("Sélectionnez le volet auquel rattacher le document.");
+        }
+        if (volet != null) {
+            if (volet.getProjet() == null || !volet.getProjet().getId().equals(projetId)) {
+                throw new SecurityException("Ce volet n'appartient pas à ce projet.");
+            }
+            projectService.verifyVoletAccess(volet, currentUser);
+            if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) {
+                throw new SecurityException("Ce volet est fermé et son historique est en lecture seule.");
+            }
+        }
+
+        WorkflowEtape sujet = null;
+        if (sujetId != null) {
+            sujet = workflowEtapeRepository.findById(sujetId)
+                    .orElseThrow(() -> new IllegalArgumentException("Sujet introuvable."));
+            if (sujet.getVolet() == null || !sujet.getVolet().getProjet().getId().equals(projetId)
+                    || (volet != null && !sujet.getVolet().getId().equals(volet.getId()))) {
+                throw new SecurityException("Ce sujet n'appartient pas au volet sélectionné.");
+            }
+            if (volet == null) volet = sujet.getVolet();
+            projectService.verifyVoletAccess(volet, currentUser);
+        }
+        Tache tache = null;
+        if (tacheId != null) {
+            tache = tacheRepository.findById(tacheId)
+                    .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable."));
+            if (tache.getProjet() == null || !tache.getProjet().getId().equals(projetId)
+                    || tache.getVolet() == null || volet == null || !tache.getVolet().getId().equals(volet.getId())) {
+                throw new SecurityException("Cette tâche n'appartient pas au volet sélectionné.");
+            }
+        }
 
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) && isProjetCloture(projet)) {
             throw new SecurityException("Le projet est clôturé, dépôt impossible.");
@@ -67,6 +108,9 @@ public class DocumentService {
 
         Document doc = Document.builder()
                 .projet(projet)
+                .volet(volet)
+                .tache(tache)
+                .sujetId(sujetId)
                 .nom(originalName)
                 .cheminStockage(filePath.toString())
                 .typeMime(file.getContentType())
@@ -74,31 +118,19 @@ public class DocumentService {
                 .deposePar(currentUser)
                 .build();
 
-        if (voletId != null) {
-            Volet volet = voletRepository.findById(voletId).orElse(null);
-            doc.setVolet(volet);
-        }
-        if (sujetId != null) {
-            doc.setSujetId(sujetId);
-        }
-
         doc = documentRepository.save(doc);
 
-        if (sujetId != null) {
-            WorkflowEtape sujet = workflowEtapeRepository.findById(sujetId).orElse(null);
-            if (sujet != null && !"VALIDEE".equalsIgnoreCase(sujet.getStatut())) {
-                Volet volet = sujet.getVolet();
-                echangeEvenementRepository.save(EchangeEvenement.builder()
-                        .sujet(sujet)
-                        .volet(volet)
-                        .projet(projet)
-                        .auteur(currentUser)
-                        .type("DOCUMENT_DEPOSE")
-                        .contenu("Dépôt du document « " + originalName + " »")
-                        .statutApres(sujet.getStatut())
-                        .documentId(doc.getId())
-                        .build());
-            }
+        if (sujet != null && !"VALIDEE".equalsIgnoreCase(sujet.getStatut())) {
+            echangeEvenementRepository.save(EchangeEvenement.builder()
+                    .sujet(sujet)
+                    .volet(volet)
+                    .projet(projet)
+                    .auteur(currentUser)
+                    .type("DOCUMENT_DEPOSE")
+                    .contenu("Dépôt du document « " + originalName + " »")
+                    .statutApres(sujet.getStatut())
+                    .documentId(doc.getId())
+                    .build());
         }
 
         auditService.logAction(currentUser.getEntreprise().getId(), currentUser.getId(),
@@ -119,15 +151,27 @@ public class DocumentService {
 
     @Transactional(readOnly = true)
     public List<DocumentResponse> getByProjet(Utilisateur currentUser, Long projetId) {
-        requireProjectAccess(currentUser, projetId);
-
-        return documentRepository.findByProjetIdAndSupprimeOrderByCreatedAtDesc(projetId, false)
+        Projet projet = requireProjectAccess(currentUser, projetId);
+        List<Document> documents;
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) || "PARTENAIRE".equalsIgnoreCase(currentUser.getRole())) {
+            Volet visible = findVisibleVolet(projet, currentUser);
+            documents = documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, visible.getId(), false);
+        } else {
+            documents = documentRepository.findByProjetIdAndSupprimeOrderByCreatedAtDesc(projetId, false);
+        }
+        return documents
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public List<DocumentResponse> getByProjetAndVolet(Utilisateur currentUser, Long projetId, Long voletId) {
-        requireProjectAccess(currentUser, projetId);
+        Projet projet = requireProjectAccess(currentUser, projetId);
+        Volet volet = voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable."));
+        if (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId())) {
+            throw new SecurityException("Ce volet n'appartient pas à ce projet.");
+        }
+        projectService.verifyVoletAccess(volet, currentUser);
 
         return documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, voletId, false)
                 .stream().map(this::toResponse).collect(Collectors.toList());
@@ -171,27 +215,33 @@ public class DocumentService {
     }
 
     private Projet requireProjectAccess(Utilisateur currentUser, Long projetId) {
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            return projetRepository.findById(projetId)
-                    .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
-                    .orElseThrow(() -> new SecurityException("Accès non autorisé à ce projet."));
-        }
-        return projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
+        Projet projet = projetRepository.findById(projetId)
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        projectService.verifyAccess(projet, currentUser);
+        return projet;
+    }
+
+    private Volet findVisibleVolet(Projet projet, Utilisateur user) {
+        String type = "CLIENT".equalsIgnoreCase(user.getRole()) ? "CLIENT" : "PARTENAIRE";
+        return projet.getVolets().stream()
+                .filter(v -> type.equalsIgnoreCase(v.getType()) && "ACTIF".equalsIgnoreCase(v.getStatut()))
+                .filter(v -> "CLIENT".equals(type) || (v.getPartenaire() != null && v.getPartenaire().getId().equals(user.getId())))
+                .findFirst().orElseThrow(() -> new SecurityException("Aucun volet actif accessible."));
     }
 
     private void requireDocumentAccess(Utilisateur currentUser, Document doc) {
         Projet projet = doc.getProjet();
+        projectService.verifyAccess(projet, currentUser);
+        if (doc.getVolet() != null) projectService.verifyVoletAccess(doc.getVolet(), currentUser);
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            boolean owner = projet.getClient() != null && projet.getClient().getId().equals(currentUser.getId());
-            boolean clientVolet = doc.getVolet() == null || "CLIENT".equalsIgnoreCase(doc.getVolet().getType());
-            if (!owner || !clientVolet) {
+            if (doc.getVolet() == null || !"CLIENT".equalsIgnoreCase(doc.getVolet().getType())) {
                 throw new SecurityException("Accès non autorisé.");
             }
             return;
         }
-        if (!projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
-            throw new IllegalStateException("Accès non autorisé.");
+        if ("PARTENAIRE".equalsIgnoreCase(currentUser.getRole())
+                && (doc.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(doc.getVolet().getType()))) {
+            throw new SecurityException("Accès non autorisé à ce document.");
         }
     }
 

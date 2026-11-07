@@ -2,16 +2,14 @@ package com.spring.backend.service;
 
 import com.spring.backend.dto.ClientRequestDto;
 import com.spring.backend.dto.ClientResponseDto;
+import com.spring.backend.dto.project.ProjectAssociationDto;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -21,8 +19,7 @@ public class ClientService {
 
     private final UtilisateurRepository utilisateurRepository;
     private final ProjetRepository projetRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final EmailService emailService;
+    private final AccountInvitationService accountInvitationService;
     private final JournalAuditService journalAuditService;
 
     /**
@@ -45,7 +42,7 @@ public class ClientService {
         if (isManager(currentUser) && !assignable) {
             return projetRepository.findDistinctClientsByManagerId(currentUser.getId())
                     .stream()
-                    .map(this::toResponseDto)
+                    .map(client -> toClientResponse(client, currentUser.getId()))
                     .collect(Collectors.toList());
         }
 
@@ -63,7 +60,7 @@ public class ClientService {
         verifyEnterpriseAccess(currentUser);
         Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
         assertManagerCanSeeClient(currentUser, clientId);
-        return toResponseDto(client);
+        return toClientResponse(client, isManager(currentUser) ? currentUser.getId() : null);
     }
 
     /**
@@ -82,48 +79,32 @@ public class ClientService {
             throw new IllegalArgumentException("La raison sociale est obligatoire pour un compte client.");
         }
 
-        // Génération ou utilisation du mot de passe temporaire (RG-09)
-        String rawPassword = (request.getMotDePasse() != null && !request.getMotDePasse().trim().isEmpty())
-                ? request.getMotDePasse().trim()
-                : generateRandomPassword();
-
         Utilisateur client = Utilisateur.builder()
                 .entreprise(currentUser.getEntreprise())
                 .email(email)
-                .motDePasseHash(passwordEncoder.encode(rawPassword))
+                .motDePasseHash(null)
                 .nom(request.getNom().trim())
                 .prenom(request.getPrenom().trim())
                 .telephone(request.getTelephone() != null ? request.getTelephone().trim() : null)
                 .raisonSociale(request.getRaisonSociale().trim())
                 .role("CLIENT")
                 .profil(null) // STRICTEMENT NULL selon contrainte ck_utilisateur_profil
-                .actif(true)
-                .mustChangePassword(true) // RG-09 : changement obligatoire à la première connexion
-                .mdpTempExpireAt(LocalDateTime.now().plusDays(7)) // RG-09 : expiration dans 7 jours
+                .actif(false)
+                .mustChangePassword(true)
+                .mdpTempExpireAt(null)
                 .createdBy(currentUser.getId())
                 .build();
 
         Utilisateur saved = utilisateurRepository.save(client);
 
-        if (request.getProjetId() != null) {
-            projetRepository.findByIdAndEntrepriseId(request.getProjetId(), currentUser.getEntreprise().getId())
-                    .ifPresent(projet -> {
-                        projet.setClient(saved);
-                        projetRepository.save(projet);
-                    });
-        }
+        boolean invitationSent = accountInvitationService.sendInvitation(currentUser, saved, "Client");
 
-        emailService.sendClientCredentials(
-                saved.getEmail(),
-                saved.getPrenom() + " " + saved.getNom(),
-                rawPassword,
-                currentUser.getEntreprise().getNom()
-        );
-
-        journalAuditService.logUserAction(currentUser, request.getProjetId(), null, "CLIENT_CREE", "CLIENT",
+        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_CREE", "CLIENT",
                 saved.getId(), saved.getPrenom() + " " + saved.getNom() + " — " + saved.getEmail());
 
-        return toResponseDtoWithTempPassword(saved, rawPassword);
+        ClientResponseDto response = toResponseDto(saved);
+        response.setInvitationEnvoyee(invitationSent);
+        return response;
     }
 
     /**
@@ -165,7 +146,11 @@ public class ClientService {
 
         Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
         boolean newStatus = !Boolean.TRUE.equals(client.getActif());
+        if (newStatus && Boolean.TRUE.equals(client.getMustChangePassword())) {
+            throw new IllegalStateException("Une invitation en attente ne peut pas être activée avant le choix du mot de passe.");
+        }
         client.setActif(newStatus);
+        client.setSessionVersion((client.getSessionVersion() == null ? 0 : client.getSessionVersion()) + 1);
 
         Utilisateur updated = utilisateurRepository.save(client);
         journalAuditService.logUserAction(currentUser, null, null, "CLIENT_STATUT", "CLIENT",
@@ -175,32 +160,35 @@ public class ClientService {
     }
 
     /**
-     * Réinitialise le mot de passe temporaire d'un client (RG-09).
+     * Envoie un lien d'invitation ou de réinitialisation à un client.
      */
     @Transactional
     public ClientResponseDto resetClientPassword(Long clientId, Utilisateur currentUser) {
         verifyAdminAccess(currentUser);
 
         Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
-        String newTempPassword = generateRandomPassword();
+        boolean sent = Boolean.TRUE.equals(client.getMustChangePassword()) && !Boolean.TRUE.equals(client.getActif())
+                ? accountInvitationService.resendInvitation(currentUser, client, "Client")
+                : accountInvitationService.sendPasswordReset(currentUser, client, "Client");
+        ClientResponseDto response = toResponseDto(client);
+        response.setInvitationEnvoyee(sent);
+        return response;
+    }
 
-        client.setMotDePasseHash(passwordEncoder.encode(newTempPassword));
-        client.setMustChangePassword(true);
-        client.setMdpTempExpireAt(LocalDateTime.now().plusDays(7));
+    @Transactional
+    public ClientResponseDto resendInvitation(Long clientId, Utilisateur currentUser) {
+        verifyAdminAccess(currentUser);
+        Utilisateur client = findClientOrThrow(clientId, currentUser.getEntreprise().getId());
+        boolean sent = accountInvitationService.resendInvitation(currentUser, client, "Client");
+        ClientResponseDto response = toResponseDto(client);
+        response.setInvitationEnvoyee(sent);
+        return response;
+    }
 
-        Utilisateur updated = utilisateurRepository.save(client);
-
-        emailService.sendClientCredentials(
-                updated.getEmail(),
-                updated.getPrenom() + " " + updated.getNom(),
-                newTempPassword,
-                currentUser.getEntreprise().getNom()
-        );
-
-        journalAuditService.logUserAction(currentUser, null, null, "CLIENT_MDP_REINITIALISE", "CLIENT",
-                updated.getId(), updated.getPrenom() + " " + updated.getNom() + " — " + updated.getEmail());
-
-        return toResponseDtoWithTempPassword(updated, newTempPassword);
+    @Transactional
+    public void cancelInvitation(Long clientId, Utilisateur currentUser) {
+        verifyAdminAccess(currentUser);
+        accountInvitationService.cancelInvitation(currentUser, findClientOrThrow(clientId, currentUser.getEntreprise().getId()));
     }
 
     private Utilisateur findClientOrThrow(Long clientId, Long entrepriseId) {
@@ -241,10 +229,17 @@ public class ClientService {
     }
 
     private ClientResponseDto toResponseDto(Utilisateur u) {
-        return toResponseDtoWithTempPassword(u, null);
+        return toClientResponse(u);
     }
 
-    private ClientResponseDto toResponseDtoWithTempPassword(Utilisateur u, String tempPassword) {
+    private ClientResponseDto toClientResponse(Utilisateur u) {
+        return toClientResponse(u, null);
+    }
+
+    private ClientResponseDto toClientResponse(Utilisateur u, Long managerId) {
+        var projets = managerId == null ? projetRepository.findActiveClientProjects(u.getId(), u.getEntreprise().getId())
+                : projetRepository.findByManagerIdOrderByCreatedAtDesc(managerId).stream()
+                        .filter(p -> p.getClient() != null && p.getClient().getId().equals(u.getId())).toList();
         return ClientResponseDto.builder()
                 .id(u.getId())
                 .email(u.getEmail())
@@ -255,24 +250,19 @@ public class ClientService {
                 .role(u.getRole())
                 .actif(u.getActif())
                 .mustChangePassword(u.getMustChangePassword())
+                .statut(Boolean.TRUE.equals(u.getMustChangePassword()) && !Boolean.TRUE.equals(u.getActif()) ? "Invité" : Boolean.TRUE.equals(u.getActif()) ? "Actif" : "Désactivé")
                 .entrepriseId(u.getEntreprise() != null ? u.getEntreprise().getId() : null)
                 .createdBy(u.getCreatedBy())
-                .mdpTempExpireAt(u.getMdpTempExpireAt())
+                .mdpTempExpireAt(null)
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())
-                .nbProjets((int) projetRepository.countByClientId(u.getId()))
-                .tempPassword(tempPassword)
+                .nbProjets(projets.size())
+                .projets(projets.stream().map(p -> {
+                    var volet = p.getVolets().stream().filter(v -> "CLIENT".equalsIgnoreCase(v.getType())).findFirst().orElse(null);
+                    return ProjectAssociationDto.builder().projetId(p.getId()).code(p.getCode()).nom(p.getNom())
+                            .voletId(volet != null ? volet.getId() : null).voletStatut(volet != null ? volet.getStatut() : null).build();
+                }).toList())
                 .build();
     }
 
-    private String generateRandomPassword() {
-        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
-        SecureRandom random = new SecureRandom();
-        StringBuilder sb = new StringBuilder("Cbe-");
-        for (int i = 0; i < 6; i++) {
-            sb.append(chars.charAt(random.nextInt(chars.length())));
-        }
-        sb.append("!");
-        return sb.toString();
-    }
 }

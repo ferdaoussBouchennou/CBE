@@ -14,6 +14,9 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     @Query("SELECT m FROM Message m WHERE m.projet.id = :projetId AND m.supprime = false ORDER BY m.createdAt ASC")
     List<Message> findByProjetId(@Param("projetId") Long projetId);
 
+    @Query("SELECT m FROM Message m WHERE m.projet.id = :projetId AND m.volet.id = :voletId AND m.supprime = false ORDER BY m.createdAt ASC")
+    List<Message> findByProjetIdAndVoletId(@Param("projetId") Long projetId, @Param("voletId") Long voletId);
+
     @Query("SELECT m FROM Message m WHERE m.tache.id = :tacheId AND m.supprime = false ORDER BY m.createdAt ASC")
     List<Message> findByTacheId(@Param("tacheId") Long tacheId);
 }

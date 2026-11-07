@@ -1,6 +1,6 @@
 import Navbar from '../../components/Navbar';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { fetchPartners, togglePartnerStatus } from '../../api/partners';
+import { fetchPartners, togglePartnerStatus, cancelPartnerInvitation } from '../../api/partners';
 import PartnerModal from './PartnerModal';
 import ResetPasswordModal from './ResetPasswordModal';
 import Icon from '../../components/Icon';
@@ -369,14 +369,17 @@ export default function PartnersPage({ user, onLogout }) {
                       <td>
                         <div className="part-portefeuille-cell">
                           {`${p.nbProjets ?? 0} projet${(p.nbProjets ?? 0) > 1 ? 's' : ''}`}
+                          {(p.projets || []).map((projet) => <small key={`${projet.projetId}-${projet.voletId}`} title={projet.voletStatut === 'FERME' ? 'Volet fermé, historique conservé' : 'Volet actif'}>
+                            {projet.code || projet.nom} · {projet.voletStatut === 'FERME' ? 'Fermé' : 'Actif'}
+                          </small>)}
                         </div>
                       </td>
 
                       {/* Statut Pill (Yellow-gold dot for Actif) */}
                       <td>
-                        <span className={`part-status-pill ${p.actif ? 'actif' : 'inactif'}`}>
+                        <span className={`part-status-pill ${p.actif ? 'actif' : p.mustChangePassword ? 'invitation' : 'inactif'}`}>
                           <span className="status-dot" />
-                          <span>{p.actif ? 'Actif' : 'Inactif'}</span>
+                          <span>{p.statut || (p.actif ? 'Actif' : p.mustChangePassword ? 'Invité' : 'Désactivé')}</span>
                         </span>
                       </td>
 
@@ -418,12 +421,13 @@ export default function PartnersPage({ user, onLogout }) {
                                 className="part-actions-dropdown-item"
                                 onClick={() => {
                                   setActiveMenuId(null);
-                                  setModalToggle(p);
+                                  if (p.statut === 'Invité') cancelPartnerInvitation(p.id).then(loadPartners).catch((err) => alert(err.response?.data?.error || 'Impossible d’annuler l’invitation.'));
+                                  else setModalToggle(p);
                                 }}
                               >
                                 <Icon name="workflow" size={14} />
                                 <span>
-                                  {p.actif ? 'Désactiver le compte' : 'Activer le compte'}
+                                  {p.statut === 'Invité' ? 'Annuler l’invitation' : p.actif ? 'Désactiver le compte' : 'Activer le compte'}
                                 </span>
                               </button>
 
@@ -436,7 +440,7 @@ export default function PartnersPage({ user, onLogout }) {
                                 }}
                               >
                                 <Icon name="lock" size={14} />
-                                <span>Réinitialiser mot de passe</span>
+                                <span>{p.statut === 'Invité' ? 'Renvoyer l’invitation' : 'Réinitialiser mot de passe'}</span>
                               </button>
                             </div>
                           )}

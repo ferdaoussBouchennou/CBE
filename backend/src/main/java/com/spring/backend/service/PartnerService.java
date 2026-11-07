@@ -3,19 +3,18 @@ package com.spring.backend.service;
 import com.spring.backend.dto.partner.CreatePartnerRequest;
 import com.spring.backend.dto.partner.PartnerResponse;
 import com.spring.backend.dto.partner.UpdatePartnerRequest;
+import com.spring.backend.dto.project.ProjectAssociationDto;
 import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.entity.Volet;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.repository.VoletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -27,16 +26,9 @@ public class PartnerService {
     private final UtilisateurRepository utilisateurRepository;
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final EmailService emailService;
+    private final AccountInvitationService accountInvitationService;
     private final JournalAuditService journalAuditService;
 
-    private static final String CHAR_LOWER = "abcdefghjkmnpqrstuvwxyz";
-    private static final String CHAR_UPPER = "ABCDEFGHJKMNPQRSTUVWXYZ";
-    private static final String NUMBER = "23456789";
-    private static final String SPECIAL = "!@#$%&*";
-    private static final String ALL_CHARS = CHAR_LOWER + CHAR_UPPER + NUMBER + SPECIAL;
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     /**
      * Crée un nouveau compte partenaire rattaché à l'entreprise de l'administrateur.
@@ -55,54 +47,31 @@ public class PartnerService {
             throw new IllegalStateException("L'administrateur n'est rattaché à aucune entreprise.");
         }
 
-        // Générer ou récupérer le mot de passe temporaire
-        String rawPassword = request.getMotDePasse();
-        if (rawPassword == null || rawPassword.isBlank()) {
-            rawPassword = generateSecureTemporaryPassword();
-        }
-
         Utilisateur partner = Utilisateur.builder()
                 .entreprise(entreprise)
                 .email(email)
-                .motDePasseHash(passwordEncoder.encode(rawPassword))
+                .motDePasseHash(null)
                 .nom(request.getNom().trim())
                 .prenom(request.getPrenom().trim())
                 .telephone(request.getTelephone() != null ? request.getTelephone().trim() : null)
                 .raisonSociale(request.getRaisonSociale().trim())
                 .role("PARTENAIRE")
                 .profil(null) // Doit être null pour PARTENAIRE (contrainte ck_utilisateur_profil)
-                .actif(true)
-                .mustChangePassword(true) // Forcer le changement à la première connexion
-                .mdpTempExpireAt(LocalDateTime.now().plusDays(7))
+                .actif(false)
+                .mustChangePassword(true)
+                .mdpTempExpireAt(null)
                 .createdBy(admin.getId())
                 .build();
 
         partner = utilisateurRepository.save(partner);
 
-        if (request.getProjetId() != null) {
-            final Utilisateur savedPartner = partner;
-            voletRepository.findByProjetIdAndType(request.getProjetId(), "PARTENAIRE").ifPresent(volet -> {
-                if (volet.getProjet() != null
-                        && volet.getProjet().getEntreprise() != null
-                        && volet.getProjet().getEntreprise().getId().equals(entreprise.getId())) {
-                    volet.setPartenaire(savedPartner);
-                    voletRepository.save(volet);
-                }
-            });
-        }
+        boolean invitationSent = accountInvitationService.sendInvitation(admin, partner, "Partenaire");
 
-        emailService.sendPartnerCredentials(
-                partner.getEmail(),
-                partner.getPrenom() + " " + partner.getNom(),
-                rawPassword,
-                entreprise.getNom()
-        );
-
-        journalAuditService.logUserAction(admin, request.getProjetId(), null, "PARTENAIRE_CREE", "PARTENAIRE",
+        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_CREE", "PARTENAIRE",
                 partner.getId(), partner.getPrenom() + " " + partner.getNom() + " — " + partner.getEmail());
 
         PartnerResponse response = toPartnerResponse(partner);
-        response.setTempPassword(rawPassword);
+        response.setInvitationEnvoyee(invitationSent);
         return response;
     }
 
@@ -137,7 +106,7 @@ public class PartnerService {
                     }
                     return true;
                 })
-                .map(this::toPartnerResponse)
+                .map(p -> toPartnerResponse(p, isManager(admin) && !assignable ? admin.getId() : null))
                 .collect(Collectors.toList());
     }
 
@@ -149,7 +118,7 @@ public class PartnerService {
         verifyEnterpriseAccess(admin);
         Utilisateur partner = findPartnerOrThrow(admin, partnerId);
         assertManagerCanSeePartner(admin, partnerId);
-        return toPartnerResponse(partner);
+        return toPartnerResponse(partner, isManager(admin) ? admin.getId() : null);
     }
 
     /**
@@ -192,7 +161,11 @@ public class PartnerService {
         verifyAdminAccess(admin);
         Utilisateur partner = findPartnerOrThrow(admin, partnerId);
 
+        if (actif && Boolean.TRUE.equals(partner.getMustChangePassword())) {
+            throw new IllegalStateException("Une invitation en attente ne peut pas être activée avant le choix du mot de passe.");
+        }
         partner.setActif(actif);
+        partner.setSessionVersion((partner.getSessionVersion() == null ? 0 : partner.getSessionVersion()) + 1);
         partner = utilisateurRepository.save(partner);
         journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_STATUT", "PARTENAIRE",
                 partner.getId(), partner.getPrenom() + " " + partner.getNom()
@@ -201,31 +174,35 @@ public class PartnerService {
     }
 
     /**
-     * Réinitialise le mot de passe d'un partenaire et lui renvoie un nouveau mot de passe temporaire.
+     * Envoie un lien d'invitation ou de réinitialisation à un partenaire.
      */
     @Transactional
     public PartnerResponse resetPassword(Utilisateur admin, Long partnerId) {
         verifyAdminAccess(admin);
         Utilisateur partner = findPartnerOrThrow(admin, partnerId);
 
-        String newTempPassword = generateSecureTemporaryPassword();
-        partner.setMotDePasseHash(passwordEncoder.encode(newTempPassword));
-        partner.setMustChangePassword(true);
-        partner.setMdpTempExpireAt(LocalDateTime.now().plusDays(7));
-        partner = utilisateurRepository.save(partner);
-
-        emailService.sendPartnerCredentials(
-                partner.getEmail(),
-                partner.getPrenom() + " " + partner.getNom(),
-                newTempPassword,
-                partner.getEntreprise().getNom()
-        );
-
+        boolean sent = Boolean.TRUE.equals(partner.getMustChangePassword()) && !Boolean.TRUE.equals(partner.getActif())
+                ? accountInvitationService.resendInvitation(admin, partner, "Partenaire")
+                : accountInvitationService.sendPasswordReset(admin, partner, "Partenaire");
         PartnerResponse response = toPartnerResponse(partner);
-        response.setTempPassword(newTempPassword);
-        journalAuditService.logUserAction(admin, null, null, "PARTENAIRE_MDP_REINITIALISE", "PARTENAIRE",
-                partner.getId(), partner.getPrenom() + " " + partner.getNom() + " — " + partner.getEmail());
+        response.setInvitationEnvoyee(sent);
         return response;
+    }
+
+    @Transactional
+    public PartnerResponse resendInvitation(Utilisateur admin, Long partnerId) {
+        verifyAdminAccess(admin);
+        Utilisateur partner = findPartnerOrThrow(admin, partnerId);
+        boolean sent = accountInvitationService.resendInvitation(admin, partner, "Partenaire");
+        PartnerResponse response = toPartnerResponse(partner);
+        response.setInvitationEnvoyee(sent);
+        return response;
+    }
+
+    @Transactional
+    public void cancelInvitation(Utilisateur admin, Long partnerId) {
+        verifyAdminAccess(admin);
+        accountInvitationService.cancelInvitation(admin, findPartnerOrThrow(admin, partnerId));
     }
 
     private Utilisateur findPartnerOrThrow(Utilisateur admin, Long partnerId) {
@@ -265,30 +242,21 @@ public class PartnerService {
         }
     }
 
-    private String generateSecureTemporaryPassword() {
-        StringBuilder sb = new StringBuilder(10);
-        // Garantir au moins une minuscule, une majuscule, un chiffre et un caractère spécial
-        sb.append(CHAR_LOWER.charAt(RANDOM.nextInt(CHAR_LOWER.length())));
-        sb.append(CHAR_UPPER.charAt(RANDOM.nextInt(CHAR_UPPER.length())));
-        sb.append(NUMBER.charAt(RANDOM.nextInt(NUMBER.length())));
-        sb.append(SPECIAL.charAt(RANDOM.nextInt(SPECIAL.length())));
-
-        for (int i = 4; i < 10; i++) {
-            sb.append(ALL_CHARS.charAt(RANDOM.nextInt(ALL_CHARS.length())));
-        }
-
-        // Mélanger les caractères
-        char[] chars = sb.toString().toCharArray();
-        for (int i = chars.length - 1; i > 0; i--) {
-            int j = RANDOM.nextInt(i + 1);
-            char temp = chars[i];
-            chars[i] = chars[j];
-            chars[j] = temp;
-        }
-        return new String(chars);
+    public PartnerResponse toPartnerResponse(Utilisateur u) {
+        return toPartnerResponse(u, null);
     }
 
-    public PartnerResponse toPartnerResponse(Utilisateur u) {
+    private PartnerResponse toPartnerResponse(Utilisateur u, Long managerId) {
+        List<Volet> partnerVolets = voletRepository.findByPartenaireId(u.getId()).stream()
+                .filter(v -> v.getProjet() != null && v.getProjet().getEntreprise() != null && u.getEntreprise() != null
+                        && v.getProjet().getEntreprise().getId().equals(u.getEntreprise().getId()))
+                .filter(v -> managerId == null || v.getProjet().hasManager(managerId))
+                .toList();
+        List<ProjectAssociationDto> projets = partnerVolets.stream()
+                .map(v -> ProjectAssociationDto.builder()
+                        .projetId(v.getProjet().getId()).code(v.getProjet().getCode()).nom(v.getProjet().getNom())
+                        .voletId(v.getId()).voletStatut(v.getStatut()).build())
+                .toList();
         return PartnerResponse.builder()
                 .id(u.getId())
                 .email(u.getEmail())
@@ -299,13 +267,16 @@ public class PartnerService {
                 .role(u.getRole())
                 .actif(u.getActif())
                 .mustChangePassword(u.getMustChangePassword())
+                .statut(Boolean.TRUE.equals(u.getMustChangePassword()) && !Boolean.TRUE.equals(u.getActif()) ? "Invité" : Boolean.TRUE.equals(u.getActif()) ? "Actif" : "Désactivé")
                 .entrepriseId(u.getEntreprise() != null ? u.getEntreprise().getId() : null)
                 .createdBy(u.getCreatedBy())
-                .mdpTempExpireAt(u.getMdpTempExpireAt())
+                .mdpTempExpireAt(null)
                 .derniereConnexion(u.getDerniereConnexion())
                 .createdAt(u.getCreatedAt())
                 .updatedAt(u.getUpdatedAt())
-                .nbProjets((int) projetRepository.countByPartenaireId(u.getId()))
+                .nbProjets((int) partnerVolets.stream().filter(v -> "ACTIF".equalsIgnoreCase(v.getStatut()))
+                        .map(v -> v.getProjet().getId()).distinct().count())
+                .projets(projets)
                 .build();
     }
 }

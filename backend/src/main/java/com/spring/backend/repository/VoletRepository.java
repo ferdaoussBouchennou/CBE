@@ -12,9 +12,13 @@ public interface VoletRepository extends JpaRepository<Volet, Long> {
 
     List<Volet> findByProjetId(Long projetId);
 
+    List<Volet> findAllByProjetIdAndType(Long projetId, String type);
+
     Optional<Volet> findByProjetIdAndType(Long projetId, String type);
 
-    Optional<Volet> findByProjetIdAndPartenaireId(Long projetId, Long partenaireId);
+    Optional<Volet> findFirstByProjetIdAndPartenaireIdOrderByCreatedAtDesc(Long projetId, Long partenaireId);
+
+    Optional<Volet> findFirstByProjetIdAndPartenaireIdAndStatutOrderByCreatedAtDesc(Long projetId, Long partenaireId, String statut);
 
     List<Volet> findByPartenaireId(Long partenaireId);
 }

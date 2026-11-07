@@ -8,4 +8,5 @@ public class CreateMessageRequest {
     @NotBlank(message = "Le contenu du message est obligatoire")
     private String contenu;
     private Long tacheId;
+    private Long voletId;
 }

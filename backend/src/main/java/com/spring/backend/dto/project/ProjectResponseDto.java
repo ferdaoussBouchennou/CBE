@@ -35,6 +35,7 @@ public class ProjectResponseDto {
     private String managerNom;
     private String managerEmail;
     private List<String> managers;
+    private List<Long> managerIds;
 
     private Integer tachesCount;
     private Integer messagesCount;

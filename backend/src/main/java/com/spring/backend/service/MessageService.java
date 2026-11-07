@@ -7,10 +7,12 @@ import com.spring.backend.entity.MessageLecture;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Tache;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.entity.Volet;
 import com.spring.backend.repository.MessageLectureRepository;
 import com.spring.backend.repository.MessageRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.TacheRepository;
+import com.spring.backend.repository.VoletRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,18 +30,21 @@ public class MessageService {
     private final ProjetRepository projetRepository;
     private final TacheRepository tacheRepository;
     private final ProjectService projectService;
+    private final VoletRepository voletRepository;
 
     @Transactional
-    public List<MessageResponse> getMessagesByProjet(Long projetId, Utilisateur currentUser) {
+    public List<MessageResponse> getMessagesByProjet(Long projetId, Long requestedVoletId, Utilisateur currentUser) {
         Projet projet = projetRepository.findById(projetId)
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable"));
         projectService.verifyAccess(projet, currentUser);
 
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+        Volet volet = resolveVisibleVolet(projet, requestedVoletId, currentUser);
+        if (volet != null && "CLIENT".equalsIgnoreCase(currentUser.getRole())) {
             marquerFilCommeLu(currentUser, projet);
         }
 
-        return messageRepository.findByProjetId(projetId).stream()
+        return (volet == null ? messageRepository.findByProjetId(projetId)
+                : messageRepository.findByProjetIdAndVoletId(projetId, volet.getId())).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
@@ -58,7 +63,9 @@ public class MessageService {
                 .map(MessageLecture::getDerniereLectureAt)
                 .orElse(null);
 
-        return messageRepository.findByProjetId(projetId).stream()
+        Volet visibleVolet = resolveVisibleVolet(projet, null, currentUser);
+        return (visibleVolet == null ? messageRepository.findByProjetId(projetId)
+                : messageRepository.findByProjetIdAndVoletId(projetId, visibleVolet.getId())).stream()
                 .filter(m -> m.getAuteur() == null || !m.getAuteur().getId().equals(currentUser.getId()))
                 .filter(m -> depuis == null || (m.getCreatedAt() != null && m.getCreatedAt().isAfter(depuis)))
                 .count();
@@ -85,13 +92,22 @@ public class MessageService {
             throw new IllegalStateException("Le projet est clôturé, aucune publication autorisée.");
         }
 
+        Volet volet = resolveVisibleVolet(projet, request.getVoletId(), currentUser);
+        if (volet == null) throw new IllegalArgumentException("Un volet doit être précisé pour publier un message.");
+
         Tache tache = null;
         if (request.getTacheId() != null) {
-            tache = tacheRepository.findById(request.getTacheId()).orElse(null);
+            tache = tacheRepository.findById(request.getTacheId())
+                    .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable."));
+            if (tache.getProjet() == null || !tache.getProjet().getId().equals(projetId)
+                    || tache.getVolet() == null || !tache.getVolet().getId().equals(volet.getId())) {
+                throw new SecurityException("Cette tâche n'appartient pas au volet de discussion sélectionné.");
+            }
         }
 
         Message msg = Message.builder()
                 .projet(projet)
+                .volet(volet)
                 .tache(tache)
                 .auteur(currentUser)
                 .contenu(request.getContenu().trim())
@@ -100,6 +116,32 @@ public class MessageService {
 
         Message saved = messageRepository.save(msg);
         return toResponse(saved);
+    }
+
+    private Volet resolveVisibleVolet(Projet projet, Long requestedVoletId, Utilisateur user) {
+        String role = user.getRole() == null ? "ENTREPRISE" : user.getRole().toUpperCase();
+        Volet volet;
+        if ("CLIENT".equals(role)) {
+            volet = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
+                    .orElseThrow(() -> new IllegalArgumentException("Volet client introuvable."));
+        } else if ("PARTENAIRE".equals(role)) {
+            volet = voletRepository.findFirstByProjetIdAndPartenaireIdAndStatutOrderByCreatedAtDesc(
+                            projet.getId(), user.getId(), "ACTIF")
+                    .orElseThrow(() -> new SecurityException("Vous n'avez plus accès au volet partenaire de ce projet."));
+        } else if (requestedVoletId != null) {
+            volet = voletRepository.findById(requestedVoletId)
+                    .orElseThrow(() -> new IllegalArgumentException("Volet introuvable."));
+        } else {
+            return null; // L'équipe projet peut consulter le fil complet; les tiers restent limités à leur volet.
+        }
+        if (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId())
+                || !"ACTIF".equalsIgnoreCase(volet.getStatut())) {
+            throw new SecurityException("Ce volet est fermé ou n'appartient pas au projet.");
+        }
+        if (requestedVoletId != null && !requestedVoletId.equals(volet.getId())) {
+            throw new SecurityException("Vous n'avez pas accès à ce volet.");
+        }
+        return volet;
     }
 
     private MessageResponse toResponse(Message m) {

@@ -1,6 +1,7 @@
 package com.spring.backend.controller;
 
 import com.spring.backend.dto.project.ProjectCreateRequest;
+import com.spring.backend.dto.project.ProjectAssignmentRequest;
 import com.spring.backend.dto.project.ProjectResponseDto;
 import com.spring.backend.dto.project.StepDecisionRequest;
 import com.spring.backend.dto.project.StepDto;
@@ -147,6 +148,22 @@ public class ProjectController {
         }
     }
 
+    @PutMapping("/{id}/assignments")
+    public ResponseEntity<?> updateProjectAssignments(
+            @PathVariable Long id,
+            @Valid @RequestBody ProjectAssignmentRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            return ResponseEntity.ok(projectService.updateProjectAssignments(id, request, currentUser));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /**
      * 5. PATCH /api/projects/steps/{stepId}/decision
      * Action sur un sujet d'échange (message, soumission, validation, réouverture)
@@ -232,11 +249,13 @@ public class ProjectController {
     @GetMapping("/managers")
     public ResponseEntity<?> getAvailableManagers(
             @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(defaultValue = "false") boolean includeInactive,
             @RequestHeader(value = "Authorization", required = false) String authHeader
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<Map<String, Object>> managers = projectService.getAvailableManagers(currentUser);
+            List<Map<String, Object>> managers = projectService.getAvailableManagers(currentUser, includeInactive, projectId);
             return ResponseEntity.ok(managers);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

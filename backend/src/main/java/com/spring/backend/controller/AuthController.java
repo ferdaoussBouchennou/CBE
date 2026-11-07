@@ -6,6 +6,8 @@ import com.spring.backend.dto.LoginRequest;
 import com.spring.backend.dto.RegisterRequest;
 import com.spring.backend.dto.UpdateProfileRequest;
 import com.spring.backend.dto.UserDto;
+import com.spring.backend.dto.auth.ForgotPasswordRequest;
+import com.spring.backend.dto.auth.SetPasswordRequest;
 import com.spring.backend.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,32 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+
+    @GetMapping("/invitation")
+    public ResponseEntity<?> getInvitationInfo(@RequestParam String token) {
+        return ResponseEntity.ok(authService.getInvitationInfo(token));
+    }
+
+    @PostMapping("/set-password")
+    public ResponseEntity<?> setPassword(@Valid @RequestBody SetPasswordRequest request) {
+        try {
+            return ResponseEntity.ok(authService.completePassword(request));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Ce lien est invalide, expiré ou déjà utilisé. Contactez l'entreprise pour obtenir un nouveau lien."));
+        }
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        try {
+            authService.requestPasswordReset(request.getEmail());
+        } catch (Exception ignored) {
+            // Always return the same response so the endpoint does not reveal whether an account exists.
+        }
+        return ResponseEntity.ok(Map.of("message", "Si un compte existe, un email vient d'être envoyé."));
+    }
 
     @PostMapping("/register")
     public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {

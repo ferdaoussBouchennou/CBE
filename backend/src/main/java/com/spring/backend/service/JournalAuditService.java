@@ -35,8 +35,7 @@ public class JournalAuditService {
         var projet = projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
 
-        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())
-                && (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId()))) {
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil()) && !projet.hasManager(currentUser.getId())) {
             throw new SecurityException("Accès refusé : ce projet ne vous est pas assigné.");
         }
 

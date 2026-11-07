@@ -1,32 +1,27 @@
 // src/pages/managers/ResetPasswordModal.jsx
 import { useState } from 'react';
-import { resetManagerPassword } from '../../api/managers';
+import { resetManagerPassword, resendManagerInvitation } from '../../api/managers';
 import Icon from '../../components/Icon';
 
 export default function ResetPasswordModal({ manager, onClose, onResetSuccess }) {
   const [loading, setLoading] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState('');
 
   const handleConfirm = async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await resetManagerPassword(manager.id);
-      setNewPassword(res.data.tempPassword || '******');
+      const res = manager.statut === 'Invité' || (!manager.actif && manager.mustChangePassword)
+        ? await resendManagerInvitation(manager.id)
+        : await resetManagerPassword(manager.id);
+      setDone(true);
       if (onResetSuccess) onResetSuccess(res.data);
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Erreur lors de la réinitialisation');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(newPassword);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   return (
@@ -47,38 +42,25 @@ export default function ResetPasswordModal({ manager, onClose, onResetSuccess })
         <div className="mgr-modal-body">
           {error && <div className="mgr-error-banner">{error}</div>}
 
-          {!newPassword ? (
+          {!done ? (
             <>
               <p style={{ margin: 0, fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-                Voulez-vous générer un nouveau mot de passe temporaire pour le manager{' '}
+                {manager.statut === 'Invité' || (!manager.actif && manager.mustChangePassword) ? 'Renvoyer une invitation pour le compte manager ' : 'Envoyer un lien de réinitialisation au manager '}
                 <strong>{manager.prenom} {manager.nom}</strong> ({manager.email}) ?
               </p>
               <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#64748b' }}>
-                L'ancien mot de passe deviendra immédiatement invalide et un nouvel email contenant les identifiants lui sera envoyé.
+                L’utilisateur recevra un lien sécurisé pour définir son propre mot de passe. Aucun mot de passe ne sera communiqué à l’administrateur.
               </p>
             </>
           ) : (
             <>
-              <p style={{ margin: 0, fontSize: 13.5, color: '#166534', fontWeight: 500 }}>
-                ✓ Mot de passe réinitialisé avec succès !
-              </p>
-              <div className="mgr-temp-pass-card">
-                <div>
-                  <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
-                    Nouveau mot de passe
-                  </div>
-                  <div className="mgr-temp-pass-val">{newPassword}</div>
-                </div>
-                <button type="button" className="mgr-btn-copy" onClick={handleCopy}>
-                  {copied ? 'Copié !' : 'Copier'}
-                </button>
-              </div>
+              <p style={{ margin: 0, fontSize: 13.5, color: '#166534', fontWeight: 500 }}>✓ {manager.statut === 'Invité' ? 'Invitation renvoyée.' : 'Lien de réinitialisation envoyé.'}</p>
             </>
           )}
         </div>
 
         <div className="mgr-modal-footer">
-          {!newPassword ? (
+          {!done ? (
             <>
               <button type="button" className="mgr-btn-cancel" onClick={onClose} disabled={loading}>
                 Annuler

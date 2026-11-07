@@ -25,7 +25,6 @@ public class UpdateManagerRequest {
     @Size(max = 30, message = "Le téléphone ne doit pas dépasser 30 caractères")
     private String telephone;
 
-    private Long projetId;
 
     private String responsable;
 

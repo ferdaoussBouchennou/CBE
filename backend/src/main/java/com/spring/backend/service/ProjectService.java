@@ -56,23 +56,31 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Client introuvable ou n'appartient pas à votre entreprise."));
 
-        // 2. Validation du Manager
-        Utilisateur manager = null;
-        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
-            // Par défaut, le Manager créateur est assigné à son projet
-            manager = currentUser;
-        } else if (request.getManagerId() != null) {
-            manager = utilisateurRepository.findByIdAndEntrepriseId(request.getManagerId(), entreprise.getId())
-                    .orElse(null);
-        }
-        if (manager == null) {
-            if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
-                manager = currentUser;
-            } else {
-                List<Utilisateur> managers = utilisateurRepository.findByEntrepriseIdAndProfil(entreprise.getId(),
-                        "MANAGER");
-                manager = managers.isEmpty() ? currentUser : managers.get(0);
+        // 2. Validation des managers (facultatifs pour l'administrateur).
+        LinkedHashSet<Long> managerIds = new LinkedHashSet<>();
+        if (request.getManagerIds() != null) {
+            for (Long id : request.getManagerIds()) {
+                if (id == null || !managerIds.add(id)) {
+                    throw new IllegalArgumentException("Un manager ne peut être assigné qu'une seule fois au projet.");
+                }
             }
+        }
+        if (request.getManagerId() != null && !managerIds.add(request.getManagerId())) {
+            throw new IllegalArgumentException("Un manager ne peut être assigné qu'une seule fois au projet.");
+        }
+        if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
+            if (managerIds.stream().anyMatch(id -> !id.equals(currentUser.getId()))) {
+                throw new SecurityException("Un manager ne peut assigner que son propre compte au projet.");
+            }
+            managerIds.add(currentUser.getId());
+        }
+
+        List<Utilisateur> managers = new ArrayList<>();
+        for (Long id : managerIds) {
+            Utilisateur assigned = utilisateurRepository.findByIdAndEntrepriseIdAndProfil(id, entreprise.getId(), "MANAGER")
+                    .orElseThrow(() -> new IllegalArgumentException("Manager introuvable ou rattaché à une autre entreprise."));
+            if (!Boolean.TRUE.equals(assigned.getActif())) throw new IllegalArgumentException("Un manager désactivé ne peut pas être assigné à un nouveau projet.");
+            managers.add(assigned);
         }
 
         String code = resolveUniqueProjectCode(entreprise.getId(), request.getCode());
@@ -84,7 +92,8 @@ public class ProjectService {
         // 5. Instanciation du Projet
         Projet projet = Projet.builder()
                 .entreprise(entreprise)
-                .manager(manager)
+                .manager(managers.isEmpty() ? null : managers.get(0))
+                .managers(managers)
                 .client(client)
                 .nom(request.getNom().trim())
                 .code(code)
@@ -138,14 +147,19 @@ public class ProjectService {
 
         // 7. Volets PARTENAIRE (Optionnels)
         if (request.getPartnerIds() != null && !request.getPartnerIds().isEmpty()) {
+            Set<Long> partnerIds = new HashSet<>();
             for (Long partnerId : request.getPartnerIds()) {
+                if (partnerId == null || !partnerIds.add(partnerId)) {
+                    throw new IllegalArgumentException("Un partenaire ne peut être associé qu'une seule fois au projet.");
+                }
                 Utilisateur partner = utilisateurRepository.findByIdAndEntrepriseIdAndRole(
-                        partnerId, entreprise.getId(), "PARTENAIRE").orElse(null);
+                        partnerId, entreprise.getId(), "PARTENAIRE")
+                        .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable ou rattaché à une autre entreprise."));
 
-                if (partner != null) {
                     Volet voletPartenaire = Volet.builder()
                             .type("PARTENAIRE")
                             .partenaire(partner)
+                            .partenaireActifId(partner.getId())
                             .statut("ACTIF")
                             .build();
 
@@ -187,7 +201,6 @@ public class ProjectService {
                         }
                     }
                     projet.addVolet(voletPartenaire);
-                }
             }
         }
 
@@ -210,9 +223,11 @@ public class ProjectService {
         String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
 
         if ("CLIENT".equals(role)) {
-            list = projetRepository.findByClientIdOrderByCreatedAtDesc(currentUser.getId());
+            list = currentUser.getEntreprise() == null ? Collections.emptyList()
+                    : projetRepository.findActiveClientProjects(currentUser.getId(), currentUser.getEntreprise().getId());
         } else if ("PARTENAIRE".equals(role)) {
-            list = projetRepository.findByPartenaireId(currentUser.getId());
+            list = currentUser.getEntreprise() == null ? Collections.emptyList()
+                    : projetRepository.findActivePartnerProjects(currentUser.getId(), currentUser.getEntreprise().getId());
         } else {
             // Entreprise (Admin ou Manager)
             Long entrepriseId = currentUser.getEntreprise() != null ? currentUser.getEntreprise().getId() : null;
@@ -256,6 +271,70 @@ public class ProjectService {
         journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_STATUT", "PROJET",
                 saved.getId(), saved.getNom() + " -> " + normalized);
         return mapToDto(saved, currentUser);
+    }
+
+    @Transactional
+    public ProjectResponseDto updateProjectAssignments(Long projectId, ProjectAssignmentRequest request, Utilisateur currentUser) {
+        verifyAdminOnly(currentUser);
+        Projet projet = projetRepository.findByIdAndEntrepriseId(projectId, currentUser.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+
+        LinkedHashSet<Long> requestedManagerIds = distinctIds(request.getManagerIds(), "Un manager ne peut être assigné qu'une seule fois au projet.");
+        List<Utilisateur> managers = new ArrayList<>();
+        Set<Long> existingManagerIds = projet.getManagers().stream().map(Utilisateur::getId).collect(Collectors.toSet());
+        for (Long id : requestedManagerIds) {
+            Utilisateur manager = utilisateurRepository.findByIdAndEntrepriseIdAndProfil(id, currentUser.getEntreprise().getId(), "MANAGER")
+                    .orElseThrow(() -> new IllegalArgumentException("Manager introuvable ou rattaché à une autre entreprise."));
+            if (!Boolean.TRUE.equals(manager.getActif()) && !existingManagerIds.contains(id)) {
+                throw new IllegalArgumentException("Un manager désactivé ne peut pas être assigné au projet.");
+            }
+            managers.add(manager);
+        }
+        projet.setManagers(managers);
+        projet.setManager(managers.isEmpty() ? null : managers.get(0)); // legacy compatibility column
+
+        LinkedHashSet<Long> requestedPartnerIds = distinctIds(request.getPartnerIds(), "Un partenaire ne peut être associé qu'une seule fois au projet.");
+        for (Volet volet : voletRepository.findAllByProjetIdAndType(projectId, "PARTENAIRE")) {
+            Long partnerId = volet.getPartenaire() == null ? null : volet.getPartenaire().getId();
+            if (partnerId != null && !requestedPartnerIds.contains(partnerId) && "ACTIF".equalsIgnoreCase(volet.getStatut())) {
+                volet.setStatut("FERME");
+                volet.setClosedAt(LocalDateTime.now());
+                volet.setPartenaireActifId(null);
+                voletRepository.save(volet);
+            }
+        }
+        for (Long partnerId : requestedPartnerIds) {
+            Utilisateur partner = utilisateurRepository.findByIdAndEntrepriseIdAndRole(partnerId, currentUser.getEntreprise().getId(), "PARTENAIRE")
+                    .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable ou rattaché à une autre entreprise."));
+            Volet volet = voletRepository.findFirstByProjetIdAndPartenaireIdAndStatutOrderByCreatedAtDesc(projectId, partnerId, "ACTIF")
+                    .or(() -> voletRepository.findFirstByProjetIdAndPartenaireIdOrderByCreatedAtDesc(projectId, partnerId))
+                    .orElseGet(() ->
+                    Volet.builder().projet(projet).type("PARTENAIRE").partenaire(partner).build());
+            if (volet.getId() == null) projet.addVolet(volet);
+            volet.setStatut("ACTIF");
+            volet.setClosedAt(null);
+            volet.setPartenaireActifId(partnerId);
+            voletRepository.save(volet);
+        }
+        Projet saved = projetRepository.save(projet);
+        journalAuditService.logUserAction(currentUser, projectId, null, "PROJET_INTERVENANTS_MODIFIES", "PROJET", projectId,
+                "Managers=" + requestedManagerIds + "; partenaires=" + requestedPartnerIds);
+        return mapToDto(saved, currentUser);
+    }
+
+    private LinkedHashSet<Long> distinctIds(List<Long> ids, String duplicateMessage) {
+        LinkedHashSet<Long> result = new LinkedHashSet<>();
+        if (ids == null) return result;
+        for (Long id : ids) {
+            if (id == null || !result.add(id)) throw new IllegalArgumentException(duplicateMessage);
+        }
+        return result;
+    }
+
+    private void verifyAdminOnly(Utilisateur user) {
+        if (user == null || !"ENTREPRISE".equalsIgnoreCase(user.getRole()) || !"ADMIN".equalsIgnoreCase(user.getProfil())) {
+            throw new SecurityException("Action réservée à l'administrateur de l'entreprise.");
+        }
     }
 
     /**
@@ -539,6 +618,10 @@ public class ProjectService {
         if (!volet.getProjet().getId().equals(projectId)) {
             throw new IllegalArgumentException("Ce volet n'appartient pas à ce projet.");
         }
+        verifyVoletAccess(volet, currentUser);
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) {
+            throw new IllegalStateException("Ce volet est fermé et son historique est en lecture seule.");
+        }
 
         int nextOrdre = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(voletId).stream()
                 .mapToInt(e -> e.getOrdre() != null ? e.getOrdre() : 0)
@@ -583,19 +666,34 @@ public class ProjectService {
      */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getAvailableManagers(Utilisateur currentUser) {
+        return getAvailableManagers(currentUser, false, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getAvailableManagers(Utilisateur currentUser, boolean includeInactive, Long projectId) {
         if (currentUser.getEntreprise() == null)
             return Collections.emptyList();
         Long entId = currentUser.getEntreprise().getId();
 
+        Set<Long> alreadyAssigned = Collections.emptySet();
+        if (includeInactive) {
+            verifyAdminOnly(currentUser);
+            Projet projet = projetRepository.findByIdAndEntrepriseId(projectId, entId)
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+            alreadyAssigned = projet.getManagers().stream().map(Utilisateur::getId).collect(Collectors.toSet());
+        }
+        final Set<Long> assignedIds = alreadyAssigned;
+
         List<Utilisateur> managers = utilisateurRepository.findByEntrepriseIdAndProfil(entId, "MANAGER");
         return managers.stream()
-                .filter(u -> Boolean.TRUE.equals(u.getActif()))
+                .filter(u -> Boolean.TRUE.equals(u.getActif()) || assignedIds.contains(u.getId()))
                 .map(u -> {
                     Map<String, Object> map = new HashMap<>();
                     map.put("id", u.getId());
                     map.put("nom", (u.getPrenom() + " " + u.getNom()).trim());
                     map.put("email", u.getEmail());
                     map.put("profil", u.getProfil());
+                    map.put("actif", Boolean.TRUE.equals(u.getActif()));
                     return map;
                 })
                 .collect(Collectors.toList());
@@ -701,6 +799,7 @@ public class ProjectService {
         Volet volet = voletRepository.findById(voletId)
                 .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
         verifyAccess(volet.getProjet(), currentUser);
+        verifyVoletAccess(volet, currentUser);
 
         List<Tache> taches = tacheRepository.findByVoletIdOrderByCreatedAtDesc(voletId);
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
@@ -723,6 +822,12 @@ public class ProjectService {
         Tache tache = tacheRepository.findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Tâche introuvable ID: " + taskId));
         verifyAccess(tache.getProjet(), currentUser);
+        if (tache.getVolet() != null) {
+            verifyVoletAccess(tache.getVolet(), currentUser);
+            if (!"ACTIF".equalsIgnoreCase(tache.getVolet().getStatut())) {
+                throw new SecurityException("Ce volet est fermé et son historique est en lecture seule.");
+            }
+        }
 
         boolean projetCloture = "CLOTURE".equalsIgnoreCase(tache.getProjet().getStatut())
                 || "TERMINE".equalsIgnoreCase(tache.getProjet().getStatut());
@@ -758,7 +863,12 @@ public class ProjectService {
 
     private ProjectResponseDto mapToDto(Projet projet, Utilisateur currentUser) {
         Utilisateur client = projet.getClient();
-        Utilisateur manager = projet.getManager();
+        List<Utilisateur> managers = projet.getManagers() == null ? Collections.emptyList() : projet.getManagers();
+        Utilisateur legacyManager = projet.getManager();
+        if (managers.isEmpty() && legacyManager != null && "MANAGER".equalsIgnoreCase(legacyManager.getProfil())) {
+            managers = List.of(legacyManager);
+        }
+        Utilisateur manager = managers.isEmpty() ? null : managers.get(0);
 
         String role = currentUser != null && currentUser.getRole() != null ? currentUser.getRole().toUpperCase()
                 : "ENTREPRISE";
@@ -825,7 +935,7 @@ public class ProjectService {
                             : (p.getPrenom() + " " + p.getNom()).trim();
                     vDto.setPartenaireNom(pNom);
 
-                    partners.add(PartnerSummaryDto.builder()
+                    if ("ACTIF".equalsIgnoreCase(volet.getStatut())) partners.add(PartnerSummaryDto.builder()
                             .id(p.getId())
                             .nom(pNom)
                             .raisonSociale(p.getRaisonSociale())
@@ -888,7 +998,9 @@ public class ProjectService {
                 .managerId(manager != null ? manager.getId() : null)
                 .managerNom(managerNom)
                 .managerEmail(manager != null ? manager.getEmail() : null)
-                .managers(managerNom.isEmpty() ? Collections.emptyList() : List.of(managerNom))
+                .managers(managers.isEmpty() ? (managerNom.isEmpty() ? Collections.emptyList() : List.of(managerNom))
+                        : managers.stream().map(m -> (m.getPrenom() + " " + m.getNom()).trim()).toList())
+                .managerIds(managers.stream().map(Utilisateur::getId).toList())
                 .tachesCount(totalProjectTasks)
                 .messagesCount(0)
                 .sujetsTotal(totalSteps)
@@ -1130,17 +1242,30 @@ public class ProjectService {
         return roleAut.equalsIgnoreCase(userRole);
     }
 
-    private void verifyVoletParticipant(Volet volet, Utilisateur currentUser) {
+    public void verifyVoletAccess(Volet volet, Utilisateur currentUser) {
+        if (volet == null || volet.getProjet() == null) {
+            throw new SecurityException("Volet introuvable ou invalide.");
+        }
+        verifyAccess(volet.getProjet(), currentUser);
         String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
-        if ("CLIENT".equals(role) && !"CLIENT".equalsIgnoreCase(volet.getType())) {
+        if ("CLIENT".equals(role) && (!"CLIENT".equalsIgnoreCase(volet.getType())
+                || !"ACTIF".equalsIgnoreCase(volet.getStatut()))) {
             throw new SecurityException("Vous n'avez pas accès à ce volet.");
         }
         if ("PARTENAIRE".equals(role)) {
             if (!"PARTENAIRE".equalsIgnoreCase(volet.getType())
+                    || !"ACTIF".equalsIgnoreCase(volet.getStatut())
                     || volet.getPartenaire() == null
                     || !volet.getPartenaire().getId().equals(currentUser.getId())) {
                 throw new SecurityException("Vous n'avez pas accès à ce volet.");
             }
+        }
+    }
+
+    private void verifyVoletParticipant(Volet volet, Utilisateur currentUser) {
+        verifyVoletAccess(volet, currentUser);
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) {
+            throw new SecurityException("Ce volet est fermé; son accès est en lecture seule.");
         }
     }
 
@@ -1205,28 +1330,36 @@ public class ProjectService {
             throw new SecurityException("Utilisateur non authentifié.");
         }
         String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+        if (currentUser.getEntreprise() == null || projet.getEntreprise() == null
+                || !projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
+            throw new SecurityException("Ce projet n'appartient pas à votre entreprise.");
+        }
 
         if ("CLIENT".equals(role)) {
-            if (projet.getClient() == null || !projet.getClient().getId().equals(currentUser.getId())) {
+            boolean clientVoletActif = projet.getVolets() != null && projet.getVolets().stream()
+                    .anyMatch(v -> "CLIENT".equalsIgnoreCase(v.getType()) && "ACTIF".equalsIgnoreCase(v.getStatut()));
+            if (projet.getClient() == null || !projet.getClient().getId().equals(currentUser.getId()) || !clientVoletActif) {
                 throw new SecurityException("Accès non autorisé à ce projet.");
             }
         } else if ("PARTENAIRE".equals(role)) {
             boolean isPartnerInProject = projet.getVolets() != null && projet.getVolets().stream()
-                    .anyMatch(v -> v.getPartenaire() != null && v.getPartenaire().getId().equals(currentUser.getId()));
+                    .anyMatch(v -> "PARTENAIRE".equalsIgnoreCase(v.getType())
+                            && "ACTIF".equalsIgnoreCase(v.getStatut())
+                            && v.getPartenaire() != null && v.getPartenaire().getId().equals(currentUser.getId()));
             if (!isPartnerInProject) {
                 throw new SecurityException("Accès non autorisé à ce projet.");
             }
         } else {
             // Entreprise
-            if (projet.getEntreprise() != null && currentUser.getEntreprise() != null
-                    && !projet.getEntreprise().getId().equals(currentUser.getEntreprise().getId())) {
-                throw new SecurityException("Ce projet n'appartient pas à votre entreprise.");
-            }
             if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
-                if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+                if (!isAssignedManager(projet, currentUser.getId())) {
                     throw new SecurityException("Accès non autorisé à ce projet (vous n'êtes pas assigné).");
                 }
             }
         }
+    }
+
+    private boolean isAssignedManager(Projet projet, Long managerId) {
+        return projet.hasManager(managerId);
     }
 }

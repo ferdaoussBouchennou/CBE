@@ -2071,3 +2071,20 @@
 .meeting-card-join[aria-disabled="true"] { background: #e2e8f0; color: #64748b; }
 .meeting-card-location { padding: 8px 10px; border-radius: 8px; background: #f8fafc; }
 @media (max-width: 640px) { .prj-meeting-card > div:first-child { flex-direction: column; } .meeting-card-summary-head h3 { font-size: 16px; } .meeting-card-date { font-size: 13px; } }
+.prj-assignment-editor {
+  margin: 12px 0 20px;
+  padding: 14px 18px;
+  border: 1px solid #d9e4f1;
+  border-radius: 12px;
+  background: #fff;
+  color: #17345d;
+}
+.prj-assignment-editor summary { cursor: pointer; font-weight: 700; }
+.prj-assignment-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin: 14px 0; }
+.prj-assignment-editor-grid section { display: grid; gap: 8px; align-content: start; }
+.prj-assignment-editor-grid h3 { margin: 0 0 4px; font-size: 14px; }
+.prj-assignment-editor-grid label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.prj-assignment-editor > p { color: #64748b; font-size: 13px; }
+.prj-assignment-editor > button { border: 0; border-radius: 7px; background: #0284c7; color: white; padding: 9px 14px; cursor: pointer; }
+.prj-assignment-editor > button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 640px) { .prj-assignment-editor-grid { grid-template-columns: 1fr; } }

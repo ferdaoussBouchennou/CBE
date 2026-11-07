@@ -2,7 +2,7 @@ import Navbar from '../../components/Navbar';
 // src/pages/managers/ManagersPage.jsx
 // Page de gestion des managers fidèle à la maquette Espace Entreprise CBE
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { fetchManagers, toggleManagerStatus, deleteManager } from '../../api/managers';
+import { fetchManagers, toggleManagerStatus, deleteManager, cancelManagerInvitation } from '../../api/managers';
 import ManagerModal from './ManagerModal';
 import ResetPasswordModal from './ResetPasswordModal';
 import Icon from '../../components/Icon';
@@ -403,12 +403,12 @@ export default function ManagersPage({ user, onLogout }) {
 
                   let statusClass = 'actif';
                   let statusLabel = 'Actif';
-                  if (!m.actif) {
-                    statusClass = 'inactif';
-                    statusLabel = 'Inactif';
-                  } else if (m.mustChangePassword) {
+                  if (!m.actif && m.mustChangePassword) {
                     statusClass = 'invitation';
-                    statusLabel = 'Invitation envoyée';
+                    statusLabel = 'Invité';
+                  } else if (!m.actif) {
+                    statusClass = 'inactif';
+                    statusLabel = 'Désactivé';
                   }
 
                   return (
@@ -426,7 +426,10 @@ export default function ManagersPage({ user, onLogout }) {
 
                       {/* PORTEFEUILLE */}
                       <td>
-                        <span className="mgr-portefeuille-cell">{portefeuilleText}</span>
+                        <div className="mgr-portefeuille-cell">
+                          <span>{portefeuilleText}</span>
+                          {(m.projetsAssocies || []).map((projet) => <small key={projet.projetId}>{projet.code || projet.nom}</small>)}
+                        </div>
                       </td>
 
                       {/* STATUT */}
@@ -470,7 +473,8 @@ export default function ManagersPage({ user, onLogout }) {
                                 className="mgr-actions-dropdown-item"
                                 onClick={() => {
                                   setActiveMenuId(null);
-                                  setModalToggle(m);
+                                  if (m.statut === 'Invité') cancelManagerInvitation(m.id).then(loadManagers).catch((err) => alert(err.response?.data?.error || 'Impossible d’annuler l’invitation.'));
+                                  else setModalToggle(m);
                                 }}
                               >
                                 {m.actif ? (
@@ -485,7 +489,7 @@ export default function ManagersPage({ user, onLogout }) {
                                     <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#16a34a">
                                       <path strokeWidth="2" strokeLinecap="round" d="M5 13l4 4L19 7" />
                                     </svg>
-                                    <span>Activer</span>
+                                    <span>{m.statut === 'Invité' ? 'Annuler l’invitation' : 'Activer'}</span>
                                   </>
                                 )}
                               </button>
@@ -499,7 +503,7 @@ export default function ManagersPage({ user, onLogout }) {
                                 }}
                               >
                                 <Icon name="lock" size={15} />
-                                <span>Réinitialiser mot de passe</span>
+                                <span>{m.statut === 'Invité' ? 'Renvoyer l’invitation' : 'Réinitialiser mot de passe'}</span>
                               </button>
 
                               <button

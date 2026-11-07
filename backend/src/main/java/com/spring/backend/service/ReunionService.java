@@ -64,7 +64,7 @@ public class ReunionService {
 
         // Règle : Manager limité aux projets qui lui sont assignés
         if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())) {
-            if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+            if (!projet.hasManager(currentUser.getId())) {
                 throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné à ce projet.");
             }
         }
@@ -76,6 +76,9 @@ public class ReunionService {
                     .orElseThrow(() -> new IllegalArgumentException("Volet spécifié introuvable."));
             if (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId())) {
                 throw new IllegalArgumentException("Le volet sélectionné n'appartient pas à ce projet.");
+            }
+            if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) {
+                throw new IllegalArgumentException("Impossible de planifier une réunion dans un volet fermé.");
             }
         } else {
             String voletType = "PARTENAIRE".equalsIgnoreCase(req.getVoletType()) ? "PARTENAIRE" : "CLIENT";
@@ -150,7 +153,9 @@ public class ReunionService {
                 .description(req.getDescription() != null ? req.getDescription().trim() : null)
                 .dateDebut(req.getDateDebut())
                 .dateFin(dateFin)
-                .timeZone(normalizeTimeZone(req.getTimeZone()))
+                // Keep the device's actual offset as the meeting wall-clock zone.
+                // Server tzdb rules can disagree with a recently changed local offset.
+                .timeZone(meetingZone.getId())
                 .type(type)
                 .lienVisio(lienVisio)
                 .lieuNom(lieuNom)
@@ -197,6 +202,14 @@ public class ReunionService {
                 .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
 
         verifyEnterpriseCompanyAccess(currentUser, reunion);
+
+        // When editing, use the offset sent by the device before refreshing status.
+        // This also repairs meetings closed early under an outdated zone rule.
+        if (req.getTimeZone() != null || req.getTimeZoneOffsetMinutes() != null) {
+            reunion.setTimeZone(resolveTimeZone(
+                    req.getTimeZone() != null ? req.getTimeZone() : reunion.getTimeZone(),
+                    req.getTimeZoneOffsetMinutes()).getId());
+        }
 
         refreshMeetingStatus(reunion);
 
@@ -477,19 +490,28 @@ public class ReunionService {
         if ("CLIENT".equals(role)) {
             // Client ne voit que son projet et strictement le volet CLIENT
             projetRepository.findById(projetId)
-                    .filter(p -> p.getClient() != null && p.getClient().getId().equals(currentUser.getId()))
+                    .filter(p -> p.getEntreprise() != null && currentUser.getEntreprise() != null
+                            && p.getEntreprise().getId().equals(currentUser.getEntreprise().getId())
+                            && p.getClient() != null && p.getClient().getId().equals(currentUser.getId())
+                            && p.getVolets().stream().anyMatch(v -> "CLIENT".equalsIgnoreCase(v.getType()) && "ACTIF".equalsIgnoreCase(v.getStatut())))
                     .orElseThrow(() -> new SecurityException("Accès non autorisé à ce projet."));
 
             return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
-                    .filter(r -> r.getVolet() == null || "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
+                    .filter(r -> r.getVolet() != null && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
+                            && "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
 
         if ("PARTENAIRE".equals(role)) {
             // Partenaire ne voit que son propre volet partenaire
+            boolean hasActiveVolet = voletRepository.findAllByProjetIdAndType(projetId, "PARTENAIRE").stream()
+                    .anyMatch(v -> "ACTIF".equalsIgnoreCase(v.getStatut()) && v.getPartenaire() != null
+                            && v.getPartenaire().getId().equals(currentUser.getId()) && v.getProjet().getEntreprise().getId().equals(currentUser.getEntreprise().getId()));
+            if (!hasActiveVolet) throw new SecurityException("Accès non autorisé à ce projet.");
             return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
                     .filter(r -> r.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())
+                            && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
                             && r.getVolet().getPartenaire() != null
                             && r.getVolet().getPartenaire().getId().equals(currentUser.getId()))
                     .map(this::toResponse)
@@ -500,7 +522,7 @@ public class ReunionService {
         Projet projet = projetRepository.findByIdAndEntrepriseId(projetId, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
         if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())
-                && (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId()))) {
+                && !projet.hasManager(currentUser.getId())) {
             throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné à ce projet.");
         }
 
@@ -518,7 +540,8 @@ public class ReunionService {
 
         if ("CLIENT".equals(role)) {
             return reunionRepository.findByClientIdOrParticipant(currentUser.getId()).stream()
-                    .filter(r -> r.getVolet() == null || "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
+                    .filter(r -> r.getVolet() != null && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
+                            && "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
@@ -526,6 +549,7 @@ public class ReunionService {
         if ("PARTENAIRE".equals(role)) {
             return reunionRepository.findByPartenaireIdOrParticipant(currentUser.getId()).stream()
                     .filter(r -> r.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())
+                            && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
                             && r.getVolet().getPartenaire() != null
                             && r.getVolet().getPartenaire().getId().equals(currentUser.getId()))
                     .map(this::toResponse)
@@ -534,11 +558,11 @@ public class ReunionService {
 
         if ("MANAGER".equalsIgnoreCase(currentUser.getProfil()) || "MANAGER".equalsIgnoreCase(role)) {
             return reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId()).stream()
-                    .filter(reunion -> (reunion.getProjet() != null && reunion.getProjet().getManager() != null
-                            && reunion.getProjet().getManager().getId().equals(currentUser.getId()))
-                            || (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId()))
-                            || (reunion.getParticipants() != null && reunion.getParticipants().stream()
-                            .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()))))
+                    .filter(reunion -> reunion.getProjet() != null
+                            ? reunion.getProjet().hasManager(currentUser.getId())
+                            : (reunion.getAuteur() != null && reunion.getAuteur().getId().equals(currentUser.getId()))
+                                || (reunion.getParticipants() != null && reunion.getParticipants().stream()
+                                    .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()))))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
@@ -651,9 +675,11 @@ public class ReunionService {
             LocalDateTime now = nowInTimeZone(meetingZone);
 
             if (!now.isBefore(momentRappel) && now.isBefore(r.getDateDebut())) {
+                log.info("Rappel déclenché pour la réunion {} ({} minutes avant, fuseau {})",
+                        r.getId(), minutesAvant, meetingZone);
                 for (ReunionParticipant participant : reunionParticipantRepository.findByReunionId(r.getId())) {
                     Utilisateur user = participant.getUtilisateur();
-                    if (user == null || !Boolean.TRUE.equals(user.getActif())
+                    if (!isEligibleForMeetingReminder(user)
                             || "REFUSE".equalsIgnoreCase(participant.getReponse())) continue;
 
                     if (!Boolean.TRUE.equals(participant.getRappelNotificationEnvoye())) {
@@ -694,7 +720,7 @@ public class ReunionService {
                 }
 
                 boolean allSent = reunionParticipantRepository.findByReunionId(r.getId()).stream()
-                        .filter(p -> p.getUtilisateur() != null && Boolean.TRUE.equals(p.getUtilisateur().getActif())
+                        .filter(p -> isEligibleForMeetingReminder(p.getUtilisateur())
                                 && !"REFUSE".equalsIgnoreCase(p.getReponse()))
                         .allMatch(p -> Boolean.TRUE.equals(p.getRappelNotificationEnvoye())
                                 && Boolean.TRUE.equals(p.getRappelEmailEnvoye()));
@@ -713,6 +739,13 @@ public class ReunionService {
         }
     }
 
+    private boolean isEligibleForMeetingReminder(Utilisateur user) {
+        if (user == null) return false;
+        // Un compte en attente d'acceptation reste joignable par email. Un compte
+        // désactivé après activation (sans changement de mot de passe requis) ne l'est pas.
+        return Boolean.TRUE.equals(user.getActif()) || Boolean.TRUE.equals(user.getMustChangePassword());
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // HELPERS & VALIDATIONS
     // ──────────────────────────────────────────────────────────────────────────
@@ -726,7 +759,7 @@ public class ReunionService {
                 allowed.add(projet.getClient().getId());
             }
         } else if ("PARTENAIRE".equalsIgnoreCase(voletType)) {
-            if (volet.getPartenaire() != null) {
+            if (volet.getPartenaire() != null && "ACTIF".equalsIgnoreCase(volet.getStatut())) {
                 allowed.add(volet.getPartenaire().getId());
             }
         }
@@ -735,9 +768,7 @@ public class ReunionService {
         // Ainsi, une réunion créée par l'admin invite bien le manager du projet;
         // si ce manager crée lui-même la réunion, il reste l'organisateur et n'est
         // pas dupliqué comme participant.
-        if (projet.getManager() != null) {
-            allowed.add(projet.getManager().getId());
-        }
+        projet.getManagers().stream().map(Utilisateur::getId).forEach(allowed::add);
 
         // L'auteur ou le manager du projet de l'entreprise
         if (requestedIds != null) {
@@ -776,8 +807,7 @@ public class ReunionService {
         }
         boolean isManager = "MANAGER".equalsIgnoreCase(currentUser.getProfil())
                 || "MANAGER".equalsIgnoreCase(currentUser.getRole());
-        if (isManager && reunion.getProjet() != null && reunion.getProjet().getManager() != null
-                && reunion.getProjet().getManager().getId().equals(currentUser.getId())) {
+        if (isManager && reunion.getProjet() != null && reunion.getProjet().hasManager(currentUser.getId())) {
             return;
         }
         throw new SecurityException(message);
@@ -792,8 +822,7 @@ public class ReunionService {
             throw new SecurityException("Accès non autorisé : cette réunion appartient à une autre entreprise.");
         }
         if ("MANAGER".equalsIgnoreCase(currentUser.getProfil())
-                && (reunion.getProjet() == null || reunion.getProjet().getManager() == null
-                || !reunion.getProjet().getManager().getId().equals(currentUser.getId()))) {
+                && (reunion.getProjet() == null || !reunion.getProjet().hasManager(currentUser.getId()))) {
             throw new SecurityException("Accès non autorisé : vous n'êtes pas assigné au projet de cette réunion.");
         }
     }
@@ -818,7 +847,8 @@ public class ReunionService {
 
         if ("PARTENAIRE".equals(role)) {
             // Un partenaire ne voit que son propre volet
-            if (reunion.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(reunion.getVolet().getType())) {
+            if (reunion.getVolet() == null || !"ACTIF".equalsIgnoreCase(reunion.getVolet().getStatut())
+                    || !"PARTENAIRE".equalsIgnoreCase(reunion.getVolet().getType())) {
                 throw new SecurityException("Accès refusé.");
             }
             boolean isPartnerOfVolet = reunion.getVolet().getPartenaire() != null
@@ -889,7 +919,10 @@ public class ReunionService {
             if (Math.abs(offsetMinutes) > 14 * 60) {
                 throw new IllegalArgumentException("Le décalage horaire fourni est invalide.");
             }
-            return ZoneOffset.ofTotalSeconds(-offsetMinutes * 60);
+            ZoneOffset deviceOffset = ZoneOffset.ofTotalSeconds(-offsetMinutes * 60);
+            // A GMT fixed-offset ID is understood by both java.time and browser
+            // Intl APIs, unlike a bare offset ID on some browser versions.
+            return ZoneId.of(deviceOffset.equals(ZoneOffset.UTC) ? "GMT" : "GMT" + deviceOffset.getId());
         }
         return ZoneId.of(normalizeTimeZone(requestedZone));
     }

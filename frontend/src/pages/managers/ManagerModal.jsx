@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { createManager, updateManager, fetchAvailableProjects } from '../../api/managers';
+import { createManager, updateManager } from '../../api/managers';
 import Icon from '../../components/Icon';
 
 export default function ManagerModal({ manager, onClose, onSaved }) {
@@ -9,36 +9,12 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
     nom: '',
     prenom: '',
     email: '',
-    telephone: '',
-    projetId: '',
-    motDePasse: ''
+    telephone: ''
   });
 
-  const [projects, setProjects] = useState([]);
-  const [loadingProjects, setLoadingProjects] = useState(false);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
-  const [createdPassword, setCreatedPassword] = useState('');
-  const [createdEmail, setCreatedEmail] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    const loadProjects = async () => {
-      setLoadingProjects(true);
-      try {
-        const res = await fetchAvailableProjects();
-        if (mounted && Array.isArray(res.data)) setProjects(res.data);
-      } catch (err) {
-        console.warn('Impossible de charger les projets:', err);
-      } finally {
-        if (mounted) setLoadingProjects(false);
-      }
-    };
-    loadProjects();
-    return () => { mounted = false; };
-  }, []);
 
   useEffect(() => {
     if (isEdit && manager) {
@@ -46,9 +22,7 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
         nom: manager.nom || '',
         prenom: manager.prenom || '',
         email: manager.email || '',
-        telephone: manager.telephone || '',
-        projetId: manager.projetId || '',
-        motDePasse: ''
+        telephone: manager.telephone || ''
       });
     }
   }, [manager, isEdit]);
@@ -84,9 +58,7 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
         nom: form.nom.trim(),
         prenom: form.prenom.trim(),
         email: form.email.trim(),
-        telephone: form.telephone.trim(),
-        projetId: form.projetId ? Number(form.projetId) : null,
-        motDePasse: form.motDePasse.trim() || undefined
+        telephone: form.telephone.trim()
       };
 
       if (isEdit) {
@@ -95,14 +67,8 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
         onClose();
       } else {
         const res = await createManager(payload);
-        const saved = res.data;
-        if (saved.tempPassword) {
-          setCreatedPassword(saved.tempPassword);
-          setCreatedEmail(saved.email);
-        } else {
-          onSaved(saved, 'create');
-          onClose();
-        }
+        onSaved(res.data, 'create');
+        onClose();
       }
     } catch (err) {
       const msg = err.response?.data?.error || err.message || 'Erreur lors de l’enregistrement';
@@ -111,64 +77,6 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
       setLoading(false);
     }
   };
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(createdPassword);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleFinish = () => {
-    onSaved(null, 'create');
-    onClose();
-  };
-
-  if (createdPassword) {
-    return (
-      <div className="mgr-modal-overlay" onClick={handleFinish}>
-        <div className="mgr-modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
-          <div className="mgr-modal-header">
-            <div>
-              <div className="mgr-modal-eyebrow">NOUVEL ÉLÉMENT CRÉÉ</div>
-              <h2 className="mgr-modal-title" style={{ textTransform: 'none' }}>Identifiants du Manager</h2>
-            </div>
-            <button className="mgr-modal-close-btn" onClick={handleFinish} aria-label="Fermer">
-              <Icon name="close" size={18} />
-            </button>
-          </div>
-
-          <div className="mgr-modal-body">
-            <p style={{ margin: 0, fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-              Le compte manager a été créé. Un e-mail contenant ces identifiants a été envoyé à {createdEmail}.
-            </p>
-
-            <div style={{ background: '#f8fafc', padding: 12, borderRadius: 8, border: '1px solid #e2e8f0', marginTop: 10 }}>
-              <div style={{ fontSize: 12, color: '#64748b' }}>Identifiant de connexion :</div>
-              <div style={{ fontWeight: 600, color: '#0f172a', fontSize: 14 }}>{createdEmail}</div>
-            </div>
-
-            <div className="mgr-temp-pass-card">
-              <div>
-                <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>
-                  Mot de passe temporaire
-                </div>
-                <div className="mgr-temp-pass-val">{createdPassword}</div>
-              </div>
-              <button type="button" className="mgr-btn-copy" onClick={handleCopy}>
-                {copied ? 'Copié !' : 'Copier'}
-              </button>
-            </div>
-          </div>
-
-          <div className="mgr-modal-footer">
-            <button type="button" className="mgr-btn-submit" onClick={handleFinish}>
-              Terminer
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="mgr-modal-overlay" onClick={onClose}>
@@ -215,22 +123,6 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
             </div>
 
             <div className="mgr-form-group">
-              <label>Projet à assigner</label>
-              <select
-                value={form.projetId}
-                onChange={handleChange('projetId')}
-                disabled={loadingProjects}
-              >
-                <option value="">Sélectionner un projet</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code ? `[${p.code}] ` : ''}{p.nom}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="mgr-form-group">
               <label>Email professionnel <span className="required">*</span></label>
               <input
                 type="email"
@@ -252,20 +144,7 @@ export default function ManagerModal({ manager, onClose, onSaved }) {
               />
             </div>
 
-            {!isEdit && (
-              <div className="mgr-form-group">
-                <label>Mot de passe temporaire (optionnel)</label>
-                <input
-                  type="text"
-                  placeholder="Laisser vide pour générer automatiquement"
-                  value={form.motDePasse}
-                  onChange={handleChange('motDePasse')}
-                />
-                <span style={{ fontSize: 12, color: '#64748b' }}>
-                  S’il est vide, un mot de passe est généré et envoyé par e-mail avec les identifiants.
-                </span>
-              </div>
-            )}
+            {!isEdit && <p className="mgr-form-hint">Un email d’invitation permettra au manager de définir son mot de passe.</p>}
           </div>
 
           <div className="mgr-modal-footer">

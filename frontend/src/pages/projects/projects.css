@@ -244,6 +244,28 @@
   border: 1px solid #e2e8f0;
 }
 
+.projects-assignment-filters {
+  display: flex;
+  flex: 1 1 420px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.projects-assignment-filters select {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d7e1ee;
+  border-radius: 8px;
+  color: #17345d;
+  background: #fff;
+}
+
+@media (max-width: 760px) {
+  .projects-assignment-filters { flex-basis: 100%; flex-wrap: wrap; }
+  .projects-assignment-filters select { flex: 1 1 160px; }
+}
+
 .projects-search-box {
   position: relative;
   flex: 1;

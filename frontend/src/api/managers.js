@@ -25,9 +25,8 @@ export const toggleManagerStatus = (id, actif) =>
 /** Réinitialise le mot de passe */
 export const resetManagerPassword = (id) =>
   api.post(`/managers/${id}/reset-password`);
+export const resendManagerInvitation = (id) => api.post(`/managers/${id}/resend-invitation`);
+export const cancelManagerInvitation = (id) => api.delete(`/managers/${id}/invitation`);
 
 /** Supprime ou désactive un manager */
 export const deleteManager = (id) => api.delete(`/managers/${id}`);
-
-/** Liste des projets disponibles pour assignation */
-export const fetchAvailableProjects = () => api.get('/projects');

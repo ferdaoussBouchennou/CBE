@@ -33,6 +33,10 @@ public class Volet {
     @JoinColumn(name = "partenaire_id")
     private Utilisateur partenaire; // NULL if type == 'CLIENT'
 
+    /** Nullable key used to enforce one active partner volet per project while retaining closed history. */
+    @Column(name = "partenaire_actif_id")
+    private Long partenaireActifId;
+
     @Column(nullable = false, length = 20)
     @Builder.Default
     private String statut = "ACTIF"; // 'ACTIF', 'FERME'

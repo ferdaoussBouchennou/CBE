@@ -25,3 +25,5 @@ export const togglePartnerStatus = (id, actif) =>
 /** Réinitialise le mot de passe */
 export const resetPartnerPassword = (id) =>
   api.post(`/partners/${id}/reset-password`);
+export const resendPartnerInvitation = (id) => api.post(`/partners/${id}/resend-invitation`);
+export const cancelPartnerInvitation = (id) => api.delete(`/partners/${id}/invitation`);

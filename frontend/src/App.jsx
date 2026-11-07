@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Home from './pages/Home';
 import Login from './pages/Login';
+import SetPassword from './pages/SetPassword';
 import Register from './pages/Register';
 import AdminSpace from './pages/spaces/AdminSpace';
 import ManagerSpace from './pages/spaces/ManagerSpace';
@@ -43,6 +44,7 @@ function getPathForView(view) {
     case 'client_space': return '/client';
     case 'partenaire_space': return '/partenaire';
     case 'login': return '/login';
+    case 'set_password': return '/set-password';
     case 'register': return '/register';
     case 'home':
     default: return '/';
@@ -52,6 +54,7 @@ function getPathForView(view) {
 function getViewFromPath(path, user) {
   const cleanPath = path.toLowerCase().replace(/\/+$/, '') || '/';
   if (cleanPath === '/login') return 'login';
+  if (cleanPath === '/set-password') return 'set_password';
   if (cleanPath === '/register') return 'register';
   if (cleanPath === '/admin' || cleanPath === '/projets' || cleanPath === '/projects') return 'admin_space';
   if (cleanPath === '/managers') return 'admin_managers';
@@ -155,6 +158,9 @@ export default function App() {
             onRegister={() => navigateTo('register')}
           />
         );
+
+      case 'set_password':
+        return <SetPassword onLogin={handleLoginSuccess} onHome={() => navigateTo('home')} />;
 
       case 'register':
         return (

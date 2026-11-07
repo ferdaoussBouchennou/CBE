@@ -30,13 +30,4 @@ public class CreatePartnerRequest {
     @NotBlank(message = "La raison sociale ou nom de structure est obligatoire pour un partenaire")
     @Size(max = 255, message = "La raison sociale ne doit pas dépasser 255 caractères")
     private String raisonSociale;
-
-    /**
-     * Mot de passe temporaire optionnel.
-     * S'il n'est pas fourni, le système en génère un aléatoire sécurisé.
-     */
-    private String motDePasse;
-
-    /** Projet dont le volet partenaire sera assigné (optionnel). */
-    private Long projetId;
 }

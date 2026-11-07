@@ -16,11 +16,6 @@ const INITIAL_PARTNER_WORKFLOW = [
   { id: 4, nom: 'Approbation', validateur: 'Partenaire' }
 ];
 
-const FALLBACK_MANAGERS = [
-  { id: 1, nom: 'Sarah Amrani', email: 's.amrani@cbe.ma' },
-  { id: 2, nom: 'Yassine Karim', email: 'y.karim@cbe.ma' },
-  { id: 3, nom: 'Mehdi Larbi', email: 'm.larbi@cbe.ma' }
-];
 
 const CLIENT_VALIDATOR_OPTIONS = [
   { value: 'Entreprise', label: 'Entreprise' },
@@ -58,11 +53,7 @@ export default function NewProjectModal({
     const strictlyManagers = (availableManagers || []).filter(
       (m) => m.profil === 'MANAGER' || (m.profil !== 'ADMIN' && m.role !== 'ADMIN')
     );
-    if (strictlyManagers.length > 0) {
-      setManagersList(strictlyManagers);
-    } else {
-      setManagersList(FALLBACK_MANAGERS);
-    }
+    setManagersList(strictlyManagers);
   }, [availableManagers]);
 
   useEffect(() => {
@@ -81,7 +72,7 @@ export default function NewProjectModal({
       });
   }, [isOpen, nextCode]);
 
-  const displayManagers = managersList.length > 0 ? managersList : FALLBACK_MANAGERS;
+  const displayManagers = managersList;
 
   // Form State
   const [formData, setFormData] = useState({
@@ -93,7 +84,7 @@ export default function NewProjectModal({
     dateEcheance: '',
     clientId: clients.length > 0 ? String(clients[0].id) : '',
     clientNom: clients.length > 0 ? (clients[0].nomEntreprise || `${clients[0].prenom} ${clients[0].nom}`) : '',
-    selectedManagers: [displayManagers[0]?.nom || 'Sarah Amrani'],
+    selectedManagers: isManager && currentUser?.id ? [Number(currentUser.id)] : [],
     selectedPartners: []
   });
 
@@ -121,14 +112,14 @@ export default function NewProjectModal({
     }));
   };
 
-  const toggleManager = (managerNom) => {
+  const toggleManager = (managerId) => {
     setFormData((prev) => {
-      const exists = prev.selectedManagers.includes(managerNom);
+      const exists = prev.selectedManagers.includes(Number(managerId));
       return {
         ...prev,
         selectedManagers: exists
-          ? prev.selectedManagers.filter((m) => m !== managerNom)
-          : [...prev.selectedManagers, managerNom]
+          ? prev.selectedManagers.filter((m) => m !== Number(managerId))
+          : [...prev.selectedManagers, Number(managerId)]
       };
     });
   };
@@ -140,11 +131,10 @@ export default function NewProjectModal({
       setIsCreatingManager(true);
       const res = await api.post('/projects/managers', newManagerData);
       if (res.data) {
-        const createdNom = `${res.data.prenom} ${res.data.nom}`;
         setManagersList((prev) => [...prev, res.data]);
         setFormData((prev) => ({
           ...prev,
-          selectedManagers: [...prev.selectedManagers, createdNom]
+          selectedManagers: [...prev.selectedManagers, Number(res.data.id)]
         }));
         setShowAddManagerForm(false);
         setNewManagerData({ prenom: '', nom: '', email: '', password: 'Password123!' });
@@ -316,15 +306,6 @@ export default function NewProjectModal({
           });
         });
 
-        // Résolution du manager
-        let chosenManagerId = null;
-        if (isManager && currentUser?.id) {
-          chosenManagerId = currentUser.id;
-        } else if (formData.selectedManagers && formData.selectedManagers.length > 0) {
-          const mgr = displayManagers.find((m) => m.nom === formData.selectedManagers[0]);
-          if (mgr && mgr.id) chosenManagerId = mgr.id;
-        }
-
         const payload = {
           nom: formData.nom.trim(),
           code: formData.code?.trim() || undefined,
@@ -334,7 +315,7 @@ export default function NewProjectModal({
           dateFin: formData.dateEcheance || null,
           dateEcheance: formData.dateEcheance || null,
           clientId: Number(formData.clientId),
-          managerId: chosenManagerId,
+          managerIds: formData.selectedManagers,
           partnerIds: selectedPartnerIds,
           clientWorkflow: clientStepsPayload,
           partnerWorkflows: partnerWorkflowsPayload
@@ -553,16 +534,16 @@ export default function NewProjectModal({
               </div>
 
               {/* Managers assignés */}
-              <div className="prj-form-group">
+              {!isManager && <div className="prj-form-group">
                 <label>Managers assignés</label>
                 <div className="prj-managers-box">
                   {displayManagers.map((m) => {
-                    const isSelected = formData.selectedManagers.includes(m.nom);
+                    const isSelected = formData.selectedManagers.includes(Number(m.id));
                     return (
                       <div
                         key={m.id}
                         className={`prj-manager-row ${isSelected ? 'selected' : ''}`}
-                        onClick={() => toggleManager(m.nom)}
+                        onClick={() => toggleManager(m.id)}
                       >
                         <span className="prj-manager-name">{m.nom}</span>
                         {isSelected && (
@@ -647,7 +628,7 @@ export default function NewProjectModal({
                     </div>
                   </div>
                 )}
-              </div>
+              </div>}
 
               {/* Partenaires associés */}
               <div className="prj-form-group">

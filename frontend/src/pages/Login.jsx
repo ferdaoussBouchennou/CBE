@@ -11,6 +11,10 @@ export default function Login({ onLogin, onHome, onRegister }) {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotMessage, setForgotMessage] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -52,12 +56,15 @@ export default function Login({ onLogin, onHome, onRegister }) {
     }
   };
 
-  const handleForgotPassword = () => {
-    window.dispatchEvent(
-      new CustomEvent('cbe-demo-action', {
-        detail: "Lien de réinitialisation envoyé à votre adresse email."
-      })
-    );
+  const handleForgotPassword = async () => {
+    setForgotLoading(true);
+    setForgotMessage('');
+    try {
+      const { data } = await api.post('/auth/forgot-password', { email: forgotEmail.trim() });
+      setForgotMessage(data.message);
+    } catch {
+      setForgotMessage("Si un compte existe, un email vient d'être envoyé.");
+    } finally { setForgotLoading(false); }
   };
 
   const handleSupport = () => {
@@ -153,7 +160,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
 
           <div className="login-options">
 
-            <button type="button" onClick={handleForgotPassword}>
+            <button type="button" onClick={() => { setForgotEmail(email); setForgotOpen(true); }}>
               Mot de passe oublié ?
             </button>
           </div>
@@ -169,6 +176,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
             </button>
           </p>
         </form>
+        {forgotOpen && <div className="auth-dialog-backdrop" role="presentation" onClick={() => setForgotOpen(false)}><section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="forgot-title" onClick={(event) => event.stopPropagation()}><button type="button" className="auth-dialog-close" onClick={() => setForgotOpen(false)} aria-label="Fermer">×</button><h2 id="forgot-title">Mot de passe oublié ?</h2><p>Indiquez votre adresse email. Si un compte existe, vous recevrez un lien pour choisir un nouveau mot de passe.</p><label>Adresse email<input type="email" value={forgotEmail} onChange={(event) => setForgotEmail(event.target.value)} autoComplete="email" required /></label>{forgotMessage && <p role="status" className="auth-success">{forgotMessage}</p>}<button type="button" className="btn btn-primary" disabled={forgotLoading || !forgotEmail.trim()} onClick={handleForgotPassword}>{forgotLoading ? 'Envoi…' : 'Envoyer le lien'}</button></section></div>}
       </div>
     </div>
   );

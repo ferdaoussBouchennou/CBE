@@ -39,7 +39,7 @@ class ManagerServiceTest {
     private PasswordEncoder passwordEncoder;
 
     @Mock
-    private EmailService emailService;
+    private AccountInvitationService accountInvitationService;
 
     @Mock
     private JournalAuditService journalAuditService;
@@ -97,9 +97,13 @@ class ManagerServiceTest {
                 .build();
 
         when(utilisateurRepository.existsByEmail("sarah.amrani@cbe.ma")).thenReturn(false);
-        when(passwordEncoder.encode(any())).thenReturn("hashed_pass");
-        when(utilisateurRepository.save(any(Utilisateur.class))).thenReturn(manager);
+        when(utilisateurRepository.save(any(Utilisateur.class))).thenAnswer(call -> {
+            Utilisateur created = call.getArgument(0);
+            created.setId(manager.getId());
+            return created;
+        });
         when(projetRepository.findByManagerIdOrderByCreatedAtDesc(manager.getId())).thenReturn(Collections.emptyList());
+        when(accountInvitationService.sendInvitation(eq(admin), any(Utilisateur.class), eq("Manager"))).thenReturn(true);
 
         ManagerResponse resp = managerService.createManager(admin, req);
 
@@ -108,8 +112,10 @@ class ManagerServiceTest {
         assertEquals("Amrani", resp.getNom());
         assertEquals("sarah.amrani@cbe.ma", resp.getEmail());
         assertEquals("MANAGER", resp.getProfil());
-        assertNotNull(resp.getTempPassword());
-        verify(emailService).sendManagerCredentials(eq("sarah.amrani@cbe.ma"), any(), any(), eq("CBE Tech"));
+        assertFalse(resp.getActif());
+        assertTrue(resp.getMustChangePassword());
+        assertTrue(resp.getInvitationEnvoyee());
+        verify(accountInvitationService).sendInvitation(eq(admin), any(Utilisateur.class), eq("Manager"));
     }
 
     @Test
@@ -140,7 +146,7 @@ class ManagerServiceTest {
         assertEquals(1, result.size());
         assertEquals("Sarah", result.get(0).getPrenom());
         assertEquals(1, result.get(0).getNbProjets());
-        assertEquals("Invitation envoyée", result.get(0).getStatut());
+        assertEquals("Actif", result.get(0).getStatut());
     }
 
     @Test

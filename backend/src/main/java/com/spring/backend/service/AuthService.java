@@ -6,6 +6,7 @@ import com.spring.backend.dto.LoginRequest;
 import com.spring.backend.dto.RegisterRequest;
 import com.spring.backend.dto.UpdateProfileRequest;
 import com.spring.backend.dto.UserDto;
+import com.spring.backend.dto.auth.SetPasswordRequest;
 import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.EntrepriseRepository;
@@ -26,6 +27,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final JournalAuditService journalAuditService;
+    private final AccountInvitationService accountInvitationService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -98,12 +100,16 @@ public class AuthService {
         Utilisateur user = utilisateurRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Identifiants invalides (email ou mot de passe incorrect)."));
 
-        if (!passwordEncoder.matches(request.getMotDePasse(), user.getMotDePasseHash())) {
-            throw new IllegalArgumentException("Identifiants invalides (email ou mot de passe incorrect).");
+        if (!Boolean.TRUE.equals(user.getActif()) && Boolean.TRUE.equals(user.getMustChangePassword())) {
+            throw new IllegalStateException("Votre compte est invité. Ouvrez le lien reçu par email ou demandez un nouvel envoi.");
         }
 
         if (!Boolean.TRUE.equals(user.getActif())) {
-            throw new IllegalStateException("Ce compte est désactivé. Veuillez contacter le support.");
+            throw new IllegalStateException("Ce compte est désactivé. Veuillez contacter l'entreprise.");
+        }
+
+        if (user.getMotDePasseHash() == null || !passwordEncoder.matches(request.getMotDePasse(), user.getMotDePasseHash())) {
+            throw new IllegalArgumentException("Identifiants invalides (email ou mot de passe incorrect).");
         }
 
         user.setDerniereConnexion(LocalDateTime.now());
@@ -145,12 +151,38 @@ public class AuthService {
             throw new IllegalArgumentException("Mot de passe actuel incorrect.");
         }
         String nouveau = request.getNouveauMotDePasse() != null ? request.getNouveauMotDePasse() : "";
-        if (nouveau.length() < 8) {
-            throw new IllegalArgumentException("Le nouveau mot de passe doit contenir au moins 8 caractères.");
+        validatePassword(nouveau);
+        if (!nouveau.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$")) {
+            throw new IllegalArgumentException("Le mot de passe doit contenir une majuscule, une minuscule et un chiffre.");
         }
         user.setMotDePasseHash(passwordEncoder.encode(nouveau));
         user.setMustChangePassword(false);
+        user.setMdpTempExpireAt(null);
+        user.setSessionVersion((user.getSessionVersion() == null ? 0 : user.getSessionVersion()) + 1);
         utilisateurRepository.save(user);
+    }
+
+    @Transactional
+    public AuthResponse completePassword(SetPasswordRequest request) {
+        Utilisateur user = accountInvitationService.completePassword(request.getToken(), request.getNouveauMotDePasse(), request.getConfirmationMotDePasse());
+        return AuthResponse.builder().token(jwtService.generateToken(user)).user(toUserDto(user))
+                .message("Mot de passe défini avec succès.").build();
+    }
+
+    public AccountInvitationService.InvitationInfo getInvitationInfo(String token) {
+        return accountInvitationService.getInvitationInfo(token);
+    }
+
+    @Transactional
+    public void requestPasswordReset(String email) {
+        accountInvitationService.requestPasswordReset(email);
+    }
+
+    private void validatePassword(String password) {
+        if (password.length() < 8) throw new IllegalArgumentException("Le mot de passe doit contenir au moins 8 caractères.");
+        if (!password.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$")) {
+            throw new IllegalArgumentException("Le mot de passe doit contenir une majuscule, une minuscule et un chiffre.");
+        }
     }
 
     private Utilisateur loadUserFromToken(String token) {
@@ -161,8 +193,13 @@ public class AuthService {
             throw new IllegalArgumentException("Token invalide ou expiré.");
         }
         String email = jwtService.extractEmail(token);
-        return utilisateurRepository.findByEmail(email)
+        Utilisateur user = utilisateurRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur non trouvé."));
+        long currentVersion = user.getSessionVersion() == null ? 0 : user.getSessionVersion();
+        if (!Boolean.TRUE.equals(user.getActif()) || jwtService.extractSessionVersion(token) != currentVersion) {
+            throw new IllegalArgumentException("Session expirée. Veuillez vous reconnecter.");
+        }
+        return user;
     }
 
     private UserDto toUserDto(Utilisateur u) {

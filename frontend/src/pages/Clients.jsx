@@ -26,21 +26,10 @@ export default function Clients({ user, onLogout }) {
     nom: '',
     prenom: '',
     email: '',
-    telephone: '',
-    motDePasse: '',
-    projetId: ''
+    telephone: ''
   });
-  const [projects, setProjects] = useState([]);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  // Modal Temp Password Display
-  const [tempPasswordModal, setTempPasswordModal] = useState({
-    isOpen: false,
-    clientName: '',
-    tempPassword: ''
-  });
-  const [copied, setCopied] = useState(false);
 
   const menuRef = useRef(null);
 
@@ -62,9 +51,6 @@ export default function Clients({ user, onLogout }) {
 
   useEffect(() => {
     fetchClients();
-    api.get('/projects')
-      .then((res) => setProjects(Array.isArray(res.data) ? res.data : []))
-      .catch(() => {});
   }, []);
 
   // Close row menu on click outside
@@ -89,9 +75,7 @@ export default function Clients({ user, onLogout }) {
       nom: '',
       prenom: '',
       email: '',
-      telephone: '',
-      motDePasse: '',
-      projetId: ''
+      telephone: ''
     });
     setFormError('');
     setIsModalOpen(true);
@@ -105,9 +89,7 @@ export default function Clients({ user, onLogout }) {
       nom: client.nom || '',
       prenom: client.prenom || '',
       email: client.email || '',
-      telephone: client.telephone || '',
-      motDePasse: '',
-      projetId: ''
+      telephone: client.telephone || ''
     });
     setFormError('');
     setIsModalOpen(true);
@@ -164,24 +146,14 @@ export default function Clients({ user, onLogout }) {
           nom: formData.nom.trim(),
           prenom: formData.prenom.trim(),
           email: formData.email.trim(),
-          telephone: formData.telephone.trim(),
-          motDePasse: formData.motDePasse.trim() || undefined,
-          projetId: formData.projetId ? Number(formData.projetId) : null
+          telephone: formData.telephone.trim()
         };
         const res = await api.post('/clients', payload);
         handleCloseModal();
         fetchClients();
-        showToast(`Client "${res.data.raisonSociale}" créé avec succès.`);
-
-        // Si mot de passe temporaire généré, afficher modal dédiée
-        if (res.data.tempPassword) {
-          setTempPasswordModal({
-            isOpen: true,
-            clientName: `${res.data.prenom} ${res.data.nom} (${res.data.raisonSociale})`,
-            tempPassword: res.data.tempPassword
-          });
-          setCopied(false);
-        }
+        showToast(res.data.invitationEnvoyee
+          ? `Invitation envoyée à ${res.data.email}.`
+          : `Compte invité créé. L'email n'a pas pu être envoyé; vous pourrez renvoyer l'invitation.`);
       }
     } catch (err) {
       console.error('Erreur enregistrement client:', err);
@@ -215,29 +187,11 @@ export default function Clients({ user, onLogout }) {
     }
     try {
       const res = await api.post(`/clients/${client.id}/reset-password`);
-      showToast(`Mot de passe réinitialisé pour "${client.raisonSociale}".`);
-      if (res.data.tempPassword) {
-        setTempPasswordModal({
-          isOpen: true,
-          clientName: `${client.prenom} ${client.nom} (${client.raisonSociale})`,
-          tempPassword: res.data.tempPassword
-        });
-        setCopied(false);
-      }
+      showToast(res.data.invitationEnvoyee ? `Lien de réinitialisation envoyé à ${client.email}.` : 'Le lien a été créé, mais l’email n’a pas pu être envoyé.');
     } catch (err) {
       console.error('Erreur réinitialisation mot de passe:', err);
       const msg = err.response?.data?.error || 'Erreur lors de la réinitialisation.';
       showToast(msg);
-    }
-  };
-
-  // ── Copy Temp Password to Clipboard ─────────────────────────
-  const handleCopyPassword = () => {
-    if (tempPasswordModal.tempPassword) {
-      navigator.clipboard.writeText(tempPasswordModal.tempPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-      showToast('Mot de passe copié dans le presse-papier !');
     }
   };
 
@@ -475,16 +429,17 @@ export default function Clients({ user, onLogout }) {
 
                       {/* Portefeuille */}
                       <td>
-                        <span className="portfolio-cell">
-                          {`${client.nbProjets ?? 0} projet${(client.nbProjets ?? 0) > 1 ? 's' : ''}`}
-                        </span>
+                        <div className="portfolio-cell">
+                          <span>{`${client.nbProjets ?? 0} projet${(client.nbProjets ?? 0) > 1 ? 's' : ''}`}</span>
+                          {(client.projets || []).map((projet) => <small key={projet.projetId} title="Affectation gérée depuis le projet">{projet.code || projet.nom}</small>)}
+                        </div>
                       </td>
 
                       {/* Statut Pill */}
                       <td>
-                        <span className={`status-pill ${client.actif ? 'actif' : 'desactive'}`}>
+                        <span className={`status-pill ${client.actif ? 'actif' : client.statut === 'Invité' ? 'invitation' : 'desactive'}`}>
                           <span className="dot" />
-                          <span>{client.actif ? 'Actif' : 'Désactivé'}</span>
+                          <span>{client.statut || (client.actif ? 'Actif' : 'Désactivé')}</span>
                         </span>
                       </td>
 
@@ -524,8 +479,9 @@ export default function Clients({ user, onLogout }) {
                               onClick={() => handleResetPassword(client)}
                             >
                               <Icon name="lock" size={14} />
-                              <span>Réinitialiser mot de passe</span>
+                              <span>{client.statut === 'Invité' ? 'Renvoyer l’invitation' : 'Réinitialiser mot de passe'}</span>
                             </button>
+                            {client.statut === 'Invité' && <button className="dropdown-item" onClick={async () => { await api.delete(`/clients/${client.id}/invitation`); fetchClients(); }}><Icon name="close" size={14} /><span>Annuler l’invitation</span></button>}
                           </div>
                         )}
                       </td>
@@ -618,21 +574,6 @@ export default function Clients({ user, onLogout }) {
                   />
                 </div>
 
-                <div className="form-group">
-                  <label>Projet à assigner</label>
-                  <select
-                    value={formData.projetId}
-                    onChange={(e) => setFormData({ ...formData, projetId: e.target.value })}
-                  >
-                    <option value="">Sélectionner un projet</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.code ? `[${p.code}] ` : ''}{p.nom}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 {/* Téléphone */}
                 <div className="form-group">
                   <label>Numéro de téléphone</label>
@@ -644,21 +585,7 @@ export default function Clients({ user, onLogout }) {
                   />
                 </div>
 
-                {/* Mot de passe (création seulement) */}
-                {!editingClient && (
-                  <div className="form-group">
-                    <label>Mot de passe temporaire (optionnel)</label>
-                    <input
-                      type="text"
-                      placeholder="Laisser vide pour générer automatiquement"
-                      value={formData.motDePasse}
-                      onChange={(e) => setFormData({ ...formData, motDePasse: e.target.value })}
-                    />
-                    <span className="form-help">
-                      S’il est vide, un mot de passe est généré et envoyé par e-mail avec les identifiants.
-                    </span>
-                  </div>
-                )}
+                {!editingClient && <p className="form-help">Un email d’invitation permettra au client de définir son mot de passe.</p>}
               </div>
 
               <div className="modal-footer">
@@ -687,53 +614,6 @@ export default function Clients({ user, onLogout }) {
         </div>
       )}
 
-      {/* ── Modal Affichage Mot de Passe Temporaire ───────────── */}
-      {tempPasswordModal.isOpen && (
-        <div className="modal-overlay" onClick={() => setTempPasswordModal({ isOpen: false, clientName: '', tempPassword: '' })}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
-            <div className="modal-header">
-              <div className="modal-header-titles">
-                <div className="modal-eyebrow">ACCÈS CLIENT GÉNÉRÉ</div>
-                <h2>Mot de passe temporaire</h2>
-              </div>
-              <button
-                className="modal-close-btn"
-                onClick={() => setTempPasswordModal({ isOpen: false, clientName: '', tempPassword: '' })}
-              >
-                <Icon name="close" size={18} />
-              </button>
-            </div>
-
-            <div className="modal-body" style={{ gap: '16px' }}>
-              <p style={{ margin: 0, fontSize: '14px', color: '#334155' }}>
-                Un compte client a été configuré pour <strong>{tempPasswordModal.clientName}</strong>.
-                Un e-mail contenant ces identifiants a été envoyé.
-              </p>
-
-              <div className="temp-pwd-box">
-                <span className="temp-pwd-value">{tempPasswordModal.tempPassword}</span>
-                <button className="btn-copy-pwd" onClick={handleCopyPassword}>
-                  <Icon name={copied ? 'check' : 'file'} size={14} />
-                  <span>{copied ? 'Copié !' : 'Copier'}</span>
-                </button>
-              </div>
-
-              <div className="temp-pwd-notice">
-                ⚠️ <strong>Important (RG-07 &amp; RG-09) :</strong> Transmettez ce mot de passe temporaire au client. Il expirera dans 7 jours et le client devra obligatoirement le changer lors de sa première connexion.
-              </div>
-            </div>
-
-            <div className="modal-footer">
-              <button
-                className="btn-modal-submit"
-                onClick={() => setTempPasswordModal({ isOpen: false, clientName: '', tempPassword: '' })}
-              >
-                J'ai noté le mot de passe
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

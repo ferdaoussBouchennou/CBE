@@ -2,7 +2,6 @@
 // Modal de création / modification d'un partenaire
 import { useState, useEffect } from 'react';
 import { createPartner, updatePartner } from '../../api/partners';
-import { fetchAvailableProjects } from '../../api/managers';
 import Icon from '../../components/Icon';
 
 export default function PartnerModal({ partner, onClose, onSaved }) {
@@ -13,26 +12,11 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
     nom: '',
     prenom: '',
     telephone: '',
-    raisonSociale: '',
-    projetId: '',
-    motDePasse: ''
+    raisonSociale: ''
   });
-  const [projects, setProjects] = useState([]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
-  const [createdPassword, setCreatedPassword] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchAvailableProjects()
-      .then((res) => {
-        if (mounted && Array.isArray(res.data)) setProjects(res.data);
-      })
-      .catch(() => {});
-    return () => { mounted = false; };
-  }, []);
 
   useEffect(() => {
     if (isEdit && partner) {
@@ -41,9 +25,7 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
         nom:           partner.nom           || '',
         prenom:        partner.prenom        || '',
         telephone:     partner.telephone     || '',
-        raisonSociale: partner.raisonSociale || '',
-        projetId:      '',
-        motDePasse:    ''
+        raisonSociale: partner.raisonSociale || ''
       });
     }
   }, [partner, isEdit]);
@@ -77,19 +59,9 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
         onSaved(res.data, 'update');
         onClose();
       } else {
-        const payload = {
-          ...form,
-          projetId: form.projetId ? Number(form.projetId) : null,
-          motDePasse: form.motDePasse.trim() || undefined
-        };
-        const res = await createPartner(payload);
-        const saved = res.data;
-        if (saved.tempPassword) {
-          setCreatedPassword(saved.tempPassword);
-        } else {
-          onSaved(saved, 'create');
-          onClose();
-        }
+        const res = await createPartner(form);
+        onSaved(res.data, 'create');
+        onClose();
       }
     } catch (err) {
       const msg = err.response?.data?.error || err.message || 'Erreur inattendue';
@@ -98,58 +70,6 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
       setLoading(false);
     }
   };
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(createdPassword);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleFinish = () => {
-    onSaved(null, 'create');
-    onClose();
-  };
-
-  // ── Affichage du mot de passe après création ──────────────────
-  if (createdPassword) {
-    return (
-      <div className="modal-overlay" onClick={handleFinish}>
-        <div className="modal-card" onClick={e => e.stopPropagation()} style={{ maxWidth: 480 }}>
-          <div className="modal-header">
-            <div className="modal-header-titles">
-              <div className="modal-eyebrow">PARTENAIRE CRÉÉ</div>
-              <h2>Identifiants générés</h2>
-            </div>
-          </div>
-
-          <div className="modal-body">
-            <p style={{ margin: 0, fontSize: 14, color: '#334155' }}>
-              Le compte partenaire a été créé. Un e-mail contenant ces identifiants a été envoyé.
-            </p>
-
-            <div className="temp-pwd-box">
-              <span className="temp-pwd-value">{createdPassword}</span>
-              <button className="btn-copy-pwd" onClick={handleCopy}>
-                <Icon name={copied ? 'check' : 'file'} size={14} />
-                <span>{copied ? 'Copié !' : 'Copier'}</span>
-              </button>
-            </div>
-
-            <div className="temp-pwd-notice">
-              <strong>Important :</strong> Ce mot de passe expire dans 7 jours. Le partenaire
-              devra obligatoirement le modifier lors de sa première connexion.
-            </div>
-          </div>
-
-          <div className="modal-footer">
-            <button className="btn-modal-submit" onClick={handleFinish}>
-              Terminer
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   // ── Formulaire principal ──────────────────────────────────────
   return (
@@ -246,18 +166,6 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
               )}
             </div>
 
-            <div className="form-group">
-              <label>Projet à assigner</label>
-              <select value={form.projetId} onChange={handleChange('projetId')}>
-                <option value="">Sélectionner un projet</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code ? `[${p.code}] ` : ''}{p.nom}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             {/* Téléphone */}
             <div className="form-group">
               <label>Numéro de téléphone</label>
@@ -269,20 +177,7 @@ export default function PartnerModal({ partner, onClose, onSaved }) {
               />
             </div>
 
-            {!isEdit && (
-              <div className="form-group">
-                <label>Mot de passe temporaire (optionnel)</label>
-                <input
-                  type="text"
-                  placeholder="Laisser vide pour générer automatiquement"
-                  value={form.motDePasse}
-                  onChange={handleChange('motDePasse')}
-                />
-                <span className="form-help">
-                  S’il est vide, un mot de passe est généré et envoyé par e-mail avec les identifiants.
-                </span>
-              </div>
-            )}
+            {!isEdit && <p className="form-help">Un email d’invitation permettra au partenaire de définir son mot de passe.</p>}
           </div>
 
           {/* Footer */}

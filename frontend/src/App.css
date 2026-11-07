@@ -10,3 +10,20 @@
 .logo-text-fallback svg {
   overflow: visible;
 }
+/* Account invitation and recovery screens */
+.password-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin: -8px 0 4px; color: #64748b; font-size: 12px; }
+.password-rules span.valid { color: #15803d; }
+.password-strength { display: flex; gap: 5px; grid-column: 1 / -1; }
+.password-strength i { height: 4px; flex: 1; border-radius: 4px; background: #e2e8f0; }
+.password-strength i.level-1 { background: #ef4444; }
+.password-strength i.level-2 { background: #f59e0b; }
+.password-strength i.level-3 { background: #84cc16; }
+.password-strength i.level-4 { background: #16a34a; }
+.auth-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgb(15 23 42 / 55%); }
+.auth-dialog { position: relative; width: min(100%, 440px); padding: 28px; border-radius: 16px; background: #fff; box-shadow: 0 24px 70px rgb(15 23 42 / 25%); }
+.auth-dialog h2 { margin: 0 0 10px; }
+.auth-dialog p { color: #64748b; line-height: 1.55; }
+.auth-dialog label { display: grid; gap: 8px; margin: 18px 0; font-weight: 600; }
+.auth-dialog input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.auth-dialog-close { position: absolute; top: 10px; right: 12px; border: 0; background: transparent; font-size: 25px; cursor: pointer; }
+.auth-success { color: #166534 !important; }

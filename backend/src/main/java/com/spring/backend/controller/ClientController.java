@@ -149,7 +149,7 @@ public class ClientController {
 
     /**
      * 6. POST /api/clients/{id}/reset-password
-     * Réinitialiser le mot de passe temporaire d'un client (RG-09)
+     * Envoie un lien d'invitation ou de réinitialisation (sans transmettre de mot de passe).
      */
     @PostMapping("/{id}/reset-password")
     public ResponseEntity<?> resetClientPassword(
@@ -169,6 +169,22 @@ public class ClientController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur lors de la réinitialisation du mot de passe: " + e.getMessage()));
         }
+    }
+
+    @PostMapping("/{id}/resend-invitation")
+    public ResponseEntity<?> resendInvitation(@PathVariable Long id, @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try { return ResponseEntity.ok(clientService.resendInvitation(id, resolveUser(principal, authHeader))); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+        catch (IllegalStateException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
+    }
+
+    @DeleteMapping("/{id}/invitation")
+    public ResponseEntity<?> cancelInvitation(@PathVariable Long id, @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try { clientService.cancelInvitation(id, resolveUser(principal, authHeader)); return ResponseEntity.ok(Map.of("message", "Invitation annulée.")); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+        catch (IllegalStateException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
     }
 
     /**

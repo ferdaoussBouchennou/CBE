@@ -4,7 +4,7 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
-import { getMeetingEndDate, isMeetingPlanned } from '../../utils/meetings';
+import { getMeetingEndDate, isMeetingPlanned, parseMeetingDate } from '../../utils/meetings';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import './ProjectDetail.css';
 
@@ -81,16 +81,28 @@ function isEndSlotDisabled(endSlotTime, startDateStr, endDateStr, startTime) {
   return false;
 }
 
-function formatYmd(d) {
+function formatYmd(d, timeZone) {
   if (!d) return '';
+  if (timeZone) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(d).map((part) => [part.type, part.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function formatHhMm(d) {
+function formatHhMm(d, timeZone) {
   if (!d) return '';
+  if (timeZone) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+      timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).formatToParts(d).map((part) => [part.type, part.value]));
+    return `${parts.hour}:${parts.minute}`;
+  }
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
@@ -113,6 +125,7 @@ export default function ProjectDetailPage({
   const isClient = userRole === 'CLIENT';
   const isPartenaire = userRole === 'PARTENAIRE';
   const isEntreprise = ['ENTREPRISE', 'ADMIN', 'MANAGER'].includes(userRole) || ['ADMIN', 'MANAGER'].includes(userProfil);
+  const isAdminUser = userRole === 'ENTREPRISE' && userProfil === 'ADMIN';
 
   function canUserValidate(step) {
     if (!step) return false;
@@ -147,6 +160,12 @@ export default function ProjectDetailPage({
   const [newSujetRole, setNewSujetRole] = useState('CLIENT');
   const [isSubmittingSujet, setIsSubmittingSujet] = useState(false);
   const [isUpdatingProjectStatus, setIsUpdatingProjectStatus] = useState(false);
+  const [availableManagers, setAvailableManagers] = useState([]);
+  const [availablePartners, setAvailablePartners] = useState([]);
+  const [assignmentManagerIds, setAssignmentManagerIds] = useState([]);
+  const [assignmentPartnerIds, setAssignmentPartnerIds] = useState([]);
+  const [isUpdatingAssignments, setIsUpdatingAssignments] = useState(false);
+  const [assignmentMessage, setAssignmentMessage] = useState('');
 
 
   // Meetings state
@@ -294,16 +313,16 @@ export default function ProjectDetailPage({
   const handleOpenEditMeeting = (m) => {
     setEditingMeetingId(m.id);
     setDateTimeWarning('');
-    const dDebut = m.dateDebut ? new Date(m.dateDebut) : null;
-    const dFin = m.dateFin ? new Date(m.dateFin) : null;
+    const dDebut = m.dateDebut ? parseMeetingDate(m.dateDebut, m.timeZone) : null;
+    const dFin = m.dateFin ? parseMeetingDate(m.dateFin, m.timeZone) : null;
 
     const isOngoing = dDebut && dDebut <= new Date();
     setIsMeetingOngoing(Boolean(isOngoing));
 
-    const startDateStr = dDebut ? formatYmd(dDebut) : '';
-    const startTimeStr = dDebut ? formatHhMm(dDebut) : '';
-    const endDateStr = dFin ? formatYmd(dFin) : '';
-    const endTimeStr = dFin ? formatHhMm(dFin) : '';
+    const startDateStr = dDebut ? formatYmd(dDebut, m.timeZone) : '';
+    const startTimeStr = dDebut ? formatHhMm(dDebut, m.timeZone) : '';
+    const endDateStr = dFin ? formatYmd(dFin, m.timeZone) : '';
+    const endTimeStr = dFin ? formatHhMm(dFin, m.timeZone) : '';
 
     setNewMeetingData({
       voletId: m.voletId || '',
@@ -503,7 +522,7 @@ export default function ProjectDetailPage({
 
   const voletsPartenaire = useMemo(() => {
     if (!project?.volets) return [];
-    return project.volets.filter((v) => v.type === 'PARTENAIRE');
+    return project.volets.filter((v) => v.type === 'PARTENAIRE' && (v.statut || '').toUpperCase() === 'ACTIF');
   }, [project]);
 
   // Current active volet based on tab
@@ -673,6 +692,17 @@ export default function ProjectDetailPage({
     return false;
   }, [selectedSujet, selectedIsClosed, isProjectLocked, isEntreprise, isClient, isPartenaire, activeVolet]);
 
+  useEffect(() => {
+    if (!isAdminUser || !project?.id) return;
+    api.get('/projects/managers', { params: { projectId: project.id, includeInactive: true } }).then((res) => setAvailableManagers(Array.isArray(res.data) ? res.data : [])).catch(() => setAvailableManagers([]));
+    api.get('/partners', { params: { assignable: true } }).then((res) => setAvailablePartners(Array.isArray(res.data) ? res.data : [])).catch(() => setAvailablePartners([]));
+  }, [isAdminUser, project?.id]);
+
+  useEffect(() => {
+    setAssignmentManagerIds((project?.managerIds || (project?.managerId ? [project.managerId] : [])).map(Number));
+    setAssignmentPartnerIds((project?.volets || []).filter((v) => v.type === 'PARTENAIRE' && v.statut === 'ACTIF').map((v) => Number(v.partenaireId)));
+  }, [project?.id, project?.managerIds, project?.managerId, project?.volets]);
+
   if (loading && !project) {
     return (
       <div className="prj-detail-page">
@@ -699,7 +729,38 @@ export default function ProjectDetailPage({
 
   const initialLetter = (project.nom?.[0] || 'P').toUpperCase();
   const clientName = project.clientNom || project.clientEntreprise || 'Client CBE';
-  const managerName = project.managerNom || 'Sarah Amrani';
+  const managerNames = project.managers?.length ? project.managers : (project.managerNom ? [project.managerNom] : []);
+  const managerName = managerNames.join(', ') || 'Aucun manager assigné';
+
+  const saveAssignments = async () => {
+    setIsUpdatingAssignments(true);
+    setAssignmentMessage('');
+    try {
+      const res = await api.put(`/projects/${project.id}/assignments`, {
+        managerIds: [...new Set(assignmentManagerIds)],
+        partnerIds: [...new Set(assignmentPartnerIds)]
+      });
+      setProject(res.data);
+      onProjectUpdated?.(res.data);
+      if (activeTab.startsWith('volet-partenaire')) {
+        const selectedId = activeTab.startsWith('volet-partenaire-')
+          ? Number(activeTab.replace('volet-partenaire-', ''))
+          : null;
+        const activePartnerVolets = (res.data.volets || []).filter((volet) =>
+          volet.type === 'PARTENAIRE' && (volet.statut || '').toUpperCase() === 'ACTIF'
+        );
+        const selectedStillActive = selectedId
+          ? activePartnerVolets.some((volet) => Number(volet.id) === selectedId)
+          : activePartnerVolets.length > 0;
+        if (!selectedStillActive) setActiveTab('overview');
+      }
+      setAssignmentMessage('Les affectations ont été mises à jour.');
+    } catch (err) {
+      setAssignmentMessage(err.response?.data?.error || 'Impossible de mettre à jour les affectations.');
+    } finally {
+      setIsUpdatingAssignments(false);
+    }
+  };
 
   return (
     <div className="prj-detail-page">
@@ -744,6 +805,35 @@ export default function ProjectDetailPage({
 
       </div>
 
+      {isAdminUser && <details className="prj-assignment-editor">
+        <summary>Gérer les managers et partenaires</summary>
+        <div className="prj-assignment-editor-grid">
+          <section>
+            <h3>Managers assignés</h3>
+            {availableManagers.map((manager) => <label key={manager.id}>
+              <input type="checkbox" disabled={!manager.actif && !assignmentManagerIds.includes(Number(manager.id))} checked={assignmentManagerIds.includes(Number(manager.id))}
+                onChange={(e) => setAssignmentManagerIds((ids) => e.target.checked ? [...ids, Number(manager.id)] : ids.filter((id) => id !== Number(manager.id)))} />
+              {manager.nom}
+            </label>)}
+            {!availableManagers.length && <small>Aucun manager actif disponible.</small>}
+          </section>
+          <section>
+            <h3>Partenaires du projet</h3>
+            {availablePartners.map((partner) => <label key={partner.id}>
+              <input type="checkbox" checked={assignmentPartnerIds.includes(Number(partner.id))}
+                onChange={(e) => setAssignmentPartnerIds((ids) => e.target.checked ? [...ids, Number(partner.id)] : ids.filter((id) => id !== Number(partner.id)))} />
+              {partner.raisonSociale || `${partner.prenom} ${partner.nom}`}
+            </label>)}
+            {!availablePartners.length && <small>Aucun partenaire disponible.</small>}
+          </section>
+        </div>
+        <p>Le client reste inchangé. Retirer un partenaire ferme son volet et conserve son historique ; le réassocier rouvre ce volet.</p>
+        <button type="button" onClick={saveAssignments} disabled={isUpdatingAssignments}>
+          {isUpdatingAssignments ? 'Enregistrement…' : 'Enregistrer les affectations'}
+        </button>
+        {assignmentMessage && <span role="status">{assignmentMessage}</span>}
+      </details>}
+
       {/* ── Navigation Tabs ────────────────────────────────────── */}
       <nav className="prj-detail-nav-tabs">
         <button
@@ -777,17 +867,7 @@ export default function ProjectDetailPage({
               {currentUser?.role === 'PARTENAIRE' ? 'Votre Volet Partenaire' : 'Volet Partenaire'}
             </button>
           ))
-        ) : (
-          currentUser?.role !== 'CLIENT' && (
-            <button
-              type="button"
-              className={`prj-detail-tab-btn ${activeTab === 'volet-partenaire' ? 'active' : ''}`}
-              onClick={() => setActiveTab('volet-partenaire')}
-            >
-              Volet Partenaire
-            </button>
-          )
-        )}
+        ) : null}
 
         <button
           type="button"
