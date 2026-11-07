@@ -207,6 +207,14 @@
   border-bottom: 1px solid #f8fafc;
 }
 
+.client-notif-item.unread {
+  background: #f0f9ff;
+}
+
+.client-notif-item.read {
+  opacity: .78;
+}
+
 .client-notif-item:hover {
   background: #f8fafc;
 }

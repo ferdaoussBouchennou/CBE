@@ -141,7 +141,7 @@ public class NotificationService {
 
             for (Tache t : tacheRepository.findByAuteurIdOrderByCreatedAtDesc(currentUser.getId())) {
                 if (t.getUpdatedAt() == null || t.getCreatedAt() == null
-                        || !t.getUpdatedAt().isAfter(t.getCreatedAt())) continue;
+                        || !t.getUpdatedAt().isAfter(t.getCreatedAt().plusSeconds(1))) continue;
                 items.add(NotificationResponse.builder()
                         .id("tache-statut-" + t.getId())
                         .type("TACHE")
@@ -154,17 +154,32 @@ public class NotificationService {
         }
 
         // Tâches assignées à l'utilisateur (client du volet client, partenaire du volet
-        // partenaire) : notification à l'assignation tant que la tâche n'est pas terminée.
+        // partenaire) : notifier l'assignation puis les changements de statut, y compris
+        // le passage à TERMINEE. Un volet fermé ne produit plus d'alerte dans cet espace.
         for (Tache t : tacheRepository.findByResponsableIdOrderByCreatedAtDesc(currentUser.getId())) {
-            if ("TERMINEE".equalsIgnoreCase(t.getStatut())) continue;
-            items.add(NotificationResponse.builder()
-                    .id("tache-" + t.getId())
-                    .type("TACHE")
-                    .titre(t.getTitre())
-                    .message("Une tâche vous a été assignée.")
-                    .date(t.getCreatedAt())
-                    .projetId(t.getProjet() != null ? t.getProjet().getId() : null)
-                    .build());
+            if (!isTaskVisibleInUserSpace(t, currentUser)) continue;
+
+            boolean statutModifie = t.getCreatedAt() != null && t.getUpdatedAt() != null
+                    && t.getUpdatedAt().isAfter(t.getCreatedAt().plusSeconds(1));
+            if (statutModifie) {
+                items.add(NotificationResponse.builder()
+                        .id("tache-statut-" + t.getId())
+                        .type("TACHE")
+                        .titre(t.getTitre())
+                        .message("Le statut de votre tâche a été mis à jour : " + t.getStatut() + ".")
+                        .date(t.getUpdatedAt())
+                        .projetId(t.getProjet() != null ? t.getProjet().getId() : null)
+                        .build());
+            } else if (!"TERMINEE".equalsIgnoreCase(t.getStatut())) {
+                items.add(NotificationResponse.builder()
+                        .id("tache-" + t.getId())
+                        .type("TACHE")
+                        .titre(t.getTitre())
+                        .message("Une tâche vous a été assignée.")
+                        .date(t.getCreatedAt())
+                        .projetId(t.getProjet() != null ? t.getProjet().getId() : null)
+                        .build());
+            }
         }
 
         Set<String> lues = luMarquageRepository.findByUtilisateurId(currentUser.getId())
@@ -175,6 +190,26 @@ public class NotificationService {
 
         items.sort(Comparator.comparing(NotificationResponse::getDate, Comparator.nullsLast(Comparator.reverseOrder())));
         return items;
+    }
+
+    private boolean isTaskVisibleInUserSpace(Tache task, Utilisateur user) {
+        if (task == null || user == null || task.getProjet() == null || task.getVolet() == null) return false;
+        Volet volet = task.getVolet();
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) return false;
+
+        String role = user.getRole() == null ? "" : user.getRole().toUpperCase();
+        if ("CLIENT".equals(role)) {
+            return "CLIENT".equalsIgnoreCase(volet.getType())
+                    && task.getProjet().getClient() != null
+                    && task.getProjet().getClient().getId().equals(user.getId());
+        }
+        if ("PARTENAIRE".equals(role)) {
+            return "PARTENAIRE".equalsIgnoreCase(volet.getType())
+                    && volet.getPartenaire() != null
+                    && volet.getPartenaire().getId().equals(user.getId());
+        }
+        return task.getProjet().getEntreprise() != null && user.getEntreprise() != null
+                && task.getProjet().getEntreprise().getId().equals(user.getEntreprise().getId());
     }
 
     private void addReunionNotifications(Reunion r, Utilisateur currentUser, List<NotificationResponse> items) {

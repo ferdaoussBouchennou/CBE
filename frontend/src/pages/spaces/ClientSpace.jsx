@@ -393,6 +393,14 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   const openNotification = (n) => {
     setNotifOpen(false);
+    if (!n.lu) {
+      api.patch(`/notifications/${encodeURIComponent(n.id)}/lu`)
+        .then(() => setNotifications((current) => current.map((item) =>
+          item.id === n.id ? { ...item, lu: true } : item
+        )))
+        .catch((err) => console.error('Erreur lors du marquage de la notification:', err));
+    }
+
     if (n.type === 'DEMANDE') {
       setActiveTab('demandes');
       return;
@@ -404,6 +412,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     if (n.type === 'ETAPE' && n.projetId) {
       const found = projects.find((p) => p.id === n.projetId);
       if (found) openProject(found);
+      else setActiveTab('projets');
+      return;
+    }
+    if (n.type === 'TACHE' && n.projetId) {
+      const found = projects.find((p) => String(p.id) === String(n.projetId));
+      if (found) openProject(found, 'taches');
       else setActiveTab('projets');
     }
   };
@@ -647,7 +661,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 onClick={() => setNotifOpen((prev) => !prev)}
               >
                 <Icon name="bell" size={18} />
-                {notifications.length > 0 && <span className="client-notif-dot" />}
+                {notifications.some((notification) => !notification.lu) && <span className="client-notif-dot" />}
               </button>
               {notifOpen && (
                 <div className="client-notif-panel">
@@ -659,7 +673,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       <button
                         key={n.id}
                         type="button"
-                        className="client-notif-item"
+                        className={`client-notif-item ${n.lu ? 'read' : 'unread'}`}
                         onClick={() => openNotification(n)}
                       >
                         <strong>{n.titre}</strong>
