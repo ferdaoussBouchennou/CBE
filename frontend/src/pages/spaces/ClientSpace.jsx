@@ -87,9 +87,17 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedProjectTab, setSelectedProjectTab] = useState('avancement');
   const [ajoutOrigin, setAjoutOrigin] = useState('projets');
   const [notifOpen, setNotifOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const notify = useCallback((message, type = 'error') => setToast({ message, type }), []);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   // Filters & View mode
   const [search, setSearch] = useState('');
@@ -262,7 +270,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const handleCreateMeeting = async (e) => {
     e.preventDefault();
     if (!newMeetingData.titre.trim() || !newMeetingData.projetId || !newMeetingData.dateDebut) {
-      alert('Veuillez renseigner le projet, le titre et la date.');
+      notify('Veuillez renseigner le projet, le titre et la date.');
       return;
     }
     try {
@@ -284,7 +292,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       await fetchNotifications();
     } catch (err) {
       console.error('Erreur planification réunion:', err);
-      alert(err.response?.data?.error || 'Erreur lors de la planification.');
+      notify(err.response?.data?.error || 'Erreur lors de la planification.');
     } finally {
       setSubmittingMeeting(false);
     }
@@ -321,7 +329,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       await fetchNotifications();
       return true;
     } catch (err) {
-      alert(err.response?.data?.error || 'Impossible d’enregistrer votre réponse.');
+      notify(err.response?.data?.error || 'Impossible d’enregistrer votre réponse.');
       return false;
     }
   };
@@ -338,7 +346,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch {
-      alert('Erreur lors du téléchargement.');
+      notify('Erreur lors du téléchargement.');
     }
   };
 
@@ -355,7 +363,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       if (onUserUpdated) onUserUpdated({ ...user, ...res.data });
       setSettingsMessage('Profil mis à jour.');
     } catch (err) {
-      alert(err.response?.data?.error || 'Impossible de mettre à jour le profil.');
+      notify(err.response?.data?.error || 'Impossible de mettre à jour le profil.');
     } finally {
       setSavingProfile(false);
     }
@@ -364,7 +372,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (passwordData.nouveauMotDePasse !== passwordData.confirmation) {
-      alert('La confirmation ne correspond pas au nouveau mot de passe.');
+      notify('La confirmation ne correspond pas au nouveau mot de passe.');
       return;
     }
     try {
@@ -377,7 +385,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       setPasswordData({ motDePasseActuel: '', nouveauMotDePasse: '', confirmation: '' });
       setSettingsMessage('Mot de passe mis à jour.');
     } catch (err) {
-      alert(err.response?.data?.error || 'Impossible de changer le mot de passe.');
+      notify(err.response?.data?.error || 'Impossible de changer le mot de passe.');
     } finally {
       setSavingPassword(false);
     }
@@ -395,7 +403,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     }
     if (n.type === 'ETAPE' && n.projetId) {
       const found = projects.find((p) => p.id === n.projetId);
-      if (found) setSelectedProject(found);
+      if (found) openProject(found);
       else setActiveTab('projets');
     }
   };
@@ -548,11 +556,18 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   function getDemandeStatus(statut) {
     const s = (statut || '').toUpperCase();
     if (s === 'CONVERTIE' || s === 'CONVERTIE_EN_PROJET') return { cls: 'acceptee', label: 'Convertie en projet' };
+    if (s === 'CONVERTIE_EN_TACHE') return { cls: 'acceptee', label: 'Convertie en tâche' };
     if (s === 'ACCEPTEE') return { cls: 'acceptee', label: 'Acceptée' };
     if (s === 'REFUSEE') return { cls: 'refusee', label: 'Refusée' };
     if (s === 'REUNION_PLANIFIEE' || s === 'REUNION_FIXEE') return { cls: 'attente', label: 'Réunion planifiée' };
     return { cls: 'attente', label: 'En attente' };
   }
+
+  // Ouvre le détail d'un projet sur un onglet donné (avancement par défaut)
+  const openProject = (project, tab = 'avancement') => {
+    setSelectedProjectTab(tab);
+    setSelectedProject(project);
+  };
 
   return (
     <div className="client-space-layout">
@@ -705,6 +720,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
             <ClientProjectDetail
               project={selectedProject}
               currentUser={user}
+              initialTab={selectedProjectTab}
               onBack={() => {
                 setSelectedProject(null);
                 fetchClientProjects();
@@ -816,7 +832,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           <div
                             key={p.id}
                             className="client-project-figma-card"
-                            onClick={() => setSelectedProject(p)}
+                            onClick={() => openProject(p)}
                           >
                             <div className="client-prj-card-top">
                               <div className="client-prj-card-initial" style={{ backgroundColor: av.bg, color: av.color }}>
@@ -1249,6 +1265,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           <option value="REUNION_PLANIFIEE">Réunion planifiée</option>
                           <option value="REFUSEE">Refusée</option>
                           <option value="CONVERTIE_EN_PROJET">Convertie en projet</option>
+                          <option value="CONVERTIE_EN_TACHE">Convertie en tâche</option>
                         </select>
                       </div>
 
@@ -1273,6 +1290,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                             const st = getDemandeStatus(d.statut);
                             const statut = (d.statut || '').toUpperCase();
                             const isConvertie = statut === 'CONVERTIE' || statut === 'CONVERTIE_EN_PROJET';
+                            const isConvertieTache = statut === 'CONVERTIE_EN_TACHE';
                             const expanded = expandedDemandeId === d.id;
                             return (
                               <div key={d.id} className="client-demande-card">
@@ -1301,6 +1319,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                           <strong>Projet créé :</strong> {d.projetCreeCode ? `[${d.projetCreeCode}] ` : ''}{d.projetCreeNom}
                                         </p>
                                       )}
+                                      {isConvertieTache && (
+                                        <p className="client-demande-desc">
+                                          <strong>Tâche créée :</strong> {d.tacheCreeeTitre || 'Tâche du projet'}
+                                          {d.projetNom ? ` · Projet ${d.projetCode ? `[${d.projetCode}] ` : ''}${d.projetNom}` : ''}
+                                        </p>
+                                      )}
                                     </>
                                   )}
                                 </div>
@@ -1318,13 +1342,26 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                     <button
                                       type="button"
                                       className="client-btn-filter"
-                                      onClick={() => setSelectedProject({
+                                      onClick={() => openProject({
                                         id: d.projetCreeId,
                                         nom: d.projetCreeNom,
                                         code: d.projetCreeCode,
                                       })}
                                     >
                                       Voir le projet
+                                    </button>
+                                  )}
+                                  {isConvertieTache && d.projetId && (
+                                    <button
+                                      type="button"
+                                      className="client-btn-filter"
+                                      onClick={() => openProject({
+                                        id: d.projetId,
+                                        nom: d.projetNom,
+                                        code: d.projetCode,
+                                      }, 'taches')}
+                                    >
+                                      Voir les tâches
                                     </button>
                                   )}
                                 </div>
@@ -1511,7 +1548,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                               <div
                                 key={p.id}
                                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', border: '1px solid #f1f5f9', borderRadius: '8px', cursor: 'pointer' }}
-                                onClick={() => setSelectedProject(p)}
+                                onClick={() => openProject(p)}
                               >
                                 <div>
                                   <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>{p.nom}</strong>
@@ -1798,6 +1835,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               </div>
             </form>
           </div>
+        </div>
+      )}
+      {toast && (
+        <div className={`client-toast ${toast.type}`} role="status" aria-live="polite">
+          <Icon name={toast.type === 'success' ? 'checkCircle' : 'alertCircle'} size={16} />
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ export default function DocumentsTab({
   isClosed,
   onUploadDoc,
   onDownloadDoc,
+  onError,
 }) {
   const [fileToUpload, setFileToUpload] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -20,7 +21,7 @@ export default function DocumentsTab({
       await onUploadDoc(fileToUpload);
       setFileToUpload(null);
     } catch (err) {
-      alert('Erreur lors du téléversement du document.');
+      onError?.(err?.response?.data?.error || 'Erreur lors du téléversement du document.');
     } finally {
       setUploading(false);
     }

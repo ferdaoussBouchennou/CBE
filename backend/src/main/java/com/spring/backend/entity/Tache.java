@@ -37,7 +37,7 @@ public class Tache {
 
     @Column(nullable = false, length = 50)
     @Builder.Default
-    private String statut = "A_FAIRE"; // A_FAIRE, EN_COURS, TERMINEE
+    private String statut = "A_FAIRE"; // A_FAIRE, EN_COURS, EN_ATTENTE_VALIDATION, TERMINEE
 
     @Column(nullable = false, length = 50)
     @Builder.Default

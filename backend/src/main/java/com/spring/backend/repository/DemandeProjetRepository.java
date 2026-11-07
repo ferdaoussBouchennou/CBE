@@ -14,5 +14,7 @@ public interface DemandeProjetRepository extends JpaRepository<DemandeProjet, Lo
 
     List<DemandeProjet> findByClientIdOrderByCreatedAtDesc(Long clientId);
 
+    List<DemandeProjet> findByProjetIdAndEntrepriseIdOrderByCreatedAtDesc(Long projetId, Long entrepriseId);
+
     Optional<DemandeProjet> findByIdAndEntrepriseId(Long id, Long entrepriseId);
 }

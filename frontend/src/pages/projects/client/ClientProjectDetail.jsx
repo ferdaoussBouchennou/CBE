@@ -1,5 +1,5 @@
 // src/pages/projects/client/ClientProjectDetail.jsx
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import api from '../../../api/axios';
 import Icon from '../../../components/Icon';
 import AvancementTab from './AvancementTab';
@@ -15,11 +15,12 @@ export default function ClientProjectDetail({
   onBack,
   onProjectUpdated,
   onEvolutionCreated,
+  initialTab = 'avancement',
 }) {
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('avancement'); // avancement | taches | reunions | messages | documents
+  const [activeTab, setActiveTab] = useState(initialTab); // avancement | taches | reunions | messages | documents
 
   // Decision Modal
   const [isDecisionModalOpen, setIsDecisionModalOpen] = useState(false);
@@ -47,10 +48,31 @@ export default function ClientProjectDetail({
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
 
+  // Toast (retour d'action : erreurs et confirmations)
+  const [toast, setToast] = useState(null); // { type: 'error' | 'success', message: string }
+
+  const showToast = useCallback((message, type = 'error') => {
+    setToast({ type, message });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const effectiveProjectId = initialProject?.id || propProjectId;
   const clientVoletId = useMemo(() =>
     (project?.volets || []).find((volet) => volet.type === 'CLIENT')?.id || null,
   [project?.volets]);
+
+  // `onProjectUpdated` est conservé dans une ref pour ne pas casser la stabilité
+  // de `fetchProjectDetails` (sinon le parent se re-rend, la callback change et
+  // l'effet de chargement se redéclenche en boucle).
+  const onProjectUpdatedRef = useRef(onProjectUpdated);
+  useEffect(() => {
+    onProjectUpdatedRef.current = onProjectUpdated;
+  }, [onProjectUpdated]);
 
   // 1. Fetch full project
   const fetchProjectDetails = useCallback(async () => {
@@ -60,17 +82,15 @@ export default function ClientProjectDetail({
       const res = await api.get(`/projects/${effectiveProjectId}`);
       if (res.data) {
         setProject(res.data);
-        if (onProjectUpdated) onProjectUpdated(res.data);
+        if (onProjectUpdatedRef.current) onProjectUpdatedRef.current(res.data);
       }
     } catch (err) {
       console.error('Erreur chargement projet client:', err);
-      if (!initialProject) {
-        setError(err.response?.data?.error || 'Impossible de charger le projet.');
-      }
+      setError(err.response?.data?.error || 'Impossible de charger le projet.');
     } finally {
       setLoading(false);
     }
-  }, [effectiveProjectId, initialProject, onProjectUpdated]);
+  }, [effectiveProjectId]);
 
   useEffect(() => {
     fetchProjectDetails();
@@ -162,7 +182,7 @@ export default function ClientProjectDetail({
   const handleSubmitDecision = async () => {
     if (!selectedStepForDecision) return;
     if ((decisionAction === 'REFUSER' || decisionAction === 'REJETER') && !decisionComment.trim()) {
-      alert('Un motif est obligatoire pour refuser une étape.');
+      showToast('Un motif est obligatoire pour refuser une étape.');
       return;
     }
     try {
@@ -175,7 +195,7 @@ export default function ClientProjectDetail({
       setSelectedStepForDecision(null);
       await fetchProjectDetails();
     } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de la décision sur l’étape.');
+      showToast(err.response?.data?.error || 'Erreur lors de la décision sur l’étape.');
     } finally {
       setIsSubmittingDecision(false);
     }
@@ -224,13 +244,33 @@ export default function ClientProjectDetail({
     }
   };
 
-  // Tâche : Changement statut
-  const handleUpdateTaskStatus = async (taskId, newStatus) => {
+  // Tâche : Changement statut (mise à jour optimiste + retour arrière si échec)
+  const applyTaskStatusLocally = useCallback((taskId, statut) => {
+    setProject((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        volets: (prev.volets || []).map((volet) => ({
+          ...volet,
+          taches: (volet.taches || []).map((t) =>
+            t.id === taskId ? { ...t, statut } : t
+          ),
+        })),
+      };
+    });
+  }, []);
+
+  const handleUpdateTaskStatus = async (taskId, newStatus, previousStatus) => {
+    applyTaskStatusLocally(taskId, newStatus);
     try {
       await api.patch(`/projects/tasks/${taskId}/status`, { statut: newStatus });
       await fetchProjectDetails();
     } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors de la mise à jour du statut.');
+      // L'API a refusé : on revient à l'ancien statut et on informe l'utilisateur.
+      applyTaskStatusLocally(taskId, previousStatus);
+      showToast(
+        err.response?.data?.error || 'Erreur lors de la mise à jour du statut.'
+      );
     }
   };
 
@@ -259,9 +299,9 @@ export default function ClientProjectDetail({
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       await fetchDocuments();
-      alert('Fichier attaché avec succès à la tâche.');
+      showToast('Fichier attaché avec succès à la tâche.', 'success');
     } catch (err) {
-      alert('Erreur lors du dépôt du fichier sur la tâche.');
+      showToast('Erreur lors du dépôt du fichier sur la tâche.');
     }
   };
 
@@ -272,7 +312,7 @@ export default function ClientProjectDetail({
       await fetchMeetings();
       return true;
     } catch (err) {
-      alert(err.response?.data?.error || 'Impossible d’enregistrer votre réponse.');
+      showToast(err.response?.data?.error || 'Impossible d’enregistrer votre réponse.');
       return false;
     }
   };
@@ -284,6 +324,16 @@ export default function ClientProjectDetail({
       voletId: clientVoletId,
     });
     setMessages((prev) => [...prev, res.data]);
+  };
+
+  const handleEditMessage = async (messageId, contenu) => {
+    const res = await api.put(`/messages/${messageId}`, { contenu });
+    setMessages((prev) => prev.map((message) => message.id === messageId ? res.data : message));
+  };
+
+  const handleDeleteMessage = async (messageId) => {
+    await api.delete(`/messages/${messageId}`);
+    await fetchMessages();
   };
 
   // Documents : Téléversement
@@ -310,7 +360,7 @@ export default function ClientProjectDetail({
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch {
-      alert('Erreur lors du téléchargement.');
+      showToast('Erreur lors du téléchargement.');
     }
   };
 
@@ -342,6 +392,7 @@ export default function ClientProjectDetail({
 
   // Récupération des étapes et tâches (issues de son espace)
   const clientVolet = (project?.volets || []).find((v) => v.type === 'CLIENT') || (project?.volets || [])[0];
+  const isClientThreadClosed = isClosed || ['FERME', 'CLOTURE', 'ARCHIVE', 'CLOSED'].includes((clientVolet?.statut || '').toUpperCase());
   const allSteps = clientVolet?.etapes || (project?.volets || []).flatMap((v) => v.etapes || []);
   const allTasks = clientVolet?.taches || (project?.volets || []).flatMap((v) => v.taches || []);
 
@@ -362,14 +413,24 @@ export default function ClientProjectDetail({
     return 'En cours';
   }, [isClosed, validatedStepsCount, allSteps]);
 
-  const pendingValidationsCount = allSteps.filter((s) => {
-    const st = (s.statut || '').toUpperCase();
-    if (st === 'VALIDEE' || st === 'REFUSEE') return false;
-    const r = (s.roleAutorise || '').toUpperCase();
-    const v = (s.validateur || '').toUpperCase();
-    if (r.includes('DOUBLE') || v.includes('DOUBLE')) return !s.valideParTiers;
-    return r.includes('CLIENT') || v.includes('CLIENT');
-  }).length;
+  // Seule l'étape active (première étape non clôturée) peut être validée par le
+  // client : le compteur du bandeau doit donc refléter cette étape, pas toutes
+  // les étapes à venir.
+  const CLOSED_STEP_STATUTS = ['VALIDEE', 'APPROUVE', 'REFUSEE', 'REFUSE', 'REJETEE'];
+  const currentStepIndex = allSteps.findIndex(
+    (s) => !CLOSED_STEP_STATUTS.includes((s.statut || '').toUpperCase())
+  );
+  const pendingValidationsCount = (() => {
+    if (currentStepIndex < 0 || isClosed) return 0;
+    const current = allSteps[currentStepIndex];
+    const r = (current.roleAutorise || '').toUpperCase();
+    const v = (current.validateur || '').toUpperCase();
+    const isDouble = r.includes('DOUBLE') || v.includes('DOUBLE');
+    const isClientTarget = r.includes('CLIENT') || v.includes('CLIENT') || isDouble;
+    if (!isClientTarget) return 0;
+    if (isDouble && current.valideParTiers) return 0;
+    return 1;
+  })();
 
   const pendingTasksCount = allTasks.filter(
     (t) => t.statut === 'A_FAIRE' || t.statut === 'EN_COURS'
@@ -504,6 +565,7 @@ export default function ClientProjectDetail({
             dMonth={dMonth}
             steps={allSteps}
             pendingValidationsCount={pendingValidationsCount}
+            pendingTasksCount={pendingTasksCount}
             isClosed={isClosed}
             onOpenDecision={handleOpenDecision}
             onRequestEvolution={() => {
@@ -517,9 +579,11 @@ export default function ClientProjectDetail({
           <TachesTab
             tasks={allTasks}
             isClosed={isClosed}
+            currentUserId={currentUser?.id}
             onUpdateStatus={handleUpdateTaskStatus}
             onAddComment={handleAddTaskComment}
             onAttachFile={handleAttachTaskFile}
+            onError={showToast}
           />
         )}
 
@@ -537,9 +601,12 @@ export default function ClientProjectDetail({
           <MessagesTab
             messages={messages}
             loading={loadingMessages}
-            isClosed={isClosed}
+            isClosed={isClientThreadClosed}
             currentUserId={currentUser?.id}
             onSendMessage={handleSendMessage}
+            onEditMessage={handleEditMessage}
+            onDeleteMessage={handleDeleteMessage}
+            showToast={showToast}
           />
         )}
 
@@ -550,6 +617,7 @@ export default function ClientProjectDetail({
             isClosed={isClosed}
             onUploadDoc={handleUploadDocument}
             onDownloadDoc={handleDownloadDoc}
+            onError={showToast}
           />
         )}
       </div>
@@ -706,6 +774,19 @@ export default function ClientProjectDetail({
               </div>
             </div>
           )}
+
+      {/* ── TOAST (retour d'action) ── */}
+      {toast && (
+        <div className={`client-toast ${toast.type}`} role="status">
+          <span className="client-toast-icon">
+            <Icon name={toast.type === 'success' ? 'checkCircle' : 'alertCircle'} size={16} />
+          </span>
+          <span>{toast.message}</span>
+          <button type="button" onClick={() => setToast(null)} aria-label="Fermer">
+            ✕
+          </button>
+        </div>
+      )}
         </div>
       );
 }

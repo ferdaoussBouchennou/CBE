@@ -1,7 +1,10 @@
 package com.spring.backend.controller;
 
+import com.spring.backend.dto.message.ConversationResponse;
 import com.spring.backend.dto.message.CreateMessageRequest;
 import com.spring.backend.dto.message.MessageResponse;
+import com.spring.backend.dto.message.DeleteMessageRequest;
+import com.spring.backend.dto.message.UpdateMessageRequest;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.service.JwtService;
@@ -29,13 +32,12 @@ public class MessageController {
     @GetMapping("/projet/{projetId}")
     public ResponseEntity<?> getMessages(
             @PathVariable Long projetId,
-            @RequestParam(required = false) Long voletId,
             @AuthenticationPrincipal Utilisateur principalUser,
             @RequestHeader(value = "Authorization", required = false) String authHeader
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<MessageResponse> list = messageService.getMessagesByProjet(projetId, voletId, currentUser);
+            List<MessageResponse> list = messageService.getMessagesByProjet(projetId, currentUser);
             return ResponseEntity.ok(list);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -81,7 +83,144 @@ public class MessageController {
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Espace entreprise : conversations par volet
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @GetMapping("/entreprise/conversations")
+    public ResponseEntity<?> getConversations(
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            List<ConversationResponse> list = messageService.listConversationsEntreprise(currentUser);
+            return ResponseEntity.ok(list);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/entreprise/non-lus")
+    public ResponseEntity<?> countNonLusEntreprise(
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            long nonLus = messageService.countNonLusEntreprise(currentUser);
+            return ResponseEntity.ok(Map.of("nonLus", nonLus));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/entreprise/volet/{voletId}")
+    public ResponseEntity<?> getMessagesByVolet(
+            @PathVariable Long voletId,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            List<MessageResponse> list = messageService.getMessagesByVolet(voletId, currentUser);
+            return ResponseEntity.ok(list);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/entreprise/volet/{voletId}")
+    public ResponseEntity<?> createMessageForVolet(
+            @PathVariable Long voletId,
+            @Valid @RequestBody CreateMessageRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            MessageResponse resp = messageService.createMessageForVolet(voletId, request, currentUser);
+            return ResponseEntity.ok(resp);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/entreprise/volet/{voletId}/lu")
+    public ResponseEntity<?> marquerVoletLu(
+            @PathVariable Long voletId,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            messageService.marquerVoletLu(currentUser, voletId);
+            return ResponseEntity.ok(Map.of("lu", true));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PutMapping("/{messageId}")
+    public ResponseEntity<?> modifierMessage(
+            @PathVariable Long messageId,
+            @Valid @RequestBody UpdateMessageRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            return ResponseEntity.ok(messageService.modifierMessage(messageId, request, currentUser));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping({"/{messageId}", "/entreprise/{messageId}"})
+    public ResponseEntity<?> supprimerMessage(
+            @PathVariable Long messageId,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) DeleteMessageRequest request
+    ) {
+        try {
+            Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            messageService.supprimerMessage(messageId, currentUser, request != null ? request.getMotif() : null);
+            return ResponseEntity.ok(Map.of("supprime", true));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
         }

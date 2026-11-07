@@ -17,6 +17,7 @@ function statusMeta(statut) {
   if (s === 'REUNION_FIXEE') return { cls: 'reunion', label: 'Réunion fixée' };
   if (s === 'REUNION_PLANIFIEE') return { cls: 'reunion', label: 'Réunion planifiée' };
   if (s === 'CONVERTIE_EN_PROJET') return { cls: 'convertie', label: 'Convertie en projet' };
+  if (s === 'CONVERTIE_EN_TACHE') return { cls: 'convertie', label: 'Convertie en tâche' };
   return { cls: 'attente', label: 'En attente' };
 }
 
@@ -286,23 +287,119 @@ function ConversionModal({ demande, managers, onClose, onSuccess }) {
   );
 }
 
+/* ── Modale Conversion en tâche (évolution acceptée) ───────────── */
+function ConversionTacheModal({ demande, onClose, onSuccess }) {
+  const [form, setForm] = useState({
+    titre: demande?.titre || '',
+    description: demande?.description || '',
+    dateEcheance: demande?.echeanceSouhaitee || '',
+    priorite: 'NORMALE',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.titre.trim()) return setError('Le titre de la tâche est obligatoire.');
+    setError('');
+    setSubmitting(true);
+    try {
+      const payload = {
+        titre: form.titre.trim(),
+        description: form.description.trim() || null,
+        dateEcheance: form.dateEcheance || null,
+        priorite: form.priorite,
+      };
+      const res = await api.post(`/demandes/${demande.id}/convertir-tache`, payload);
+      onSuccess(res.data);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Impossible de convertir la demande en tâche.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="dem-modal-overlay" onClick={onClose}>
+      <div className="dem-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="dem-modal-header">
+          <h2>Convertir en tâche</h2>
+          <button type="button" className="dem-modal-close" onClick={onClose}>✕</button>
+        </div>
+
+        <form className="dem-modal-form" onSubmit={handleSubmit}>
+          {error && <div className="dem-modal-error">{error}</div>}
+
+          {demande?.projetNom && (
+            <p className="dem-desc">
+              Projet concerné : <strong>{demande.projetCode ? `${demande.projetCode} — ` : ''}{demande.projetNom}</strong>
+            </p>
+          )}
+
+          <label>
+            Titre de la tâche <span className="req">*</span>
+            <input name="titre" value={form.titre} onChange={handleChange} placeholder="Ex : Ajouter un module de facturation" />
+          </label>
+
+          <div className="dem-modal-row">
+            <label>
+              Échéance
+              <input type="date" name="dateEcheance" value={form.dateEcheance} onChange={handleChange} />
+            </label>
+            <label>
+              Priorité
+              <select name="priorite" value={form.priorite} onChange={handleChange}>
+                <option value="BASSE">Basse</option>
+                <option value="NORMALE">Normale</option>
+                <option value="HAUTE">Haute</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Description
+            <textarea name="description" value={form.description} onChange={handleChange} rows={3} placeholder="Détail de la demande d'évolution…" />
+          </label>
+
+          <div className="dem-modal-footer">
+            <button type="button" className="dem-btn-secondary" onClick={onClose} disabled={submitting}>
+              Annuler
+            </button>
+            <button type="submit" className="dem-btn-confirm" disabled={submitting}>
+              {submitting ? 'Conversion…' : 'Créer la tâche'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* ── Page principale ──────────────────────────────────────────── */
-export default function DemandesPage() {
+export default function DemandesPage({ user }) {
+  const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
+  const isAdmin = (user?.profil || '').toUpperCase() === 'ADMIN';
   const [demandes, setDemandes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('toutes');
   const [updatingId, setUpdatingId] = useState(null);
   const [managers, setManagers] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
 
   // Modals
   const [reunionModal, setReunionModal] = useState(null); // { id, titre }
   const [refusModal, setRefusModal] = useState(null);     // { id }
   const [conversionModal, setConversionModal] = useState(null); // { demande }
+  const [conversionTacheModal, setConversionTacheModal] = useState(null); // { demande }
 
   const fetchDemandes = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/demandes');
+      const params = selectedProjectId ? { projectId: selectedProjectId } : undefined;
+      const res = await api.get('/demandes', { params });
       setDemandes(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement demandes:', err);
@@ -310,14 +407,25 @@ export default function DemandesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedProjectId]);
 
   useEffect(() => {
     fetchDemandes();
+  }, [fetchDemandes]);
+
+  useEffect(() => {
     api.get('/projects/managers')
       .then((res) => setManagers(Array.isArray(res.data) ? res.data : []))
       .catch(() => setManagers([]));
-  }, [fetchDemandes]);
+  }, []);
+
+  // Liste des projets pour le filtre « Sélectionner un projet » (admin uniquement).
+  useEffect(() => {
+    if (!isAdmin) return;
+    api.get('/projects')
+      .then((res) => setProjects(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setProjects([]));
+  }, [isAdmin]);
 
   const filtered = useMemo(() => {
     if (filter === 'toutes') return demandes;
@@ -325,11 +433,14 @@ export default function DemandesPage() {
   }, [demandes, filter]);
 
   const pendingCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'EN_ATTENTE').length;
+  const acceptedCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'ACCEPTEE').length;
   const reunionCount = demandes.filter((d) => {
     const s = (d.statut || '').toUpperCase();
     return s === 'REUNION_FIXEE' || s === 'REUNION_PLANIFIEE';
   }).length;
   const convertedCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'CONVERTIE_EN_PROJET').length;
+  const convertedTacheCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'CONVERTIE_EN_TACHE').length;
+  const refusedCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'REFUSEE').length;
 
   const handleAccepter = async (id) => {
     try {
@@ -358,15 +469,42 @@ export default function DemandesPage() {
     setConversionModal(null);
   };
 
+  const handleConversionTacheSuccess = (updated) => {
+    setDemandes((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    setConversionTacheModal(null);
+  };
+
   return (
     <div className="dem-page">
       <div className="dem-header">
         <div>
-          <div className="dem-kicker">ESPACE ADMIN</div>
-          <h1>Demandes clients</h1>
-          <p>Les demandes d'accompagnement envoyées depuis l'espace client apparaissent ici.</p>
+          <div className="dem-kicker">{isManager ? 'ESPACE MANAGER' : 'ESPACE ADMIN'}</div>
+          <h1>{isManager ? "Demandes d'évolution" : 'Demandes clients'}</h1>
+          <p>
+            {isManager
+              ? "Les demandes d'évolution déposées sur vos projets apparaissent ici."
+              : "Les demandes d'accompagnement envoyées depuis l'espace client apparaissent ici."}
+          </p>
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="dem-project-filter">
+          <label htmlFor="dem-project-select">Sélectionner un projet</label>
+          <select
+            id="dem-project-select"
+            value={selectedProjectId}
+            onChange={(e) => setSelectedProjectId(e.target.value)}
+          >
+            <option value="">Demandes de nouveau projet</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.code ? `${p.code} — ` : ''}{p.nom}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="dem-filters">
         <button type="button" className={filter === 'toutes' ? 'active' : ''} onClick={() => setFilter('toutes')}>
@@ -376,16 +514,21 @@ export default function DemandesPage() {
           En attente ({pendingCount})
         </button>
         <button type="button" className={filter === 'ACCEPTEE' ? 'active' : ''} onClick={() => setFilter('ACCEPTEE')}>
-          Acceptées
+          Acceptées ({acceptedCount})
         </button>
         <button type="button" className={filter === 'REUNION_PLANIFIEE' ? 'active' : ''} onClick={() => setFilter('REUNION_PLANIFIEE')}>
           Réunion fixée ({reunionCount})
         </button>
         <button type="button" className={filter === 'REFUSEE' ? 'active' : ''} onClick={() => setFilter('REFUSEE')}>
-          Refusées
+          Refusées ({refusedCount})
         </button>
-        <button type="button" className={filter === 'CONVERTIE_EN_PROJET' ? 'active' : ''} onClick={() => setFilter('CONVERTIE_EN_PROJET')}>
-          Converties ({convertedCount})
+        {!isManager && (
+          <button type="button" className={filter === 'CONVERTIE_EN_PROJET' ? 'active' : ''} onClick={() => setFilter('CONVERTIE_EN_PROJET')}>
+            Converties en projet ({convertedCount})
+          </button>
+        )}
+        <button type="button" className={filter === 'CONVERTIE_EN_TACHE' ? 'active' : ''} onClick={() => setFilter('CONVERTIE_EN_TACHE')}>
+          Converties en tâche ({convertedTacheCount})
         </button>
       </div>
 
@@ -407,7 +550,11 @@ export default function DemandesPage() {
             const hasReunion = d.reunionId != null;
             const isRefused = statutUp === 'REFUSEE';
             const isConverted = d.projetCreeId != null;
-            const canConvert = type === 'NOUVEAU_PROJET' && statutUp === 'ACCEPTEE' && !isConverted;
+            const isConvertedTache = statutUp === 'CONVERTIE_EN_TACHE';
+            // Le manager ne traite que les demandes d'évolution ; le nouveau projet est réservé à l'admin.
+            const canAct = !isManager || type === 'EVOLUTION';
+            const canConvert = !isManager && type === 'NOUVEAU_PROJET' && statutUp === 'ACCEPTEE' && !isConverted;
+            const canConvertTache = type === 'EVOLUTION' && statutUp === 'ACCEPTEE' && !isConvertedTache;
             return (
               <article key={d.id} className="dem-card">
                 <div className="dem-card-main">
@@ -429,6 +576,15 @@ export default function DemandesPage() {
                     )}
                     {d.echeanceSouhaitee && <span>· Échéance {d.echeanceSouhaitee}</span>}
                   </div>
+
+                  {/* Projet concerné — demandes d'évolution */}
+                  {type === 'EVOLUTION' && (d.projetNom || d.projetCode) && (
+                    <div className="dem-convert-info">
+                      <Icon name="folder" size={14} />
+                      <span className="dem-convert-label">Projet concerné :</span>
+                      <strong>{d.projetCode ? `${d.projetCode} — ` : ''}{d.projetNom}</strong>
+                    </div>
+                  )}
 
                   {/* Réunion fixée — afficher les infos */}
                   {hasReunion && (
@@ -454,17 +610,26 @@ export default function DemandesPage() {
                     </div>
                   )}
 
+                  {/* Tâche créée — évolution convertie en tâche */}
+                  {isConvertedTache && (
+                    <div className="dem-convert-info">
+                      <Icon name="checkCircle" size={14} />
+                      <span className="dem-convert-label">Tâche créée :</span>
+                      <strong>{d.tacheCreeeTitre || 'Tâche du projet'}</strong>
+                    </div>
+                  )}
+
                   {/* Motif de refus */}
                   {isRefused && d.commentaire && (
                     <div className="dem-refus-info">
-                      <Icon name="x-circle" size={14} />
+                      <Icon name="xCircle" size={14} />
                       <span className="dem-refus-label">Motif :</span>
                       <span>{d.commentaire}</span>
                     </div>
                   )}
                 </div>
 
-                {isPending && (
+                {isPending && canAct && (
                   <div className="dem-actions">
                     <button
                       type="button"
@@ -490,7 +655,7 @@ export default function DemandesPage() {
                       disabled={updatingId === d.id}
                       onClick={() => setRefusModal({ id: d.id })}
                     >
-                      <Icon name="x" size={13} />
+                      <Icon name="close" size={13} />
                       Refuser
                     </button>
                   </div>
@@ -506,6 +671,20 @@ export default function DemandesPage() {
                     >
                       <Icon name="folder" size={13} />
                       Convertir en projet
+                    </button>
+                  </div>
+                )}
+
+                {canConvertTache && (
+                  <div className="dem-actions">
+                    <button
+                      type="button"
+                      className="dem-btn-convert"
+                      disabled={updatingId === d.id}
+                      onClick={() => setConversionTacheModal({ demande: d })}
+                    >
+                      <Icon name="check" size={13} />
+                      Convertir en tâche
                     </button>
                   </div>
                 )}
@@ -538,6 +717,14 @@ export default function DemandesPage() {
           managers={managers}
           onClose={() => setConversionModal(null)}
           onSuccess={handleConversionSuccess}
+        />
+      )}
+
+      {conversionTacheModal && (
+        <ConversionTacheModal
+          demande={conversionTacheModal.demande}
+          onClose={() => setConversionTacheModal(null)}
+          onSuccess={handleConversionTacheSuccess}
         />
       )}
     </div>

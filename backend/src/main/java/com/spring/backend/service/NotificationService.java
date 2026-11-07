@@ -23,6 +23,7 @@ public class NotificationService {
     private final ReunionParticipantRepository reunionParticipantRepository;
     private final WorkflowEtapeRepository workflowEtapeRepository;
     private final LuMarquageRepository luMarquageRepository;
+    private final TacheRepository tacheRepository;
 
     @Transactional(readOnly = true)
     public List<NotificationResponse> listForUser(Utilisateur currentUser) {
@@ -40,6 +41,8 @@ public class NotificationService {
                     message = "Votre demande a été acceptée par l'équipe CBE.";
                 } else if ("CONVERTIE_EN_PROJET".equals(statut)) {
                     message = "Votre demande a été convertie en projet.";
+                } else if ("CONVERTIE_EN_TACHE".equals(statut)) {
+                    message = "Votre demande a été convertie en tâche.";
                 } else if ("REUNION_PLANIFIEE".equals(statut)) {
                     message = "Une réunion de cadrage a été fixée pour votre demande.";
                 } else if ("REFUSEE".equals(statut)) {
@@ -106,7 +109,6 @@ public class NotificationService {
                                 .demandeId(d.getId())
                                 .build());
                     });
-
             // Notifications pour l'auteur de la réunion quand un participant a répondu
             for (Reunion r : reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())) {
                 // Les managers et collaborateurs invités doivent aussi recevoir
@@ -136,6 +138,33 @@ public class NotificationService {
                     }
                 }
             }
+
+            for (Tache t : tacheRepository.findByAuteurIdOrderByCreatedAtDesc(currentUser.getId())) {
+                if (t.getUpdatedAt() == null || t.getCreatedAt() == null
+                        || !t.getUpdatedAt().isAfter(t.getCreatedAt())) continue;
+                items.add(NotificationResponse.builder()
+                        .id("tache-statut-" + t.getId())
+                        .type("TACHE")
+                        .titre(t.getTitre())
+                        .message("Le responsable a mis à jour le statut de la tâche : " + t.getStatut() + ".")
+                        .date(t.getUpdatedAt())
+                        .projetId(t.getProjet() != null ? t.getProjet().getId() : null)
+                        .build());
+            }
+        }
+
+        // Tâches assignées à l'utilisateur (client du volet client, partenaire du volet
+        // partenaire) : notification à l'assignation tant que la tâche n'est pas terminée.
+        for (Tache t : tacheRepository.findByResponsableIdOrderByCreatedAtDesc(currentUser.getId())) {
+            if ("TERMINEE".equalsIgnoreCase(t.getStatut())) continue;
+            items.add(NotificationResponse.builder()
+                    .id("tache-" + t.getId())
+                    .type("TACHE")
+                    .titre(t.getTitre())
+                    .message("Une tâche vous a été assignée.")
+                    .date(t.getCreatedAt())
+                    .projetId(t.getProjet() != null ? t.getProjet().getId() : null)
+                    .build());
         }
 
         Set<String> lues = luMarquageRepository.findByUtilisateurId(currentUser.getId())

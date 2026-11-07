@@ -28,6 +28,15 @@ public class DemandeResponse {
     private String projetCreeNom;
     private String projetCreeCode;
 
+    /** Projet concerné par la demande (renseigné pour le type EVOLUTION). */
+    private Long projetId;
+    private String projetNom;
+    private String projetCode;
+
+    /** Tâche issue de la conversion d'une évolution en tâche (statut CONVERTIE_EN_TACHE). */
+    private Long tacheCreeeId;
+    private String tacheCreeeTitre;
+
     private Long reunionId;
     private String reunionTitre;
     private LocalDateTime reunionDateDebut;

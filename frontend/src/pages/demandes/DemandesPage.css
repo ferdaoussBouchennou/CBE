@@ -52,6 +52,37 @@
   color: #ffffff;
 }
 
+/* ── Filtre projet (admin) ───────────────────────────── */
+.dem-project-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 0;
+}
+
+.dem-project-filter label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.dem-project-filter select {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+  color: #0f172a;
+  background: #ffffff;
+  font-family: inherit;
+  outline: none;
+  min-width: 240px;
+  transition: border-color 0.15s;
+}
+
+.dem-project-filter select:focus {
+  border-color: #0284c7;
+}
+
 /* ── List ────────────────────────────────────────────── */
 .dem-list {
   display: flex;

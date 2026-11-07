@@ -1,5 +1,5 @@
 // src/pages/spaces/ManagerSpace.jsx
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AdminSidebar from '../../components/AdminSidebar';
 import ManagerOverview from '../overview/ManagerOverview';
 import ProjectsPage from '../projects/ProjectsPage';
@@ -8,20 +8,34 @@ import Clients from '../Clients';
 import PartnersPage from '../partners/PartnersPage';
 import WorkflowsPage from '../workflows/WorkflowsPage';
 import DemandesPage from '../demandes/DemandesPage';
+import MessagesEntreprisePage from '../messages/MessagesEntreprisePage';
+import api from '../../api/axios';
 import './AdminSpace.css';
 
 export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }) {
   const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : defaultTab);
-  // 'overview' | 'projets' | 'reunions' | 'clients' | 'partenaires' | 'workflows'
+  const [messageNonLus, setMessageNonLus] = useState(0);
+  // 'overview' | 'projets' | 'reunions' | 'clients' | 'partenaires' | 'workflows' | 'messages'
+
+  const fetchMessageNonLus = useCallback(() => {
+    api.get('/messages/entreprise/non-lus')
+      .then((res) => setMessageNonLus(Number(res.data?.nonLus) || 0))
+      .catch(() => setMessageNonLus(0));
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'messages') fetchMessageNonLus();
+  }, [activeTab, fetchMessageNonLus]);
 
   return (
     <div className="admin-space-layout">
-      {/* ── Sidebar gauche avec les 6 axes Manager ── */}
+      {/* ── Sidebar gauche avec les axes Manager ── */}
       <AdminSidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onLogout={onLogout}
         user={user}
+        messageNonLus={messageNonLus}
       />
 
       {/* ── Zone principale de contenu ── */}
@@ -55,6 +69,10 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
             user={user}
             onLogout={onLogout}
           />
+        )}
+
+        {activeTab === 'messages' && (
+          <MessagesEntreprisePage user={user} />
         )}
 
         {activeTab === 'clients' && (

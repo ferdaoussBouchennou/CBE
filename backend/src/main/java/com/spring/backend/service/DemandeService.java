@@ -1,5 +1,6 @@
 package com.spring.backend.service;
 
+import com.spring.backend.dto.demande.ConvertirTacheRequest;
 import com.spring.backend.dto.demande.CreateDemandeRequest;
 import com.spring.backend.dto.demande.DemandeConversionRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
@@ -7,22 +8,29 @@ import com.spring.backend.dto.demande.PlanifierReunionDemandeRequest;
 import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
 import com.spring.backend.dto.project.ProjectCreateRequest;
 import com.spring.backend.dto.project.ProjectResponseDto;
+import com.spring.backend.dto.project.TaskCreateRequest;
+import com.spring.backend.dto.project.TaskResponseDto;
 import com.spring.backend.entity.DemandeProjet;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Reunion;
 import com.spring.backend.entity.ReunionParticipant;
 import com.spring.backend.entity.ReunionParticipantId;
+import com.spring.backend.entity.Tache;
 import com.spring.backend.entity.Utilisateur;
+import com.spring.backend.entity.Volet;
 import com.spring.backend.repository.DemandeProjetRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.ReunionParticipantRepository;
 import com.spring.backend.repository.ReunionRepository;
+import com.spring.backend.repository.TacheRepository;
+import com.spring.backend.repository.VoletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -40,12 +48,15 @@ public class DemandeService {
     private String appTimeZone;
 
     private static final Set<String> STATUTS = Set.of(
-            "EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE", "CONVERTIE_EN_PROJET");
+            "EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE", "CONVERTIE_EN_PROJET",
+            "CONVERTIE_EN_TACHE");
 
     private final DemandeProjetRepository demandeProjetRepository;
     private final ReunionRepository reunionRepository;
     private final ReunionParticipantRepository reunionParticipantRepository;
     private final ProjetRepository projetRepository;
+    private final VoletRepository voletRepository;
+    private final TacheRepository tacheRepository;
     private final ProjectService projectService;
     private final JournalAuditService journalAuditService;
 
@@ -95,21 +106,91 @@ public class DemandeService {
 
     @Transactional(readOnly = true)
     public List<DemandeResponse> list(Utilisateur currentUser) {
+        return list(currentUser, null);
+    }
+
+    /**
+     * Liste les demandes visibles par l'utilisateur courant.
+     *
+     * @param projectId optionnel : restreint la liste à un projet donné (filtre
+     *                  « Sélectionner un projet »). Pour un manager, le projet
+     *                  doit lui être assigné ; pour l'admin, il ouvre l'accès à
+     *                  toutes les demandes du projet.
+     */
+    @Transactional(readOnly = true)
+    public List<DemandeResponse> list(Utilisateur currentUser, Long projectId) {
         if (currentUser == null || currentUser.getEntreprise() == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
+        Long entrepriseId = currentUser.getEntreprise().getId();
+        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "";
+        String profil = currentUser.getProfil() != null ? currentUser.getProfil().toUpperCase() : "";
 
         List<DemandeProjet> demandes;
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
+        if ("CLIENT".equals(role)) {
             demandes = demandeProjetRepository.findByClientIdOrderByCreatedAtDesc(currentUser.getId());
-        } else if ("PARTENAIRE".equalsIgnoreCase(currentUser.getRole())) {
+            if (projectId != null) {
+                demandes = demandes.stream()
+                        .filter(d -> d.getProjet() != null && projectId.equals(d.getProjet().getId()))
+                        .collect(Collectors.toList());
+            }
+        } else if ("PARTENAIRE".equals(role)) {
             throw new SecurityException("Accès non autorisé.");
+        } else if (!"ENTREPRISE".equals(role) || !("MANAGER".equals(profil) || "ADMIN".equals(profil))) {
+            throw new SecurityException("Accès réservé à un administrateur ou un manager.");
+        } else if ("MANAGER".equals(profil)) {
+            if (projectId != null) {
+                // Le manager ne peut consulter que les demandes d'un projet qui lui est assigné.
+                Projet projet = projetRepository.findById(projectId)
+                        .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+                if (projet.getManager() == null || !projet.getManager().getId().equals(currentUser.getId())) {
+                    throw new SecurityException("Ce projet ne vous est pas assigné.");
+                }
+                demandes = demandeProjetRepository
+                        .findByProjetIdAndEntrepriseIdOrderByCreatedAtDesc(projectId, entrepriseId).stream()
+                        .filter(d -> "EVOLUTION".equalsIgnoreCase(d.getType()))
+                        .collect(Collectors.toList());
+            } else {
+                // Par défaut : uniquement les demandes d'évolution rattachées à ses projets.
+                demandes = demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId).stream()
+                        .filter(d -> "EVOLUTION".equalsIgnoreCase(d.getType()))
+                        .filter(d -> d.getProjet() != null && d.getProjet().getManager() != null
+                                && d.getProjet().getManager().getId().equals(currentUser.getId()))
+                        .collect(Collectors.toList());
+            }
         } else {
-            demandes = demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(
-                    currentUser.getEntreprise().getId());
+            // ADMIN
+            if (projectId != null) {
+                // Filtre projet : toutes les demandes du projet, restreintes à l'entreprise.
+                demandes = demandeProjetRepository
+                        .findByProjetIdAndEntrepriseIdOrderByCreatedAtDesc(projectId, entrepriseId);
+            } else {
+                // Par défaut : l'admin ne voit que les demandes qui le concernent directement.
+                demandes = demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId).stream()
+                        .filter(d -> concerneDirectementAdmin(d, currentUser))
+                        .collect(Collectors.toList());
+            }
         }
 
         return demandes.stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    /**
+     * Détermine si une demande « concerne directement » l'admin.
+     *
+     * Hypothèse (à confirmer côté métier) : il n'existe pas de champ
+     * « assigné à » sur la demande. On considère donc qu'une demande concerne
+     * directement l'admin si :
+     *  - c'est une demande de type NOUVEAU_PROJET (dont le traitement et la
+     *    conversion en projet sont réservés à l'admin), OU
+     * Les évolutions sont accessibles via le filtre par projet.
+     */
+    private boolean concerneDirectementAdmin(DemandeProjet d, Utilisateur admin) {
+        String type = d.getType() != null ? d.getType().toUpperCase() : "NOUVEAU_PROJET";
+        if ("NOUVEAU_PROJET".equals(type)) {
+            return true;
+        }
+        return false;
     }
 
     @Transactional
@@ -117,14 +198,10 @@ public class DemandeService {
         if (currentUser == null || currentUser.getEntreprise() == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
-        String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "";
-        if ("CLIENT".equals(role) || "PARTENAIRE".equals(role)) {
-            throw new SecurityException("Accès réservé à l'équipe CBE.");
-        }
-
         DemandeProjet demande = demandeProjetRepository
                 .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable."));
+                .orElseThrow(() -> new DemandeNotFoundException("Demande introuvable."));
+        verifyDemandeActionRight(currentUser, demande);
 
         String statut = request.getStatut() != null ? request.getStatut().trim().toUpperCase() : "";
         if (!STATUTS.contains(statut)) {
@@ -156,7 +233,8 @@ public class DemandeService {
 
         DemandeProjet demande = demandeProjetRepository
                 .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable."));
+                .orElseThrow(() -> new DemandeNotFoundException("Demande introuvable."));
+        verifyDemandeActionRight(currentUser, demande);
 
         if (request.getTitre() == null || request.getTitre().trim().isBlank()) {
             throw new IllegalArgumentException("Le titre de la réunion est obligatoire.");
@@ -253,7 +331,8 @@ public class DemandeService {
 
         DemandeProjet demande = demandeProjetRepository
                 .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable."));
+                .orElseThrow(() -> new DemandeNotFoundException("Demande introuvable."));
+        verifyDemandeActionRight(currentUser, demande);
 
         String type = demande.getType() != null ? demande.getType().toUpperCase() : "NOUVEAU_PROJET";
         if (!"NOUVEAU_PROJET".equals(type)) {
@@ -297,6 +376,95 @@ public class DemandeService {
         return toResponse(saved);
     }
 
+    /**
+     * Convertit une demande d'évolution acceptée en tâche dans le volet client du
+     * projet concerné. Une seule transaction : la tâche est créée via le service
+     * de tâches standard, puis la demande passe au statut CONVERTIE_EN_TACHE.
+     */
+    @Transactional
+    public DemandeResponse convertirTache(Utilisateur currentUser, Long id, ConvertirTacheRequest request) {
+        if (currentUser == null || currentUser.getEntreprise() == null) {
+            throw new IllegalArgumentException("Authentification requise.");
+        }
+
+        DemandeProjet demande = demandeProjetRepository
+                .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
+                .orElseThrow(() -> new DemandeNotFoundException("Demande introuvable."));
+        verifyDemandeActionRight(currentUser, demande);
+
+        String type = demande.getType() != null ? demande.getType().toUpperCase() : "NOUVEAU_PROJET";
+        if (!"EVOLUTION".equals(type)) {
+            throw new IllegalArgumentException(
+                    "Seules les demandes d'évolution peuvent être converties en tâche.");
+        }
+        if (demande.getTacheCreee() != null) {
+            throw new IllegalStateException("Cette demande a déjà été convertie en tâche.");
+        }
+        if (!"ACCEPTEE".equalsIgnoreCase(demande.getStatut())) {
+            throw new IllegalArgumentException("Seule une demande acceptée peut être convertie en tâche.");
+        }
+
+        Projet projet = demande.getProjet();
+        if (projet == null) {
+            throw new IllegalArgumentException("Aucun projet n'est rattaché à cette demande d'évolution.");
+        }
+        Volet voletClient = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
+                .orElseThrow(() -> new IllegalStateException("Le volet client du projet est introuvable."));
+
+        String titre = request != null && request.getTitre() != null && !request.getTitre().trim().isBlank()
+                ? request.getTitre().trim()
+                : demande.getTitre();
+
+        TaskCreateRequest taskRequest = TaskCreateRequest.builder()
+                .titre(titre)
+                .description(request != null && request.getDescription() != null
+                        ? request.getDescription()
+                        : demande.getDescription())
+                .priorite(request != null ? request.getPriorite() : null)
+                .dateEcheance(request != null ? request.getDateEcheance() : null)
+                .build();
+
+        TaskResponseDto created = projectService.createTask(projet.getId(), voletClient.getId(), taskRequest,
+                currentUser);
+
+        Tache tache = tacheRepository.findById(created.getId())
+                .orElseThrow(() -> new IllegalStateException("Tâche créée introuvable."));
+
+        demande.setStatut("CONVERTIE_EN_TACHE");
+        demande.setTacheCreee(tache);
+        DemandeProjet saved = demandeProjetRepository.save(demande);
+
+        journalAuditService.logUserAction(currentUser, projet.getId(), voletClient.getId(),
+                "DEMANDE_CONVERTIE_EN_TACHE", "DEMANDE", saved.getId(), demande.getTitre());
+
+        return toResponse(saved);
+    }
+
+    /**
+     * Contrôle le droit d'agir sur une demande selon le rôle et le type :
+     * un manager ne peut traiter que les évolutions rattachées à ses projets,
+     * l'admin voit et agit sur tout.
+     */
+    private void verifyDemandeActionRight(Utilisateur user, DemandeProjet demande) {
+        String role = user.getRole() != null ? user.getRole().toUpperCase() : "";
+        String profil = user.getProfil() != null ? user.getProfil().toUpperCase() : "";
+        if (!"ENTREPRISE".equals(role) || !("ADMIN".equals(profil) || "MANAGER".equals(profil))) {
+            throw new SecurityException("Accès réservé à un administrateur ou un manager.");
+        }
+        if ("MANAGER".equals(profil)) {
+            String type = demande.getType() != null ? demande.getType().toUpperCase() : "NOUVEAU_PROJET";
+            if (!"EVOLUTION".equals(type)) {
+                throw new SecurityException("Un manager ne peut traiter qu'une demande d'évolution.");
+            }
+            Projet projet = demande.getProjet();
+            if (projet == null || projet.getManager() == null
+                    || !projet.getManager().getId().equals(user.getId())) {
+                throw new SecurityException(
+                        "Cette demande ne concerne pas un projet qui vous est assigné.");
+            }
+        }
+    }
+
     private DemandeResponse toResponse(DemandeProjet d) {
         Utilisateur client = d.getClient();
         String clientNom = client != null
@@ -324,6 +492,19 @@ public class DemandeService {
             builder.projetCreeId(d.getProjetCree().getId())
                     .projetCreeNom(d.getProjetCree().getNom())
                     .projetCreeCode(d.getProjetCree().getCode());
+        }
+
+        // Projet concerné (demande d'évolution)
+        if (d.getProjet() != null) {
+            builder.projetId(d.getProjet().getId())
+                    .projetNom(d.getProjet().getNom())
+                    .projetCode(d.getProjet().getCode());
+        }
+
+        // Tâche créée suite à la conversion d'une évolution
+        if (d.getTacheCreee() != null) {
+            builder.tacheCreeeId(d.getTacheCreee().getId())
+                    .tacheCreeeTitre(d.getTacheCreee().getTitre());
         }
 
         List<Reunion> reunions = reunionRepository.findByDemandeIdOrderByDateDebutDesc(d.getId());
