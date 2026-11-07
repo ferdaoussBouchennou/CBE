@@ -16,6 +16,14 @@ public interface WorkflowEtapeRepository extends JpaRepository<WorkflowEtape, Lo
 
     Optional<WorkflowEtape> findByVoletIdAndOrdre(Long voletId, Integer ordre);
 
+    List<WorkflowEtape> findByWorkflowInstanceIdOrderByOrdreAsc(Long workflowInstanceId);
+
+    @Query("SELECT e FROM WorkflowEtape e WHERE e.statut = 'EN_ATTENTE_VALIDATION' AND e.volet.type = 'PARTENAIRE' AND e.volet.statut = 'ACTIF' AND e.volet.partenaire.id = :partnerId AND e.roleAutorise LIKE '%PARTENAIRE%'")
+    List<WorkflowEtape> findPendingPartnerSteps(@Param("partnerId") Long partnerId);
+
+    @Query("SELECT e FROM WorkflowEtape e WHERE e.volet.projet.entreprise.id = :entrepriseId AND e.decisionAt IS NOT NULL AND e.decisionAction IN ('APPROUVER','REFUSER','DEMANDER_MODIFICATION') AND e.decisionPar.role IN ('CLIENT','PARTENAIRE')")
+    List<WorkflowEtape> findExternalDecisions(@Param("entrepriseId") Long entrepriseId);
+
     @Query("""
             SELECT e FROM WorkflowEtape e
             WHERE e.statut = 'EN_ATTENTE_VALIDATION'

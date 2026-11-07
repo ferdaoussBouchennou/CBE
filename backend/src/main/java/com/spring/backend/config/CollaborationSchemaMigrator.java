@@ -30,6 +30,13 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("UPDATE message m JOIN (SELECT projet_id, MIN(id) volet_id FROM volet WHERE type = 'CLIENT' AND statut = 'ACTIF' GROUP BY projet_id) v ON v.projet_id = m.projet_id SET m.volet_id = v.volet_id WHERE m.volet_id IS NULL AND m.projet_id IS NOT NULL");
         runQuiet("ALTER TABLE projet MODIFY COLUMN statut VARCHAR(50) NOT NULL DEFAULT 'ACTIF'");
         runQuiet("ALTER TABLE workflow_etape MODIFY COLUMN statut VARCHAR(50) NOT NULL DEFAULT 'EN_COURS'");
+        runQuiet("ALTER TABLE workflow_modele ADD COLUMN archive BOOLEAN NOT NULL DEFAULT FALSE");
+        runQuiet("CREATE TABLE IF NOT EXISTS workflow_instance (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, volet_id BIGINT UNSIGNED NOT NULL, modele_id BIGINT UNSIGNED NULL, nom VARCHAR(255) NOT NULL, statut VARCHAR(20) NOT NULL DEFAULT 'ACTIF', active_volet_id BIGINT UNSIGNED NULL, created_by BIGINT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, closed_at DATETIME NULL, PRIMARY KEY (id), UNIQUE KEY uq_workflow_active_volet (active_volet_id), CONSTRAINT fk_workflow_instance_volet FOREIGN KEY (volet_id) REFERENCES volet (id), CONSTRAINT fk_workflow_instance_user FOREIGN KEY (created_by) REFERENCES utilisateur (id)) ENGINE=InnoDB");
+        runQuiet("ALTER TABLE workflow_etape ADD COLUMN workflow_instance_id BIGINT UNSIGNED NULL");
+        runQuiet("ALTER TABLE workflow_etape ADD COLUMN description TEXT NULL");
+        runQuiet("ALTER TABLE workflow_etape ADD CONSTRAINT fk_workflow_etape_instance FOREIGN KEY (workflow_instance_id) REFERENCES workflow_instance (id)");
+        runQuiet("INSERT INTO workflow_instance (volet_id, nom, statut, active_volet_id, created_at, updated_at) SELECT v.id, 'Workflow existant', 'ACTIF', v.id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM volet v JOIN workflow_etape e ON e.volet_id = v.id AND e.workflow_instance_id IS NULL GROUP BY v.id");
+        runQuiet("UPDATE workflow_etape e JOIN workflow_instance w ON w.volet_id = e.volet_id AND w.statut = 'ACTIF' SET e.workflow_instance_id = w.id WHERE e.workflow_instance_id IS NULL");
         runQuiet("ALTER TABLE echange_evenement ADD INDEX idx_echange_sujet (sujet_id, created_at)");
 
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN valide_par_entreprise BOOLEAN DEFAULT FALSE");
@@ -48,8 +55,8 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("UPDATE projet SET statut = 'ACTIF' WHERE UPPER(statut) IN ('EN_COURS','PLANIFIE','PLANIFIÉ','PLANIFIEE','A_VALIDER','EN_ATTENTE')");
         runQuiet("UPDATE projet SET statut = 'EN_PAUSE' WHERE UPPER(statut) IN ('EN PAUSE','EN-PAUSE')");
         runQuiet("UPDATE projet SET statut = 'ARCHIVE' WHERE UPPER(statut) IN ('CLOTURE','TERMINE','TERMINÉ','ARCHIVE')");
-        runQuiet("UPDATE workflow_etape SET statut = 'EN_COURS' WHERE statut = 'A_VENIR'");
         runQuiet("UPDATE workflow_etape SET statut = 'EN_REVISION' WHERE statut = 'REJETEE'");
+        runQuiet("UPDATE workflow_etape e JOIN workflow_instance w ON w.id = e.workflow_instance_id SET e.statut = 'A_VENIR' WHERE e.statut = 'EN_COURS' AND e.ordre > (SELECT MIN(x.ordre) FROM workflow_etape x WHERE x.workflow_instance_id = e.workflow_instance_id AND x.statut IN ('EN_COURS','EN_ATTENTE_VALIDATION','EN_REVISION'))");
 
         // Espace client : marquage « lu » des notifications et dernière lecture du fil de messages.
         runQuiet("CREATE TABLE IF NOT EXISTS lu_marquage ("

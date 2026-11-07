@@ -88,6 +88,12 @@ public class NotificationService {
                 if (r.getVolet().getPartenaire() == null || !r.getVolet().getPartenaire().getId().equals(currentUser.getId())) continue;
                 addReunionNotifications(r, currentUser, items);
             }
+            for (WorkflowEtape e : workflowEtapeRepository.findPendingPartnerSteps(currentUser.getId())) {
+                items.add(NotificationResponse.builder().id("etape-" + e.getId()).type("ETAPE")
+                        .titre(e.getNom()).message("Une étape de workflow attend votre validation.")
+                        .date(e.getUpdatedAt() != null ? e.getUpdatedAt() : e.getCreatedAt())
+                        .projetId(e.getVolet().getProjet().getId()).build());
+            }
         } else if (currentUser.getEntreprise() != null) {
             // Entreprise (Admin / Manager)
             demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(currentUser.getEntreprise().getId())
@@ -109,6 +115,17 @@ public class NotificationService {
                                 .demandeId(d.getId())
                                 .build());
                     });
+            // Notifications pour l'auteur de la réunion quand un participant a répondu
+            for (WorkflowEtape e : workflowEtapeRepository.findExternalDecisions(currentUser.getEntreprise().getId())) {
+                if (e.getDecisionPar() == null || !"ENTREPRISE".equalsIgnoreCase(currentUser.getRole())) continue;
+                String actor = ((e.getDecisionPar().getPrenom() == null ? "" : e.getDecisionPar().getPrenom()) + " " + (e.getDecisionPar().getNom() == null ? "" : e.getDecisionPar().getNom())).trim();
+                String decision = "REFUSER".equalsIgnoreCase(e.getDecisionAction()) ? "a rejeté" : "a validé";
+                items.add(NotificationResponse.builder().id("workflow-decision-" + e.getId()).type("ETAPE")
+                        .titre("Décision sur l’étape : " + e.getNom())
+                        .message(actor + " " + decision + " une étape du volet.")
+                        .date(e.getDecisionAt()).projetId(e.getVolet().getProjet().getId()).build());
+            }
+
             // Notifications pour l'auteur de la réunion quand un participant a répondu
             for (Reunion r : reunionRepository.findByEntrepriseId(currentUser.getEntreprise().getId())) {
                 // Les managers et collaborateurs invités doivent aussi recevoir

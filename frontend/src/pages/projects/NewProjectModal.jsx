@@ -47,6 +47,9 @@ export default function NewProjectModal({
   const [showAddManagerForm, setShowAddManagerForm] = useState(false);
   const [newManagerData, setNewManagerData] = useState({ prenom: '', nom: '', email: '', password: 'Password123!' });
   const [isCreatingManager, setIsCreatingManager] = useState(false);
+  const [workflowModels, setWorkflowModels] = useState([]);
+  const [clientWorkflowModeleId, setClientWorkflowModeleId] = useState('');
+  const [partnerWorkflowModeleIds, setPartnerWorkflowModeleIds] = useState({});
 
   // Strictly filter out any user with profil === 'ADMIN' or role === 'ADMIN'
   useEffect(() => {
@@ -72,6 +75,13 @@ export default function NewProjectModal({
       });
   }, [isOpen, nextCode]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    api.get('/workflow-modeles')
+      .then((res) => setWorkflowModels((res.data || []).filter((model) => !model.archive)))
+      .catch(() => setWorkflowModels([]));
+  }, [isOpen]);
+
   const displayManagers = managersList;
 
   // Form State
@@ -94,6 +104,33 @@ export default function NewProjectModal({
 
   // Partner associate dropdown toggle
   const [showPartnerPicker, setShowPartnerPicker] = useState(false);
+
+  const stepsFromModel = (modelId, voletType) => {
+    const model = workflowModels.find((item) => String(item.id) === String(modelId));
+    if (!model) return null;
+    return (model.etapes || []).map((etape, index) => {
+      let role = (etape.roleAutorise || 'ENTREPRISE').toUpperCase();
+      if (voletType === 'PARTENAIRE' && role === 'CLIENT') role = 'PARTENAIRE';
+      if (voletType === 'CLIENT' && role === 'PARTENAIRE') role = 'CLIENT';
+      const validateur = role.includes('DOUBLE') ? 'Double validation'
+        : role === 'CLIENT' ? 'Client' : role === 'PARTENAIRE' ? 'Partenaire' : 'Entreprise';
+      return { id: `model-${model.id}-${index}`, nom: etape.nom || `Étape ${index + 1}`,
+        description: etape.description || '', conditionsPassage: etape.conditionsPassage || '',
+        roleAutorise: role, validateur, actionsPossibles: etape.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION' };
+    });
+  };
+
+  const applyClientModel = (modelId) => {
+    setClientWorkflowModeleId(modelId);
+    const steps = stepsFromModel(modelId, 'CLIENT');
+    if (steps) setClientWorkflow(steps);
+  };
+
+  const applyPartnerModel = (partnerId, modelId) => {
+    setPartnerWorkflowModeleIds((prev) => ({ ...prev, [partnerId]: modelId }));
+    const steps = stepsFromModel(modelId, 'PARTENAIRE');
+    if (steps) setPartnerWorkflows((prev) => ({ ...prev, [partnerId]: steps }));
+  };
 
   if (!isOpen) return null;
 
@@ -185,6 +222,11 @@ export default function NewProjectModal({
       selectedPartners: prev.selectedPartners.filter((p) => p.id !== partnerId)
     }));
     setPartnerWorkflows((prev) => {
+      const next = { ...prev };
+      delete next[partnerId];
+      return next;
+    });
+    setPartnerWorkflowModeleIds((prev) => {
       const next = { ...prev };
       delete next[partnerId];
       return next;
@@ -318,7 +360,11 @@ export default function NewProjectModal({
           managerIds: formData.selectedManagers,
           partnerIds: selectedPartnerIds,
           clientWorkflow: clientStepsPayload,
-          partnerWorkflows: partnerWorkflowsPayload
+          partnerWorkflows: partnerWorkflowsPayload,
+          clientWorkflowModeleId: clientWorkflowModeleId ? Number(clientWorkflowModeleId) : null,
+          partnerWorkflowModeleIds: Object.fromEntries(Object.entries(partnerWorkflowModeleIds)
+            .filter(([partnerId, modelId]) => modelId && selectedPartnerIds.includes(Number(partnerId)))
+            .map(([partnerId, modelId]) => [partnerId, Number(modelId)]))
         };
 
         const res = await api.post('/projects', payload);
@@ -734,6 +780,15 @@ export default function NewProjectModal({
                   <span className="prj-badge-independent">Indépendant</span>
                 </div>
 
+                <label className="prj-workflow-model-picker">
+                  Modèle du volet client
+                  <select value={clientWorkflowModeleId} onChange={(e) => applyClientModel(e.target.value)}>
+                    <option value="">Workflow personnalisé</option>
+                    {workflowModels.map((model) => <option key={model.id} value={model.id}>{model.nom}</option>)}
+                  </select>
+                  <small>Le modèle est copié dans ce volet à la création du projet.</small>
+                </label>
+
                 {/* Vertical Steps List */}
                 <div className="prj-wf-steps-list">
                   {clientWorkflow.map((st, idx) => (
@@ -807,6 +862,15 @@ export default function NewProjectModal({
                       </div>
                       <span className="prj-badge-independent">Indépendant</span>
                     </div>
+
+                    <label className="prj-workflow-model-picker">
+                      Modèle du volet partenaire
+                      <select value={partnerWorkflowModeleIds[p.id] || ''} onChange={(e) => applyPartnerModel(p.id, e.target.value)}>
+                        <option value="">Workflow personnalisé</option>
+                        {workflowModels.map((model) => <option key={model.id} value={model.id}>{model.nom}</option>)}
+                      </select>
+                      <small>Chaque partenaire reçoit sa propre copie du modèle.</small>
+                    </label>
 
                     {/* Vertical Steps List */}
                     <div className="prj-wf-steps-list">

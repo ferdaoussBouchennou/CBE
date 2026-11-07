@@ -523,6 +523,7 @@
 
 .step-builder-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -542,7 +543,8 @@
 }
 
 .input-step-name {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 140px;
   padding: 7px 10px;
   border: 1px solid #cbd5e1;
   border-radius: 6px;

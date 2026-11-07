@@ -33,6 +33,10 @@ public class WorkflowModele {
     @Column(columnDefinition = "JSON", nullable = false)
     private String etapes;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private Boolean archive = false;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

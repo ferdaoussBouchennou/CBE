@@ -23,6 +23,7 @@ public class WorkflowModeleService {
     private final WorkflowEtapeRepository workflowEtapeRepository;
     private final ProjetRepository projetRepository;
     private final JournalAuditService journalAuditService;
+    private final WorkflowInstanceRepository workflowInstanceRepository;
     private final ObjectMapper objectMapper;
 
     @Autowired
@@ -30,12 +31,14 @@ public class WorkflowModeleService {
                                  VoletRepository voletRepository,
                                  WorkflowEtapeRepository workflowEtapeRepository,
                                  ProjetRepository projetRepository,
-                                 JournalAuditService journalAuditService) {
+                                 JournalAuditService journalAuditService,
+                                 WorkflowInstanceRepository workflowInstanceRepository) {
         this.workflowModeleRepository = workflowModeleRepository;
         this.voletRepository = voletRepository;
         this.workflowEtapeRepository = workflowEtapeRepository;
         this.projetRepository = projetRepository;
         this.journalAuditService = journalAuditService;
+        this.workflowInstanceRepository = workflowInstanceRepository;
         this.objectMapper = new ObjectMapper();
     }
 
@@ -47,6 +50,9 @@ public class WorkflowModeleService {
         }
         if (user.getEntreprise() == null) {
             throw new IllegalStateException("L'utilisateur n'est rattaché à aucune entreprise.");
+        }
+        if (!List.of("ADMIN", "MANAGER").contains(norm(user.getProfil()))) {
+            throw new SecurityException("L'accès aux workflows est réservé à l'Admin et aux managers.");
         }
     }
 
@@ -84,17 +90,16 @@ public class WorkflowModeleService {
     }
 
     private WorkflowModeleDto.Response toResponse(WorkflowModele m) {
-        long count = 0;
-        if (m.getId() != null) {
-            count = projetRepository.countByModeleId(m.getId());
-        }
+        long count = m.getId() == null ? 0 : workflowInstanceRepository.countByModeleId(m.getId());
         return WorkflowModeleDto.Response.builder()
                 .id(m.getId())
                 .nom(m.getNom())
                 .description(m.getDescription())
                 .etapes(parseEtapes(m.getEtapes()))
                 .entrepriseId(m.getEntreprise() != null ? m.getEntreprise().getId() : null)
+                .voletsCount(count)
                 .projetsCount(count)
+                .archive(Boolean.TRUE.equals(m.getArchive()))
                 .createdAt(m.getCreatedAt())
                 .updatedAt(m.getUpdatedAt())
                 .build();
@@ -188,11 +193,25 @@ public class WorkflowModeleService {
                 .findByIdAndEntrepriseId(id, entrepriseId)
                 .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable (ID: " + id + ")."));
 
-        String nom = modele.getNom();
+        if (workflowInstanceRepository.countByModeleId(id) > 0) {
+            modele.setArchive(true);
+            workflowModeleRepository.save(modele);
+            journalAuditService.logUserAction(currentUser, null, null, "WORKFLOW_MODELE_ARCHIVE", "WORKFLOW_MODELE", id, modele.getNom());
+            return;
+        }
         workflowModeleRepository.delete(modele);
-        log.info("Modèle de workflow supprimé : ID={}", id);
-        journalAuditService.logUserAction(currentUser, null, null, "WORKFLOW_MODELE_SUPPRIME", "WORKFLOW_MODELE",
-                id, nom);
+        journalAuditService.logUserAction(currentUser, null, null, "WORKFLOW_MODELE_SUPPRIME", "WORKFLOW_MODELE", id, modele.getNom());
+    }
+
+    @Transactional
+    public WorkflowModeleDto.Response archive(Utilisateur user, Long id, boolean archived) {
+        verifyAdminAccess(user);
+        WorkflowModele modele = workflowModeleRepository.findByIdAndEntrepriseId(id, user.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable."));
+        modele.setArchive(archived);
+        WorkflowModele saved = workflowModeleRepository.save(modele);
+        journalAuditService.logUserAction(user, null, null, archived ? "WORKFLOW_MODELE_ARCHIVE" : "WORKFLOW_MODELE_REACTIVE", "WORKFLOW_MODELE", id, modele.getNom());
+        return toResponse(saved);
     }
 
     /**
@@ -200,7 +219,7 @@ public class WorkflowModeleService {
      * Copie les étapes du modèle dans le volet cible en BDD.
      */
     @Transactional
-    public void applyToVolet(Utilisateur currentUser, Long modeleId, Long voletId) {
+    public void applyToVolet(Utilisateur currentUser, Long modeleId, Long voletId, boolean confirmReplacement) {
         verifyEnterpriseAccess(currentUser);
         Long entrepriseId = currentUser.getEntreprise().getId();
 
@@ -214,37 +233,169 @@ public class WorkflowModeleService {
         if (!volet.getProjet().getEntreprise().getId().equals(entrepriseId)) {
             throw new SecurityException("Accès non autorisé à ce volet de projet.");
         }
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) throw new IllegalStateException("Ce volet est fermé et son workflow est en lecture seule.");
+        if ("ARCHIVE".equalsIgnoreCase(volet.getProjet().getStatut()) || "CLOTURE".equalsIgnoreCase(volet.getProjet().getStatut()) || "TERMINE".equalsIgnoreCase(volet.getProjet().getStatut())) throw new IllegalStateException("Ce projet est clôturé; son workflow est en lecture seule.");
+        if (currentUser.getProfil() != null && "MANAGER".equalsIgnoreCase(currentUser.getProfil())
+                && (volet.getProjet().getManagers() == null || volet.getProjet().getManagers().stream().noneMatch(m -> m.getId().equals(currentUser.getId())))) {
+            throw new SecurityException("Vous devez être assigné à ce projet pour gérer son workflow.");
+        }
+        if (Boolean.TRUE.equals(modele.getArchive())) throw new IllegalStateException("Ce modèle est archivé et ne peut plus être appliqué.");
 
-        int nextOrdre = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(voletId).stream()
-                .mapToInt(e -> e.getOrdre() != null ? e.getOrdre() : 0)
-                .max()
-                .orElse(0);
+        WorkflowInstance active = workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF").orElse(null);
+        if (active != null) {
+            List<WorkflowEtape> existingSteps = workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(active.getId());
+            boolean crossed = existingSteps.stream().anyMatch(this::isCrossed);
+            if (crossed) throw new IllegalStateException("Le workflow ne peut pas être remplacé : au moins une étape a déjà été franchie. Modifiez uniquement les étapes à venir ou clôturez ce workflow pour en démarrer un nouveau.");
+            if (!confirmReplacement) throw new IllegalStateException("Le workflow actuel sera remplacé. Confirmez explicitement cette action.");
+            active.setStatut("CLOTURE"); active.setActiveVoletId(null); active.setClosedAt(java.time.LocalDateTime.now());
+            workflowInstanceRepository.save(active);
+            journalAuditService.logUserAction(currentUser, volet.getProjet().getId(), voletId, "WORKFLOW_REMPLACE", "WORKFLOW_INSTANCE", active.getId(), active.getNom());
+        }
 
         List<WorkflowModeleDto.EtapeModele> etapesModele = parseEtapes(modele.getEtapes());
+        WorkflowInstance instance = workflowInstanceRepository.save(WorkflowInstance.builder()
+                .volet(volet).modeleId(modele.getId()).nom(modele.getNom()).statut("ACTIF")
+                .activeVoletId(voletId).createdBy(currentUser).build());
         for (int i = 0; i < etapesModele.size(); i++) {
             WorkflowModeleDto.EtapeModele em = etapesModele.get(i);
+            String assignedRole = em.getRoleAutorise() != null ? em.getRoleAutorise().trim().toUpperCase() : "ENTREPRISE";
+            if ("PARTENAIRE".equalsIgnoreCase(volet.getType()) && "CLIENT".equals(assignedRole)) assignedRole = "PARTENAIRE";
+            else if ("CLIENT".equalsIgnoreCase(volet.getType()) && "PARTENAIRE".equals(assignedRole)) assignedRole = "CLIENT";
             WorkflowEtape etape = WorkflowEtape.builder()
                     .volet(volet)
-                    .ordre(nextOrdre + i + 1)
-                    .nom(em.getNom() != null ? em.getNom() : ("Étape " + (nextOrdre + i + 1)))
-                    .roleAutorise(em.getRoleAutorise() != null ? em.getRoleAutorise() : "ENTREPRISE")
-                    .actionsPossibles(em.getActionsPossibles() != null ? em.getActionsPossibles() : "APPROUVER,ROUVRIR")
+                    .workflowInstance(instance)
+                    .ordre(i + 1)
+                    .nom(em.getNom() != null ? em.getNom() : ("Étape " + (i + 1)))
+                    .description(em.getDescription())
+                    .roleAutorise(assignedRole)
+                    .actionsPossibles(em.getActionsPossibles() != null ? em.getActionsPossibles() : "APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
                     .conditionsPassage(em.getConditionsPassage())
-                    .statut("EN_COURS")
+                    .statut(i == 0 ? "EN_COURS" : "A_VENIR")
                     .build();
             workflowEtapeRepository.save(etape);
         }
 
-        // Met à jour la référence modeleId sur le projet si c'est le volet client
-        if ("CLIENT".equalsIgnoreCase(volet.getType())) {
-            Projet projet = volet.getProjet();
-            projet.setModeleId(modele.getId());
-            projetRepository.save(projet);
-        }
 
         log.info("Modèle '{}' (ID={}) appliqué avec succès au volet ID={} par {}",
                 modele.getNom(), modeleId, voletId, currentUser.getEmail());
         journalAuditService.logUserAction(currentUser, volet.getProjet().getId(), voletId, "WORKFLOW_APPLIQUE",
                 "WORKFLOW_MODELE", modele.getId(), modele.getNom());
     }
+
+    @Transactional(readOnly = true)
+    public List<java.util.Map<String, Object>> history(Utilisateur user, Long voletId) {
+        Volet volet = requireManageableVolet(user, voletId);
+        return workflowInstanceRepository.findByVoletIdOrderByCreatedAtDesc(volet.getId()).stream().map(w -> {
+            List<java.util.Map<String, Object>> steps = workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(w.getId()).stream().map(e -> {
+                java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("id", e.getId()); m.put("ordre", e.getOrdre()); m.put("nom", e.getNom());
+                m.put("description", e.getDescription());
+                m.put("roleAutorise", e.getRoleAutorise()); m.put("actionsPossibles", e.getActionsPossibles());
+                m.put("conditionsPassage", e.getConditionsPassage()); m.put("statut", e.getStatut());
+                m.put("decisionParNom", e.getDecisionPar() == null ? null : (e.getDecisionPar().getPrenom() + " " + e.getDecisionPar().getNom()).trim());
+                return m;
+            }).toList();
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", w.getId()); m.put("nom", w.getNom()); m.put("modeleId", w.getModeleId());
+            m.put("statut", w.getStatut()); m.put("createdAt", w.getCreatedAt()); m.put("closedAt", w.getClosedAt()); m.put("etapes", steps);
+            return m;
+        }).toList();
+    }
+
+    @Transactional
+    public void createEmpty(Utilisateur user, Long voletId) {
+        Volet volet = requireManageableVolet(user, voletId);
+        if (workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF").isPresent())
+            throw new IllegalStateException("Ce volet a déjà un workflow actif.");
+        WorkflowInstance instance = workflowInstanceRepository.save(WorkflowInstance.builder()
+                .volet(volet).nom("Workflow personnalisé").statut("ACTIF").activeVoletId(voletId).createdBy(user).build());
+        journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_CREE_VIDE", "WORKFLOW_INSTANCE", instance.getId(), instance.getNom());
+    }
+
+    @Transactional
+    public void close(Utilisateur user, Long voletId) {
+        Volet volet = requireManageableVolet(user, voletId);
+        WorkflowInstance active = workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF")
+                .orElseThrow(() -> new IllegalStateException("Aucun workflow actif sur ce volet."));
+        active.setStatut("CLOTURE"); active.setActiveVoletId(null); active.setClosedAt(java.time.LocalDateTime.now());
+        workflowInstanceRepository.save(active);
+        journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_CLOTURE", "WORKFLOW_INSTANCE", active.getId(), active.getNom());
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> addStep(Utilisateur user, Long voletId, WorkflowModeleDto.EtapeModele input) {
+        Volet volet = requireManageableVolet(user, voletId);
+        WorkflowInstance active = workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF")
+                .orElseThrow(() -> new IllegalStateException("Créez ou appliquez d’abord un workflow à ce volet."));
+        List<WorkflowEtape> currentSteps = workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(active.getId());
+        int order = currentSteps.stream().mapToInt(WorkflowEtape::getOrdre).max().orElse(0) + 1;
+        boolean hasCurrentStep = currentSteps.stream().anyMatch(e -> List.of("EN_COURS", "EN_ATTENTE_VALIDATION", "EN_REVISION").contains(norm(e.getStatut())));
+        WorkflowEtape step = WorkflowEtape.builder().volet(volet).workflowInstance(active).ordre(order)
+                .nom(requireStepName(input)).description(input.getDescription()).roleAutorise(defaultValue(input.getRoleAutorise(), "ENTREPRISE"))
+                .actionsPossibles(defaultValue(input.getActionsPossibles(), "APPROUVER,REJETER"))
+                .conditionsPassage(input.getConditionsPassage()).statut(hasCurrentStep ? "A_VENIR" : "EN_COURS").build();
+        step = workflowEtapeRepository.save(step);
+        journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_ETAPE_AJOUTEE", "WORKFLOW_ETAPE", step.getId(), step.getNom());
+        return stepMap(step);
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> updateStep(Utilisateur user, Long voletId, Long stepId, WorkflowModeleDto.EtapeModele input) {
+        Volet volet = requireManageableVolet(user, voletId);
+        WorkflowInstance active = workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF")
+                .orElseThrow(() -> new IllegalStateException("Aucun workflow actif sur ce volet."));
+        WorkflowEtape step = workflowEtapeRepository.findById(stepId).orElseThrow(() -> new IllegalArgumentException("Étape introuvable."));
+        if (step.getWorkflowInstance() == null || !step.getWorkflowInstance().getId().equals(active.getId())) throw new SecurityException("Cette étape n’appartient pas au workflow actif de ce volet.");
+        if (isCrossed(step)) throw new IllegalStateException("Une étape déjà franchie ne peut plus être modifiée.");
+        if (input.getOrdre() != null && workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(active.getId()).stream().anyMatch(e -> "EN_ATTENTE_VALIDATION".equals(norm(e.getStatut()))))
+            throw new IllegalStateException("Le réordonnancement est indisponible pendant qu'une étape attend une validation.");
+        step.setNom(requireStepName(input)); step.setDescription(input.getDescription()); step.setRoleAutorise(defaultValue(input.getRoleAutorise(), step.getRoleAutorise()));
+        step.setActionsPossibles(defaultValue(input.getActionsPossibles(), step.getActionsPossibles())); step.setConditionsPassage(input.getConditionsPassage());
+        if (input.getOrdre() != null) reorderPendingSteps(active, step, input.getOrdre());
+        step = workflowEtapeRepository.save(step);
+        journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_ETAPE_MODIFIEE", "WORKFLOW_ETAPE", step.getId(), step.getNom());
+        return stepMap(step);
+    }
+
+    @Transactional
+    public void deleteStep(Utilisateur user, Long voletId, Long stepId) {
+        Volet volet = requireManageableVolet(user, voletId);
+        WorkflowInstance active = workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF")
+                .orElseThrow(() -> new IllegalStateException("Aucun workflow actif sur ce volet."));
+        WorkflowEtape step = workflowEtapeRepository.findById(stepId).orElseThrow(() -> new IllegalArgumentException("Étape introuvable."));
+        if (step.getWorkflowInstance() == null || !step.getWorkflowInstance().getId().equals(active.getId())) throw new SecurityException("Cette étape n’appartient pas au workflow actif de ce volet.");
+        if (isCrossed(step)) throw new IllegalStateException("Une étape déjà franchie ne peut plus être supprimée.");
+        workflowEtapeRepository.delete(step);
+        reorderPendingSteps(active, null, null);
+        journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_ETAPE_SUPPRIMEE", "WORKFLOW_ETAPE", stepId, step.getNom());
+    }
+
+    private Volet requireManageableVolet(Utilisateur user, Long voletId) {
+        verifyEnterpriseAccess(user);
+        Volet volet = voletRepository.findById(voletId).orElseThrow(() -> new IllegalArgumentException("Volet introuvable."));
+        if (volet.getProjet().getEntreprise() == null || !volet.getProjet().getEntreprise().getId().equals(user.getEntreprise().getId())) throw new SecurityException("Accès non autorisé à ce volet.");
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) throw new IllegalStateException("Ce volet est fermé et son workflow est en lecture seule.");
+        String projectStatus = norm(volet.getProjet().getStatut());
+        if (List.of("ARCHIVE", "CLOTURE", "TERMINE").contains(projectStatus)) throw new IllegalStateException("Ce projet est clôturé; son workflow est en lecture seule.");
+        if ("MANAGER".equalsIgnoreCase(user.getProfil()) && (volet.getProjet().getManagers() == null || volet.getProjet().getManagers().stream().noneMatch(m -> m.getId().equals(user.getId())))) throw new SecurityException("Vous devez être assigné à ce projet pour gérer son workflow.");
+        return volet;
+    }
+    private boolean isCrossed(WorkflowEtape e) { return List.of("VALIDEE", "REFUSEE", "EN_REVISION").contains(norm(e.getStatut())) || List.of("REFUSER", "DEMANDER_MODIFICATION").contains(norm(e.getDecisionAction())); }
+    private String norm(String s) { return s == null ? "" : s.trim().toUpperCase(); }
+    private String requireStepName(WorkflowModeleDto.EtapeModele i) { if (i == null || i.getNom() == null || i.getNom().isBlank()) throw new IllegalArgumentException("Le nom de l’étape est obligatoire."); return i.getNom().trim(); }
+    private String defaultValue(String value, String fallback) { return value == null || value.isBlank() ? fallback : value.trim(); }
+    private java.util.Map<String,Object> stepMap(WorkflowEtape e) { java.util.Map<String,Object> m = new java.util.LinkedHashMap<>(); m.put("id", e.getId()); m.put("ordre", e.getOrdre()); m.put("nom", e.getNom()); m.put("description", e.getDescription()); m.put("roleAutorise", e.getRoleAutorise()); m.put("actionsPossibles", e.getActionsPossibles()); m.put("conditionsPassage", e.getConditionsPassage()); m.put("statut", e.getStatut()); return m; }
+    private void reorderPendingSteps(WorkflowInstance active, WorkflowEtape moved, Integer requestedOrder) {
+        List<WorkflowEtape> steps = workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(active.getId());
+        List<WorkflowEtape> pending = steps.stream().filter(e -> !isCrossed(e)).collect(Collectors.toCollection(ArrayList::new));
+        if (moved != null && requestedOrder != null) { pending.removeIf(e -> e.getId().equals(moved.getId())); int idx = Math.max(0, Math.min(requestedOrder - 1, pending.size())); pending.add(idx, moved); }
+        int order = steps.stream().filter(this::isCrossed).mapToInt(WorkflowEtape::getOrdre).max().orElse(0) + 1;
+        for (WorkflowEtape e : pending) e.setOrdre(order++);
+        boolean waitingCorrection = steps.stream().anyMatch(e -> List.of("REFUSER", "DEMANDER_MODIFICATION").contains(norm(e.getDecisionAction())) && !"VALIDEE".equals(norm(e.getStatut())));
+        boolean waitingValidation = steps.stream().anyMatch(e -> "EN_ATTENTE_VALIDATION".equals(norm(e.getStatut())));
+        for (WorkflowEtape e : pending) e.setStatut("A_VENIR");
+        if (!waitingCorrection && !waitingValidation && !pending.isEmpty()) pending.get(0).setStatut("EN_COURS");
+        workflowEtapeRepository.saveAll(steps);
+    }
+
 }

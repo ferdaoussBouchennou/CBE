@@ -10,11 +10,13 @@ import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
 import com.spring.backend.entity.WorkflowEtape;
+import com.spring.backend.entity.WorkflowInstance;
 import com.spring.backend.entity.WorkflowModele;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.VoletRepository;
 import com.spring.backend.repository.WorkflowEtapeRepository;
 import com.spring.backend.repository.WorkflowModeleRepository;
+import com.spring.backend.repository.WorkflowInstanceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,6 +37,7 @@ public class WorkflowService {
     private final VoletRepository voletRepository;
     private final JournalAuditService auditService;
     private final ObjectMapper objectMapper;
+    private final WorkflowInstanceRepository workflowInstanceRepository;
 
     @Transactional
     public List<WorkflowResponse> getAllWorkflows(Utilisateur currentUser) {
@@ -60,6 +63,7 @@ public class WorkflowService {
 
     @Transactional
     public WorkflowResponse createWorkflow(Utilisateur currentUser, CreateWorkflowRequest req) {
+        verifyAdmin(currentUser);
         List<WorkflowStepDto> steps = req.getEtapes();
         if (steps == null || steps.isEmpty()) {
             steps = defaultStandardSteps();
@@ -96,15 +100,19 @@ public class WorkflowService {
                         if (voletClient != null) {
                             List<WorkflowEtape> existing = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(voletClient.getId());
                             if (existing.isEmpty()) {
+                                WorkflowInstance instance = workflowInstanceRepository.save(WorkflowInstance.builder()
+                                        .volet(voletClient).modeleId(savedModele.getId()).nom(savedModele.getNom())
+                                        .statut("ACTIF").activeVoletId(voletClient.getId()).createdBy(currentUser).build());
                                 for (int i = 0; i < finalSteps.size(); i++) {
                                     WorkflowStepDto s = finalSteps.get(i);
                                     WorkflowEtape etape = WorkflowEtape.builder()
                                             .volet(voletClient)
+                                            .workflowInstance(instance)
                                             .ordre(s.getOrdre() != null ? s.getOrdre() : i + 1)
                                             .nom(s.getNom())
                                             .roleAutorise(s.getRoleAutorise() != null ? s.getRoleAutorise() : "ENTREPRISE")
-                                            .actionsPossibles(s.getActionsPossibles() != null ? s.getActionsPossibles() : "APPROUVER,REJETER")
-                                            .statut("EN_COURS")
+                                            .actionsPossibles(s.getActionsPossibles() != null ? s.getActionsPossibles() : "APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
+                                            .statut(i == 0 ? "EN_COURS" : "A_VENIR")
                                             .build();
                                     workflowEtapeRepository.save(etape);
                                 }
@@ -130,6 +138,7 @@ public class WorkflowService {
 
     @Transactional
     public WorkflowResponse updateWorkflow(Utilisateur currentUser, Long id, UpdateWorkflowRequest req) {
+        verifyAdmin(currentUser);
         WorkflowModele modele = workflowModeleRepository.findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable."));
 
@@ -166,12 +175,20 @@ public class WorkflowService {
 
     @Transactional
     public void deleteWorkflow(Utilisateur currentUser, Long id) {
+        verifyAdmin(currentUser);
         WorkflowModele modele = workflowModeleRepository.findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable."));
 
-        long usage = projetRepository.countByModeleId(modele.getId());
+        long usage = workflowInstanceRepository.countByModeleId(modele.getId());
         if (usage > 0) {
-            throw new IllegalStateException("Ce modèle de workflow est utilisé par " + usage + " projet(s). Impossible de le supprimer.");
+            modele.setArchive(true);
+            workflowModeleRepository.save(modele);
+            auditService.logAction(
+                    currentUser.getEntreprise().getId(), currentUser.getId(), null, null,
+                    "WORKFLOW_ARCHIVE", "WORKFLOW_MODELE", id,
+                    "{\"nom\":\"" + modele.getNom() + "\",\"utiliseDans\":" + usage + "}", null
+            );
+            return;
         }
 
         workflowModeleRepository.delete(modele);
@@ -187,6 +204,11 @@ public class WorkflowService {
                 "{\"nom\":\"" + modele.getNom() + "\"}",
                 null
         );
+    }
+
+    private void verifyAdmin(Utilisateur user) {
+        if (user == null || !"ENTREPRISE".equalsIgnoreCase(user.getRole()) || !"ADMIN".equalsIgnoreCase(user.getProfil()) || user.getEntreprise() == null)
+            throw new SecurityException("La gestion des modèles est réservée à l'Admin de l'entreprise.");
     }
 
     private WorkflowResponse toResponse(WorkflowModele m) {

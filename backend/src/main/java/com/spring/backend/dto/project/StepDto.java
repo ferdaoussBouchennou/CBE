@@ -16,6 +16,7 @@ public class StepDto {
     private Long id;
     private Integer ordre;
     private String nom;
+    private String description;
     private String roleAutorise;
     private String validateur;
     private String conditionsPassage;

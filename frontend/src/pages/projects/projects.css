@@ -1181,6 +1181,31 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
+.prj-workflow-model-picker {
+  display: grid;
+  gap: 6px;
+  padding: 14px 18px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.prj-workflow-model-picker select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+}
+
+.prj-workflow-model-picker small {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 400;
+}
+
 .prj-wf-title-group {
   display: flex;
   align-items: center;

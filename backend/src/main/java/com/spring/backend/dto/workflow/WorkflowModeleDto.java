@@ -14,6 +14,7 @@ public class WorkflowModeleDto {
     public static class EtapeModele {
         private Integer ordre;
         private String nom;
+        private String description;
         private String roleAutorise;      // ENTREPRISE | CLIENT | PARTENAIRE
         private String actionsPossibles;  // ex: "APPROUVER,REJETER"
         private String conditionsPassage;
@@ -39,7 +40,9 @@ public class WorkflowModeleDto {
         private String description;
         private List<EtapeModele> etapes;
         private Long entrepriseId;
+        private Long voletsCount;
         private Long projetsCount;
+        private Boolean archive;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
     }
@@ -49,5 +52,6 @@ public class WorkflowModeleDto {
     @AllArgsConstructor
     public static class ApplyRequest {
         private Long voletId;
+        private Boolean confirmReplacement;
     }
 }

@@ -18,6 +18,11 @@ public class VoletDto {
     private Long partenaireId;
     private String partenaireNom;
     private String statut;
+    private Boolean workflowActif;
+    private Long workflowId;
+    private String workflowNom;
+    @Builder.Default
+    private List<java.util.Map<String, Object>> workflowHistorique = new ArrayList<>();
     private Integer totalTasks;
     private Integer completedTasks;
     private Integer documentCount;

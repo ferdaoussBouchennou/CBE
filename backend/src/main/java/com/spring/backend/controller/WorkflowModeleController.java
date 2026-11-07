@@ -53,6 +53,14 @@ public class WorkflowModeleController {
         return ResponseEntity.noContent().build();
     }
 
+    @PatchMapping("/{id}/archive")
+    public ResponseEntity<WorkflowModeleDto.Response> archive(
+            @AuthenticationPrincipal Utilisateur currentUser,
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body) {
+        return ResponseEntity.ok(workflowModeleService.archive(currentUser, id, !Boolean.FALSE.equals(body.get("archive"))));
+    }
+
     /**
      * POST /api/workflow-modeles/{id}/apply — applique un modèle à un volet (Admin + Manager)
      * Body: { "voletId": 42 }
@@ -62,8 +70,44 @@ public class WorkflowModeleController {
             @AuthenticationPrincipal Utilisateur currentUser,
             @PathVariable Long id,
             @RequestBody WorkflowModeleDto.ApplyRequest request) {
-        workflowModeleService.applyToVolet(currentUser, id, request.getVoletId());
+        workflowModeleService.applyToVolet(currentUser, id, request.getVoletId(), Boolean.TRUE.equals(request.getConfirmReplacement()));
         return ResponseEntity.ok(Map.of("message", "Modèle appliqué avec succès."));
+    }
+
+    @GetMapping("/volets/{voletId}/history")
+    public ResponseEntity<?> history(@AuthenticationPrincipal Utilisateur user, @PathVariable Long voletId) {
+        return ResponseEntity.ok(workflowModeleService.history(user, voletId));
+    }
+
+    @PostMapping("/volets/{voletId}/empty")
+    public ResponseEntity<?> createEmpty(@AuthenticationPrincipal Utilisateur user, @PathVariable Long voletId) {
+        workflowModeleService.createEmpty(user, voletId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Workflow vide créé."));
+    }
+
+    @PostMapping("/volets/{voletId}/close")
+    public ResponseEntity<?> close(@AuthenticationPrincipal Utilisateur user, @PathVariable Long voletId) {
+        workflowModeleService.close(user, voletId);
+        return ResponseEntity.ok(Map.of("message", "Workflow clôturé et conservé dans l’historique."));
+    }
+
+    @PostMapping("/volets/{voletId}/steps")
+    public ResponseEntity<?> addStep(@AuthenticationPrincipal Utilisateur user, @PathVariable Long voletId,
+                                     @RequestBody WorkflowModeleDto.EtapeModele request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(workflowModeleService.addStep(user, voletId, request));
+    }
+
+    @PutMapping("/volets/{voletId}/steps/{stepId}")
+    public ResponseEntity<?> updateStep(@AuthenticationPrincipal Utilisateur user, @PathVariable Long voletId,
+                                        @PathVariable Long stepId, @RequestBody WorkflowModeleDto.EtapeModele request) {
+        return ResponseEntity.ok(workflowModeleService.updateStep(user, voletId, stepId, request));
+    }
+
+    @DeleteMapping("/volets/{voletId}/steps/{stepId}")
+    public ResponseEntity<?> deleteStep(@AuthenticationPrincipal Utilisateur user, @PathVariable Long voletId,
+                                        @PathVariable Long stepId) {
+        workflowModeleService.deleteStep(user, voletId, stepId);
+        return ResponseEntity.noContent().build();
     }
 }
 

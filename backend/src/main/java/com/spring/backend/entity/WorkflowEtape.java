@@ -24,11 +24,18 @@ public class WorkflowEtape {
     @JoinColumn(name = "volet_id", nullable = false)
     private Volet volet;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "workflow_instance_id", columnDefinition = "BIGINT UNSIGNED")
+    private WorkflowInstance workflowInstance;
+
     @Column(nullable = false)
     private Integer ordre;
 
     @Column(nullable = false, length = 255)
     private String nom;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
 
     @Column(name = "role_autorise", nullable = false, length = 50)
     @Builder.Default

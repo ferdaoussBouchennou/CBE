@@ -1,6 +1,9 @@
 package com.spring.backend.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.spring.backend.dto.project.*;
+import com.spring.backend.dto.workflow.WorkflowModeleDto;
 import com.spring.backend.entity.*;
 import com.spring.backend.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -25,11 +28,14 @@ public class ProjectService {
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
     private final WorkflowEtapeRepository workflowEtapeRepository;
+    private final WorkflowInstanceRepository workflowInstanceRepository;
     private final UtilisateurRepository utilisateurRepository;
     private final TacheRepository tacheRepository;
     private final EchangeEvenementRepository echangeEvenementRepository;
     private final PasswordEncoder passwordEncoder;
     private final JournalAuditService journalAuditService;
+    private final WorkflowModeleRepository workflowModeleRepository;
+    private final ObjectMapper objectMapper;
 
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy",
             Locale.FRENCH);
@@ -117,7 +123,9 @@ public class ProjectService {
                 .statut("ACTIF")
                 .build();
 
-        List<StepDto> clientStepsInput = request.getClientWorkflow();
+        WorkflowModele clientWorkflowModel = findActiveModel(request.getClientWorkflowModeleId(), entreprise.getId());
+        List<StepDto> clientStepsInput = clientWorkflowModel != null
+                ? stepsFromModel(clientWorkflowModel, "CLIENT") : request.getClientWorkflow();
         if (clientStepsInput != null && !clientStepsInput.isEmpty()) {
             for (int i = 0; i < clientStepsInput.size(); i++) {
                 StepDto stepDto = clientStepsInput.get(i);
@@ -129,7 +137,7 @@ public class ProjectService {
                         .roleAutorise(role)
                         .actionsPossibles(stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles()
                                 : "APPROUVER,REJETER")
-                        .statut("EN_COURS")
+                        .statut(i == 0 ? "EN_COURS" : "A_VENIR")
                         .conditionsPassage(stepDto.getConditionsPassage())
                         .build();
                 voletClient.addEtape(etape);
@@ -144,8 +152,8 @@ public class ProjectService {
                         .ordre(order)
                         .nom(defaultClientSujets[i])
                         .roleAutorise(defaultClientRoles[i])
-                        .actionsPossibles("APPROUVER,ROUVRIR")
-                        .statut("EN_COURS")
+                        .actionsPossibles("APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
+                        .statut(i == 0 ? "EN_COURS" : "A_VENIR")
                         .build();
                 voletClient.addEtape(etape);
             }
@@ -170,7 +178,11 @@ public class ProjectService {
                             .statut("ACTIF")
                             .build();
 
-                    List<StepDto> partnerStepsInput = request.getPartnerWorkflows() != null
+                    Long partnerModelId = request.getPartnerWorkflowModeleIds() == null ? null : request.getPartnerWorkflowModeleIds().get(partnerId);
+                    WorkflowModele partnerWorkflowModel = findActiveModel(partnerModelId, entreprise.getId());
+                    List<StepDto> partnerStepsInput = partnerWorkflowModel != null
+                            ? stepsFromModel(partnerWorkflowModel, "PARTENAIRE")
+                            : request.getPartnerWorkflows() != null
                             ? request.getPartnerWorkflows().get(partnerId)
                             : null;
 
@@ -187,7 +199,7 @@ public class ProjectService {
                                     .actionsPossibles(
                                             stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles()
                                                     : "APPROUVER,REJETER")
-                                    .statut("EN_COURS")
+                                    .statut(i == 0 ? "EN_COURS" : "A_VENIR")
                                     .conditionsPassage(stepDto.getConditionsPassage())
                                     .build();
                             voletPartenaire.addEtape(etape);
@@ -201,8 +213,8 @@ public class ProjectService {
                                     .ordre(order)
                                     .nom(defaultPartnerSujets[i])
                                     .roleAutorise(defaultPartnerRoles[i])
-                                    .actionsPossibles("APPROUVER,ROUVRIR")
-                                    .statut("EN_COURS")
+                                    .actionsPossibles("APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
+                                    .statut(i == 0 ? "EN_COURS" : "A_VENIR")
                                     .build();
                             voletPartenaire.addEtape(etape);
                         }
@@ -213,12 +225,53 @@ public class ProjectService {
 
         // 8. Sauvegarde en cascade
         Projet saved = projetRepository.save(projet);
+        for (Volet savedVolet : saved.getVolets()) {
+            List<WorkflowEtape> savedSteps = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(savedVolet.getId());
+            if (!savedSteps.isEmpty() && savedSteps.stream().allMatch(step -> step.getWorkflowInstance() == null)) {
+                Long appliedModelId = "CLIENT".equalsIgnoreCase(savedVolet.getType()) ? request.getClientWorkflowModeleId()
+                        : request.getPartnerWorkflowModeleIds() == null || savedVolet.getPartenaire() == null ? null
+                        : request.getPartnerWorkflowModeleIds().get(savedVolet.getPartenaire().getId());
+                WorkflowModele appliedModel = findActiveModel(appliedModelId, entreprise.getId());
+                WorkflowInstance instance = workflowInstanceRepository.save(WorkflowInstance.builder()
+                        .volet(savedVolet).modeleId(appliedModel == null ? null : appliedModel.getId())
+                        .nom(appliedModel == null ? "Workflow initial" : appliedModel.getNom()).statut("ACTIF")
+                        .activeVoletId(savedVolet.getId()).createdBy(currentUser).build());
+                savedSteps.forEach(step -> step.setWorkflowInstance(instance));
+                workflowEtapeRepository.saveAll(savedSteps);
+            }
+        }
         seedSujetCreationEvents(saved, currentUser);
         log.info("Projet créé avec succès: ID={}, Code={}", saved.getId(), saved.getCode());
         journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_CREE", "PROJET",
                 saved.getId(), saved.getNom());
 
         return mapToDto(saved, currentUser);
+    }
+
+    private WorkflowModele findActiveModel(Long modeleId, Long entrepriseId) {
+        if (modeleId == null) return null;
+        WorkflowModele model = workflowModeleRepository.findByIdAndEntrepriseId(modeleId, entrepriseId)
+                .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable ou rattaché à une autre entreprise."));
+        if (Boolean.TRUE.equals(model.getArchive())) throw new IllegalArgumentException("Un modèle archivé ne peut pas être appliqué.");
+        return model;
+    }
+
+    private List<StepDto> stepsFromModel(WorkflowModele model, String voletType) {
+        try {
+            List<WorkflowModeleDto.EtapeModele> modelSteps = objectMapper.readValue(model.getEtapes(), new TypeReference<List<WorkflowModeleDto.EtapeModele>>() {});
+            List<StepDto> result = new ArrayList<>();
+            for (WorkflowModeleDto.EtapeModele source : modelSteps) {
+                String role = source.getRoleAutorise() == null ? "ENTREPRISE" : source.getRoleAutorise().trim().toUpperCase();
+                if ("PARTENAIRE".equals(voletType) && "CLIENT".equals(role)) role = "PARTENAIRE";
+                else if ("CLIENT".equals(voletType) && "PARTENAIRE".equals(role)) role = "CLIENT";
+                result.add(StepDto.builder().nom(source.getNom()).description(source.getDescription())
+                        .validateur(role).roleAutorise(role).actionsPossibles(source.getActionsPossibles())
+                        .conditionsPassage(source.getConditionsPassage()).build());
+            }
+            return result;
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Les étapes de ce modèle sont illisibles.");
+        }
     }
 
     /**
@@ -357,6 +410,9 @@ public class ProjectService {
         Volet volet = etape.getVolet();
         Projet projet = volet.getProjet();
         verifyAccess(projet, currentUser);
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut()) || (etape.getWorkflowInstance() != null && !"ACTIF".equalsIgnoreCase(etape.getWorkflowInstance().getStatut()))) {
+            throw new IllegalStateException("Ce volet ou workflow est clôturé et consultable en lecture seule.");
+        }
         if ("CLOTURE".equalsIgnoreCase(projet.getStatut()) || "TERMINE".equalsIgnoreCase(projet.getStatut())) {
             throw new IllegalStateException("Le projet est clôturé, aucune validation autorisée.");
         }
@@ -379,6 +435,12 @@ public class ProjectService {
 
         String current = normalizeSujetStatut(etape.getStatut());
 
+        if ("APPROUVER".equals(action) && !stepAllows(etape, "APPROUVER")) throw new IllegalStateException("L'approbation n'est pas autorisée pour cette étape.");
+        if (List.of("REFUSER", "REJETER", "RENVOYER", "DEMANDER_MODIFICATION").contains(action)
+                && !stepAllows(etape, "REJETER") && !stepAllows(etape, "DEMANDER_MODIFICATION") && !stepAllows(etape, "ROUVRIR")) {
+            throw new IllegalStateException("Le rejet ou la demande de modification n'est pas autorisé pour cette étape.");
+        }
+
         String eventType;
         String statutApres = current;
 
@@ -400,6 +462,7 @@ public class ProjectService {
                 if (isClosed(current)) {
                     throw new IllegalArgumentException("Cette étape est déjà validée. Rouvrez-la pour la modifier.");
                 }
+                if (!"EN_COURS".equals(current) && !"EN_REVISION".equals(current)) throw new IllegalStateException("Cette étape n'est pas encore disponible pour validation.");
                 statutApres = "EN_ATTENTE_VALIDATION";
                 eventType = "SOUMIS_VALIDATION";
             }
@@ -476,7 +539,7 @@ public class ProjectService {
                     unlockNextStep(volet, etape);
                 }
             }
-            case "REFUSER", "REJETER" -> {
+            case "REFUSER", "REJETER", "DEMANDER_MODIFICATION" -> {
                 if (!canValidateSujet(etape, currentUser)) {
                     throw new SecurityException("Vous n'êtes pas habilité à refuser cette étape.");
                 }
@@ -486,9 +549,10 @@ public class ProjectService {
                 if (commentaire.isBlank()) {
                     throw new IllegalArgumentException("Un motif de refus est obligatoire.");
                 }
-                statutApres = "REFUSEE";
+                // Le refus est tracé dans decisionAction et l'événement; l'étape revient à l'entreprise pour correction.
+                statutApres = "EN_REVISION";
                 eventType = "REFUS";
-                etape.setDecisionAction("REFUSER");
+                etape.setDecisionAction("DEMANDER_MODIFICATION".equals(action) ? "DEMANDER_MODIFICATION" : "REFUSER");
                 etape.setDecisionPar(currentUser);
                 etape.setDecisionAt(LocalDateTime.now());
                 etape.setDecisionCommentaire(commentaire);
@@ -531,6 +595,7 @@ public class ProjectService {
                 String nouveauNom = cible.getNom() + " [Réouverture #" + countReopenings + "]";
                 WorkflowEtape reopenedStep = WorkflowEtape.builder()
                         .volet(volet)
+                        .workflowInstance(etape.getWorkflowInstance())
                         .ordre(maxOrdre + 1)
                         .nom(nouveauNom)
                         .roleAutorise(cible.getRoleAutorise())
@@ -545,6 +610,7 @@ public class ProjectService {
                         "EN_COURS", null);
             }
             case "ROUVRIR" -> {
+                if (!isEntreprise(currentUser)) throw new SecurityException("Seule l'entreprise peut rouvrir une étape déjà franchie.");
                 if (!isClosed(current)) {
                     throw new IllegalArgumentException("Seules les étapes closes peuvent être rouvertes.");
                 }
@@ -563,6 +629,7 @@ public class ProjectService {
                 String nouveauNom = etape.getNom() + " [Réouverture #" + countReopenings + "]";
                 WorkflowEtape reopenedStep = WorkflowEtape.builder()
                         .volet(volet)
+                        .workflowInstance(etape.getWorkflowInstance())
                         .ordre(maxOrdre + 1)
                         .nom(nouveauNom)
                         .roleAutorise(etape.getRoleAutorise())
@@ -583,6 +650,7 @@ public class ProjectService {
                         echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(savedReopened.getId()));
             }
             case "MODIFIER" -> {
+                if (!isEntreprise(currentUser)) throw new SecurityException("Seule l'entreprise peut corriger une étape rejetée.");
                 if (isClosed(current)) {
                     throw new IllegalArgumentException(
                             "Utilisez « Rouvrir l'étape » avec un motif pour revenir sur un accord.");
@@ -630,26 +698,27 @@ public class ProjectService {
             throw new IllegalStateException("Ce volet est fermé et son historique est en lecture seule.");
         }
 
-        int nextOrdre = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(voletId).stream()
-                .mapToInt(e -> e.getOrdre() != null ? e.getOrdre() : 0)
-                .max()
-                .orElse(0) + 1;
-
+        WorkflowInstance activeInstance = workflowInstanceRepository.findByVoletIdAndStatut(voletId, "ACTIF").orElseGet(() ->
+                workflowInstanceRepository.save(WorkflowInstance.builder().volet(volet).nom("Workflow personnalisé")
+                        .statut("ACTIF").activeVoletId(voletId).createdBy(currentUser).build()));
+        List<WorkflowEtape> activeSteps = workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(activeInstance.getId());
+        int nextOrdre = activeSteps.stream().mapToInt(e -> e.getOrdre() != null ? e.getOrdre() : 0).max().orElse(0) + 1;
         String role = normalizeRole(request.getRoleAutorise(), request.getRoleAutorise(),
                 "PARTENAIRE".equalsIgnoreCase(volet.getType()) ? "PARTENAIRE" : "CLIENT");
-
         WorkflowEtape sujet = WorkflowEtape.builder()
                 .volet(volet)
+                .workflowInstance(activeInstance)
                 .ordre(nextOrdre)
                 .nom(request.getNom().trim())
+                .description(request.getDescription())
                 .roleAutorise(role)
-                .conditionsPassage(request.getDescription())
-                .actionsPossibles("APPROUVER,ROUVRIR")
-                .statut("EN_COURS")
+                .conditionsPassage(request.getConditionsPassage() != null ? request.getConditionsPassage() : request.getDescription())
+                .actionsPossibles(request.getActionsPossibles() != null ? request.getActionsPossibles() : "APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
+                .statut(activeSteps.stream().noneMatch(e -> List.of("EN_COURS", "EN_ATTENTE_VALIDATION", "EN_REVISION").contains(normalizeSujetStatut(e.getStatut()))) ? "EN_COURS" : "A_VENIR")
                 .build();
         WorkflowEtape saved = workflowEtapeRepository.save(sujet);
         appendEvenement(saved, volet, projet, currentUser, "SUJET_CREE",
-                "Création de l'étape « " + saved.getNom() + " »", "EN_COURS", null);
+                "Création de l'étape « " + saved.getNom() + " »", saved.getStatut(), null);
         journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), "SUJET_CREE", "ECHANGE_SUJET",
                 saved.getId(), saved.getNom());
         return mapStepToDto(saved, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(saved.getId()));
@@ -1014,6 +1083,20 @@ public class ProjectService {
                         .statut(volet.getStatut())
                         .build();
 
+                List<WorkflowInstance> workflowHistory = workflowInstanceRepository.findByVoletIdOrderByCreatedAtDesc(volet.getId());
+                WorkflowInstance activeWorkflow = workflowHistory.stream().filter(w -> "ACTIF".equalsIgnoreCase(w.getStatut())).findFirst().orElse(null);
+                vDto.setWorkflowActif(activeWorkflow != null);
+                vDto.setWorkflowId(activeWorkflow == null ? null : activeWorkflow.getId());
+                vDto.setWorkflowNom(activeWorkflow == null ? null : activeWorkflow.getNom());
+                vDto.setWorkflowHistorique(workflowHistory.stream().filter(w -> activeWorkflow == null || !w.getId().equals(activeWorkflow.getId())).map(w -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", w.getId()); item.put("nom", w.getNom()); item.put("statut", w.getStatut());
+                    item.put("createdAt", w.getCreatedAt()); item.put("closedAt", w.getClosedAt());
+                    item.put("etapes", workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(w.getId()).stream()
+                            .map(step -> mapStepToDto(step, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(step.getId()))).toList());
+                    return item;
+                }).toList());
+
                 if ("PARTENAIRE".equals(volet.getType()) && volet.getPartenaire() != null) {
                     Utilisateur p = volet.getPartenaire();
                     vDto.setPartenaireId(p.getId());
@@ -1036,9 +1119,12 @@ public class ProjectService {
                         .filter(ev -> ev.getSujet() != null)
                         .collect(Collectors.groupingBy(ev -> ev.getSujet().getId()));
 
+                List<WorkflowEtape> visibleSteps = activeWorkflow == null
+                        ? workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId()).stream().filter(e -> e.getWorkflowInstance() == null).toList()
+                        : workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(activeWorkflow.getId());
                 List<StepDto> sDtos = new ArrayList<>();
-                if (volet.getEtapes() != null) {
-                    for (WorkflowEtape e : volet.getEtapes()) {
+                if (visibleSteps != null) {
+                    for (WorkflowEtape e : visibleSteps) {
                         totalSteps++;
                         String st = normalizeSujetStatut(e.getStatut());
                         if ("VALIDEE".equals(st)) {
@@ -1157,6 +1243,7 @@ public class ProjectService {
                 .id(e.getId())
                 .ordre(e.getOrdre())
                 .nom(e.getNom())
+                .description(e.getDescription())
                 .roleAutorise(e.getRoleAutorise())
                 .validateur(validator)
                 .conditionsPassage(e.getConditionsPassage())
@@ -1257,8 +1344,6 @@ public class ProjectService {
         String s = raw.trim().toUpperCase();
         if ("APPROUVE".equals(s) || "CLOTURE".equals(s))
             return "VALIDEE";
-        if ("A_VENIR".equals(s))
-            return "EN_COURS";
         if ("REFUSE".equals(s) || "REFUSEE".equals(s) || "REJETEE".equals(s))
             return "REFUSEE";
         return s;
@@ -1273,6 +1358,13 @@ public class ProjectService {
         return user != null && "ENTREPRISE".equalsIgnoreCase(user.getRole());
     }
 
+    private boolean stepAllows(WorkflowEtape step, String action) {
+        String configured = step.getActionsPossibles();
+        if (configured == null || configured.isBlank()) return true;
+        return Arrays.stream(configured.toUpperCase().split(","))
+                .map(String::trim).anyMatch(value -> value.equals(action));
+    }
+
     private void verifyEnterpriseOnly(Utilisateur currentUser) {
         if (!isEntreprise(currentUser)) {
             throw new SecurityException("Seul l'entreprise peut modifier le statut global du projet.");
@@ -1280,7 +1372,9 @@ public class ProjectService {
     }
 
     private void unlockNextStep(Volet volet, WorkflowEtape etape) {
-        List<WorkflowEtape> allVoletSteps = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId());
+        List<WorkflowEtape> allVoletSteps = etape.getWorkflowInstance() == null
+                ? workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId())
+                : workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(etape.getWorkflowInstance().getId());
         for (WorkflowEtape nextCandidate : allVoletSteps) {
             if (nextCandidate.getOrdre() > etape.getOrdre() && !"VALIDEE".equalsIgnoreCase(nextCandidate.getStatut())) {
                 if ("EN_ATTENTE".equalsIgnoreCase(nextCandidate.getStatut())
@@ -1296,6 +1390,9 @@ public class ProjectService {
     private boolean canValidateSujet(WorkflowEtape etape, Utilisateur user) {
         if (user == null)
             return false;
+        String stepStatus = normalizeSujetStatut(etape.getStatut());
+        if (!List.of("EN_COURS", "EN_ATTENTE_VALIDATION").contains(stepStatus)) return false;
+        if (!isEntreprise(user) && !"EN_ATTENTE_VALIDATION".equals(stepStatus)) return false;
         String roleAut = etape.getRoleAutorise() != null ? etape.getRoleAutorise().toUpperCase() : "ENTREPRISE";
         String userRole = user.getRole() != null ? user.getRole().toUpperCase() : "ENTREPRISE";
 

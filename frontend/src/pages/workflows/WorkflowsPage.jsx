@@ -129,10 +129,10 @@ export default function WorkflowsPage({ user, onLogout }) {
       nom: '',
       description: '',
       etapes: [
-        { nom: 'Cadrage', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-        { nom: 'Production', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-        { nom: 'Recette', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
-        { nom: 'Validation', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER' }
+        { nom: 'Cadrage', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Production', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Recette', description: '', conditionsPassage: '', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Validation', description: '', conditionsPassage: '', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER' }
       ]
     });
     setFormError('');
@@ -146,11 +146,13 @@ export default function WorkflowsPage({ user, onLogout }) {
     const existingEtapes = (modele.etapes && modele.etapes.length > 0)
       ? modele.etapes.map(e => ({
         nom: e.nom || '',
+        description: e.description || '',
+        conditionsPassage: e.conditionsPassage || '',
         roleAutorise: e.roleAutorise || 'ENTREPRISE',
         actionsPossibles: e.actionsPossibles || 'APPROUVER,REJETER',
         conditionsPassage: e.conditionsPassage || ''
       }))
-      : [{ nom: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }];
+      : [{ nom: '', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }];
 
     setFormData({
       nom: modele.nom || '',
@@ -165,7 +167,7 @@ export default function WorkflowsPage({ user, onLogout }) {
   const handleAddEtape = () => {
     setFormData(prev => ({
       ...prev,
-      etapes: [...prev.etapes, { nom: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }]
+      etapes: [...prev.etapes, { nom: '', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }]
     }));
   };
 
@@ -196,6 +198,8 @@ export default function WorkflowsPage({ user, onLogout }) {
       .map((et, idx) => ({
         ordre: idx + 1,
         nom: et.nom.trim(),
+        description: et.description || '',
+        conditionsPassage: et.conditionsPassage || '',
         roleAutorise: et.roleAutorise || 'ENTREPRISE',
         actionsPossibles: et.actionsPossibles || 'APPROUVER,REJETER',
         conditionsPassage: et.conditionsPassage || ''
@@ -258,10 +262,17 @@ export default function WorkflowsPage({ user, onLogout }) {
       setApplyModal(prev => ({ ...prev, error: 'Veuillez sélectionner un volet.' }));
       return;
     }
+    const selectedVolet = applyModal.projects.flatMap((p) => p.volets || []).find((v) => String(v.id) === String(applyModal.selectedVoletId));
+    const hasExistingWorkflow = (selectedVolet?.etapes || []).length > 0;
+    const confirmReplacement = hasExistingWorkflow
+      ? window.confirm('Le workflow actuel sera remplacé et conservé dans l’historique du volet. Continuer ?')
+      : false;
+    if (hasExistingWorkflow && !confirmReplacement) return;
     setApplyModal(prev => ({ ...prev, submitting: true, error: '' }));
     try {
       await api.post(`/workflow-modeles/${applyModal.modele.id}/apply`, {
-        voletId: Number(applyModal.selectedVoletId)
+        voletId: Number(applyModal.selectedVoletId),
+        confirmReplacement
       });
       showToast(`Le modèle « ${applyModal.modele.nom} » a été appliqué au volet.`);
       setApplyModal(prev => ({ ...prev, isOpen: false, submitting: false }));
@@ -284,13 +295,38 @@ export default function WorkflowsPage({ user, onLogout }) {
   const handleConfirmDelete = async () => {
     setDeleteModal(prev => ({ ...prev, submitting: true }));
     try {
-      await api.delete(`/workflow-modeles/${deleteModal.modele.id}`);
-      showToast(`Workflow « ${deleteModal.modele.nom} » supprimé.`);
+      await api.patch(`/workflow-modeles/${deleteModal.modele.id}/archive`, { archive: true });
+      showToast(`Modèle « ${deleteModal.modele.nom} » archivé.`);
       setDeleteModal({ isOpen: false, modele: null, submitting: false });
       fetchModeles();
     } catch (err) {
       showToast('Impossible de supprimer ce workflow.');
       setDeleteModal(prev => ({ ...prev, submitting: false }));
+    }
+  };
+
+  const handleDuplicate = async (modele) => {
+    setActiveMenuId(null);
+    try {
+      await api.post('/workflow-modeles', {
+        nom: `${modele.nom} (copie)`, description: modele.description || '',
+        etapes: (modele.etapes || []).map((step, index) => ({ ...step, ordre: index + 1 }))
+      });
+      showToast(`Modèle « ${modele.nom} » dupliqué.`);
+      fetchModeles();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Impossible de dupliquer ce modèle.');
+    }
+  };
+
+  const handleArchiveToggle = async (modele) => {
+    setActiveMenuId(null);
+    try {
+      await api.patch(`/workflow-modeles/${modele.id}/archive`, { archive: !modele.archive });
+      showToast(modele.archive ? 'Modèle réactivé.' : 'Modèle archivé.');
+      fetchModeles();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Impossible de modifier l’archivage du modèle.');
     }
   };
 
@@ -390,7 +426,7 @@ export default function WorkflowsPage({ user, onLogout }) {
           <div className="workflows-cards-grid">
             {filteredModeles.map((modele) => {
               const etapes = Array.isArray(modele.etapes) ? modele.etapes : [];
-              const projetsCount = modele.projetsCount || 0;
+              const voletsCount = modele.voletsCount ?? modele.projetsCount ?? 0;
 
               return (
                 <div key={modele.id} className="workflow-card">
@@ -403,7 +439,7 @@ export default function WorkflowsPage({ user, onLogout }) {
                       <div className="card-name-group">
                         <h3 className="card-title">{modele.nom}</h3>
                         <span className="card-subtitle">
-                          Utilisé dans {projetsCount} projet{projetsCount > 1 ? 's' : ''}
+                          Utilisé dans {voletsCount} volet{voletsCount > 1 ? 's' : ''}{modele.archive ? ' · Archivé' : ''}
                         </span>
                       </div>
                     </div>
@@ -421,7 +457,7 @@ export default function WorkflowsPage({ user, onLogout }) {
 
                       {activeMenuId === modele.id && (
                         <div className="card-dropdown-menu" ref={menuRef}>
-                          <button onClick={() => handleOpenApply(modele)}>
+                          <button onClick={() => handleOpenApply(modele)} disabled={modele.archive}>
                             Appliquer au projet
                           </button>
                           {isAdmin && (
@@ -429,9 +465,10 @@ export default function WorkflowsPage({ user, onLogout }) {
                               <button onClick={() => handleOpenEdit(modele)}>
                                 Modifier le modèle
                               </button>
+                              <button onClick={() => handleDuplicate(modele)}>Dupliquer</button>
                               <div className="dropdown-divider" />
-                              <button className="text-danger" onClick={() => handleOpenDelete(modele)}>
-                                Supprimer
+                              <button className={modele.archive ? '' : 'text-danger'} onClick={() => handleArchiveToggle(modele)}>
+                                {modele.archive ? 'Réactiver' : 'Archiver'}
                               </button>
                             </>
                           )}
@@ -443,11 +480,10 @@ export default function WorkflowsPage({ user, onLogout }) {
                   {/* Liste verticale des étapes */}
                   <div className="workflow-card-steps">
                     {etapes.map((etape, idx) => {
-                      const isChecked = idx < 2;
                       return (
                         <div key={idx} className="step-row-item">
-                          <div className={`step-badge-indicator ${isChecked ? 'step-badge-green' : 'step-badge-gray'}`}>
-                            {isChecked ? '✓' : idx + 1}
+                          <div className="step-badge-indicator step-badge-gray">
+                            {idx + 1}
                           </div>
                           <span className="step-label-name">{etape.nom}</span>
                         </div>
@@ -462,7 +498,7 @@ export default function WorkflowsPage({ user, onLogout }) {
                         Modifier le modèle
                       </button>
                     ) : (
-                      <button className="btn-card-bottom" onClick={() => handleOpenApply(modele)}>
+                      <button className="btn-card-bottom" onClick={() => handleOpenApply(modele)} disabled={modele.archive}>
                         Utiliser le modèle
                       </button>
                     )}
@@ -503,6 +539,10 @@ export default function WorkflowsPage({ user, onLogout }) {
                   />
                 </div>
 
+                {modalMode === 'edit' && (modeles.find((m) => m.id === currentModeleId)?.voletsCount || 0) > 0 && (
+                  <p className="text-muted-warning">Ces changements n'affectent pas les volets qui l'utilisent déjà.</p>
+                )}
+
                 <div className="form-group">
                   <label htmlFor="wf-desc">Description</label>
                   <textarea
@@ -534,6 +574,20 @@ export default function WorkflowsPage({ user, onLogout }) {
                           className="input-step-name"
                           required
                         />
+                        <input
+                          type="text"
+                          placeholder="Description facultative"
+                          value={etape.description || ''}
+                          onChange={(e) => handleEtapeChange(idx, 'description', e.target.value)}
+                          className="input-step-name"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Condition de passage (facultative)"
+                          value={etape.conditionsPassage || ''}
+                          onChange={(e) => handleEtapeChange(idx, 'conditionsPassage', e.target.value)}
+                          className="input-step-name"
+                        />
                         <select
                           value={etape.roleAutorise}
                           onChange={(e) => handleEtapeChange(idx, 'roleAutorise', e.target.value)}
@@ -542,6 +596,16 @@ export default function WorkflowsPage({ user, onLogout }) {
                           <option value="ENTREPRISE">Entreprise</option>
                           <option value="CLIENT">Client</option>
                           <option value="PARTENAIRE">Partenaire</option>
+                        </select>
+                        <select
+                          value={etape.actionsPossibles || 'APPROUVER,REJETER'}
+                          onChange={(e) => handleEtapeChange(idx, 'actionsPossibles', e.target.value)}
+                          className="select-step-role"
+                          aria-label={`Actions possibles pour l’étape ${idx + 1}`}
+                        >
+                          <option value="APPROUVER">Approuver</option>
+                          <option value="APPROUVER,REJETER">Approuver / Rejeter</option>
+                          <option value="APPROUVER,REJETER,MODIFIER">Approuver / Rejeter / Demander une modification</option>
                         </select>
                         {formData.etapes.length > 1 && (
                           <button
@@ -595,7 +659,7 @@ export default function WorkflowsPage({ user, onLogout }) {
             <div className="workflows-modal-body">
               <p className="apply-instruction-text">
                 Appliquer <strong>« {applyModal.modele?.nom} »</strong> à un volet de projet.
-                Les étapes du volet sélectionné seront synchronisées avec celles de ce modèle en base de données.
+                Ses étapes seront copiées dans ce volet; les modifications futures du modèle ne les affecteront pas.
               </p>
 
               {applyModal.error && (
@@ -611,7 +675,7 @@ export default function WorkflowsPage({ user, onLogout }) {
                   <option value="">-- Choisir un volet parmi vos projets --</option>
                   {applyModal.projects.map((p) => (
                     <optgroup key={p.id} label={`${p.code || ''} ${p.nom}`}>
-                      {(p.volets || []).map((v) => (
+                      {(p.volets || []).filter((v) => v.statut === 'ACTIF').map((v) => (
                         <option key={v.id} value={v.id}>
                           {v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire (${v.partenaireNom || v.partenaire?.nom || 'Partenaire'})`}
                         </option>
@@ -656,8 +720,8 @@ export default function WorkflowsPage({ user, onLogout }) {
             </div>
 
             <div className="workflows-modal-body">
-              <p>Êtes-vous sûr de vouloir supprimer définitivement le modèle <strong>« {deleteModal.modele?.nom} »</strong> ?</p>
-              <p className="text-muted-warning">Cette action supprimera le modèle de la base de données.</p>
+              <p>Archiver le modèle <strong>« {deleteModal.modele?.nom} »</strong> ?</p>
+              <p className="text-muted-warning">Il ne sera plus proposé à l’application. Les workflows déjà copiés dans les volets resteront inchangés.</p>
             </div>
 
             <div className="workflows-modal-footer">

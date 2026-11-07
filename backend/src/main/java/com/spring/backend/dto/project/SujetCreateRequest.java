@@ -16,4 +16,6 @@ public class SujetCreateRequest {
 
     private String roleAutorise;
     private String description;
+    private String conditionsPassage;
+    private String actionsPossibles;
 }
