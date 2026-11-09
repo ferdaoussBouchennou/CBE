@@ -913,8 +913,8 @@ public class ProjectService {
         verifyVoletAccess(volet, currentUser);
 
         List<Tache> taches = tacheRepository.findByVoletIdOrderByCreatedAtDesc(voletId);
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
-            // Le client ne voit que les tâches qui lui sont assignées.
+        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) || "PARTENAIRE".equalsIgnoreCase(currentUser.getRole())) {
+            // Le client et le partenaire ne voient que les tâches qui leur sont assignées dans leur volet.
             taches = taches.stream()
                     .filter(t -> t.getResponsable() != null && t.getResponsable().getId().equals(currentUser.getId()))
                     .collect(Collectors.toList());
@@ -923,6 +923,16 @@ public class ProjectService {
         return taches.stream()
                 .map(this::mapTaskToDto)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskResponseDto> getTasksForVolet(Long projectId, Long voletId, Utilisateur currentUser) {
+        Volet volet = voletRepository.findById(voletId)
+                .orElseThrow(() -> new IllegalArgumentException("Volet introuvable ID: " + voletId));
+        if (volet.getProjet() == null || !volet.getProjet().getId().equals(projectId)) {
+            throw new SecurityException("Le volet ne fait pas partie du projet demandé.");
+        }
+        return getTasksForVolet(voletId, currentUser);
     }
 
     /**

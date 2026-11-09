@@ -486,6 +486,9 @@ public class ReunionService {
     @Transactional(readOnly = true)
     public List<ReunionResponse> getReunionsByProject(Utilisateur currentUser, Long projetId) {
         String role = currentUser.getRole() != null ? currentUser.getRole().toUpperCase() : "ENTREPRISE";
+        Projet project = projetRepository.findById(projetId)
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        verifyProjectMeetingAccess(currentUser, project);
 
         if ("CLIENT".equals(role)) {
             // Client ne voit que son projet et strictement le volet CLIENT
@@ -498,7 +501,7 @@ public class ReunionService {
 
             return reunionRepository.findByProjetIdOrderByDateDebutAsc(projetId).stream()
                     .filter(r -> r.getVolet() != null && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
-                            && "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
+                            && "CLIENT".equalsIgnoreCase(r.getVolet().getType()) && isInvited(r, currentUser))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
@@ -513,7 +516,8 @@ public class ReunionService {
                     .filter(r -> r.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())
                             && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
                             && r.getVolet().getPartenaire() != null
-                            && r.getVolet().getPartenaire().getId().equals(currentUser.getId()))
+                            && r.getVolet().getPartenaire().getId().equals(currentUser.getId())
+                            && isInvited(r, currentUser))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
@@ -541,7 +545,7 @@ public class ReunionService {
         if ("CLIENT".equals(role)) {
             return reunionRepository.findByClientIdOrParticipant(currentUser.getId()).stream()
                     .filter(r -> r.getVolet() != null && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
-                            && "CLIENT".equalsIgnoreCase(r.getVolet().getType()))
+                            && "CLIENT".equalsIgnoreCase(r.getVolet().getType()) && isInvited(r, currentUser))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
@@ -551,7 +555,8 @@ public class ReunionService {
                     .filter(r -> r.getVolet() != null && "PARTENAIRE".equalsIgnoreCase(r.getVolet().getType())
                             && "ACTIF".equalsIgnoreCase(r.getVolet().getStatut())
                             && r.getVolet().getPartenaire() != null
-                            && r.getVolet().getPartenaire().getId().equals(currentUser.getId()))
+                            && r.getVolet().getPartenaire().getId().equals(currentUser.getId())
+                            && isInvited(r, currentUser))
                     .map(this::toResponse)
                     .collect(Collectors.toList());
         }
@@ -839,7 +844,8 @@ public class ReunionService {
                     && reunion.getProjet().getClient().getId().equals(currentUser.getId());
             boolean isParticipant = reunion.getParticipants() != null && reunion.getParticipants().stream()
                     .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()));
-            if (!isClientOfProject && !isParticipant) {
+            if (!isClientOfProject || reunion.getVolet() == null
+                    || !"ACTIF".equalsIgnoreCase(reunion.getVolet().getStatut()) || !isParticipant) {
                 throw new SecurityException("Accès non autorisé.");
             }
             return;
@@ -855,7 +861,7 @@ public class ReunionService {
                     && reunion.getVolet().getPartenaire().getId().equals(currentUser.getId());
             boolean isParticipant = reunion.getParticipants() != null && reunion.getParticipants().stream()
                     .anyMatch(p -> p.getUtilisateur().getId().equals(currentUser.getId()));
-            if (!isPartnerOfVolet && !isParticipant) {
+            if (!isPartnerOfVolet || !isParticipant) {
                 throw new SecurityException("Accès non autorisé.");
             }
             return;
@@ -863,6 +869,32 @@ public class ReunionService {
 
         // Entreprise
         verifyEnterpriseCompanyAccess(currentUser, reunion);
+    }
+
+    private void verifyProjectMeetingAccess(Utilisateur user, Projet project) {
+        if (user == null || project == null) throw new SecurityException("Accès non autorisé à ce projet.");
+        String role = user.getRole() == null ? "" : user.getRole().toUpperCase();
+        if ("CLIENT".equals(role)) {
+            if (project.getClient() == null || !project.getClient().getId().equals(user.getId()))
+                throw new SecurityException("Accès non autorisé à ce projet.");
+        } else if ("PARTENAIRE".equals(role)) {
+            boolean assigned = project.getVolets() != null && project.getVolets().stream().anyMatch(v ->
+                    "PARTENAIRE".equalsIgnoreCase(v.getType()) && v.getPartenaire() != null
+                            && v.getPartenaire().getId().equals(user.getId()));
+            if (!assigned) throw new SecurityException("Aucun volet partenaire ne vous est assigné dans ce projet.");
+        } else {
+            if (user.getEntreprise() == null || project.getEntreprise() == null
+                    || !user.getEntreprise().getId().equals(project.getEntreprise().getId()))
+                throw new SecurityException("Accès non autorisé à ce projet.");
+            if ("MANAGER".equalsIgnoreCase(user.getProfil()) && !project.hasManager(user.getId()))
+                throw new SecurityException("Vous n'êtes pas assigné à ce projet.");
+        }
+    }
+
+    private boolean isInvited(Reunion reunion, Utilisateur user) {
+        return reunion.getParticipants() != null && reunion.getParticipants().stream()
+                .anyMatch(participant -> participant.getUtilisateur() != null
+                        && participant.getUtilisateur().getId().equals(user.getId()));
     }
 
     private boolean isOnlyUpdatingCompteRendu(UpdateReunionRequest req) {

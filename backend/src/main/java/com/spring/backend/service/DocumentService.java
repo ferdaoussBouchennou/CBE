@@ -92,8 +92,8 @@ public class DocumentService {
             }
         }
 
-        if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) && isProjetCloture(projet)) {
-            throw new SecurityException("Le projet est clôturé, dépôt impossible.");
+        if (isProjetCloture(projet) || (volet != null && !"ACTIF".equalsIgnoreCase(volet.getStatut()))) {
+            throw new SecurityException("Le projet ou le volet est fermé, dépôt impossible.");
         }
 
         // Create upload directory
@@ -172,6 +172,7 @@ public class DocumentService {
             throw new SecurityException("Ce volet n'appartient pas à ce projet.");
         }
         projectService.verifyVoletAccess(volet, currentUser);
+        if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) throw new SecurityException("Ce volet est fermé.");
 
         return documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, voletId, false)
                 .stream().map(this::toResponse).collect(Collectors.toList());
@@ -240,7 +241,9 @@ public class DocumentService {
             return;
         }
         if ("PARTENAIRE".equalsIgnoreCase(currentUser.getRole())
-                && (doc.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(doc.getVolet().getType()))) {
+                && (doc.getVolet() == null || !"PARTENAIRE".equalsIgnoreCase(doc.getVolet().getType())
+                    || doc.getVolet().getPartenaire() == null
+                    || !doc.getVolet().getPartenaire().getId().equals(currentUser.getId()))) {
             throw new SecurityException("Accès non autorisé à ce document.");
         }
     }

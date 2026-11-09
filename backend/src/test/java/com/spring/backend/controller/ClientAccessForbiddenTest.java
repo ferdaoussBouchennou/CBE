@@ -73,7 +73,7 @@ class ClientAccessForbiddenTest {
 
     @Test
     void projet_non_rattache_au_client_renvoie_403_sur_la_liste_des_taches() throws Exception {
-        when(projectService.getTasksForVolet(eq(3L), any(Utilisateur.class)))
+        when(projectService.getTasksForVolet(eq(1L), eq(3L), any(Utilisateur.class)))
                 .thenThrow(new SecurityException("Accès non autorisé à ce projet."));
 
         mockMvc.perform(get("/api/projects/1/volets/3/tasks").header("Authorization", "Bearer token"))

@@ -2905,11 +2905,115 @@
 .client-toast.error { border-color: #efcaca; color: var(--red); }
 .client-toast.success { border-color: #b9ddc9; color: var(--green); }
 .client-space-layout :focus-visible { outline: 3px solid rgba(10, 110, 209, .28); outline-offset: 2px; }
+.client-menu-separator { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.client-prj-card-initial { background: #edf5fc; color: var(--blue); }
+.client-progress-fill.progress-fill--0 { width: 0; }
+.client-progress-fill.progress-fill--10 { width: 10%; }
+.client-progress-fill.progress-fill--20 { width: 20%; }
+.client-progress-fill.progress-fill--30 { width: 30%; }
+.client-progress-fill.progress-fill--40 { width: 40%; }
+.client-progress-fill.progress-fill--50 { width: 50%; }
+.client-progress-fill.progress-fill--60 { width: 60%; }
+.client-progress-fill.progress-fill--70 { width: 70%; }
+.client-progress-fill.progress-fill--80 { width: 80%; }
+.client-progress-fill.progress-fill--90 { width: 90%; }
+.client-progress-fill.progress-fill--100 { width: 100%; }
+.client-meeting-link { padding: 6px 12px; font-size: 12px; text-decoration: none; }
+.client-empty-state-spaced { padding: 40px 20px; }
+.client-mini-cal-header { display: flex; justify-content: space-between; align-items: center; }
+.client-calendar-nav { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 16px; }
+.client-calendar-month { font-weight: 700; font-size: 13px; text-transform: capitalize; }
+.client-mini-cal-cell.has-meeting:not(.active) { position: relative; color: var(--blue); font-weight: 700; }
+.client-calendar-meeting-dot { position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--blue); }
+.client-demande-main { min-width: 0; flex: 1; }
+.client-doc-card-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; gap: 14px; }
+.client-doc-row-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.client-doc-icon-large { width: 38px; height: 38px; border-radius: var(--radius); display: grid; place-items: center; flex: 0 0 auto; background: #edf5fc; color: var(--blue); }
+.client-doc-title { margin: 0; color: var(--navy); font-size: 15px; font-weight: 600; }
+.client-doc-project { color: var(--muted); font-size: 12px; }
+.client-doc-download-btn { display: inline-flex; align-items: center; gap: 6px; }
+.client-kpi-icon-blue { background: #edf5fc; color: var(--blue); }
+.client-kpi-icon-amber { background: #fff6e8; color: var(--amber); }
+.client-kpi-icon-green { background: #edf7f1; color: var(--green); }
+.client-kpi-icon-violet { background: #f2effb; color: #6355a5; }
+.client-overview-columns { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; }
+.client-overview-card { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 1px 3px rgba(7,31,67,.06); }
+.client-overview-card-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.client-overview-card-header h3 { margin: 0; color: var(--navy); font-size: 15px; font-weight: 700; }
+.client-overview-link { border: 0; background: transparent; color: var(--blue); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.client-overview-list { display: flex; flex-direction: column; gap: 10px; }
+.client-overview-project { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; cursor: pointer; }
+.client-overview-project:hover { border-color: var(--blue); background: #f8fbfe; }
+.client-overview-project-main { display: grid; gap: 3px; min-width: 0; }
+.client-overview-project-main strong { overflow: hidden; color: var(--navy); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.client-overview-project-main span { color: var(--muted); font-size: 12px; }
+.client-overview-project-state { flex: 0 0 auto; text-align: right; }
+.client-overview-project-state strong { color: var(--blue); font-size: 12px; }
+.client-overview-project-state span { display: block; color: var(--muted); font-size: 11px; }
+.client-overview-meeting { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.client-overview-date { width: 40px; height: 40px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius); background: #edf5fc; color: var(--blue); }
+.client-overview-date strong { font-size: 14px; line-height: 1; }
+.client-overview-date span { font-size: 8px; font-weight: 700; }
+.client-overview-meeting-info { display: grid; min-width: 0; }
+.client-overview-meeting-info strong { overflow: hidden; color: var(--navy); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.client-overview-meeting-info span { color: var(--muted); font-size: 11.5px; }
+.client-overview-empty { padding: 20px 0; color: var(--muted); text-align: center; font-size: 13px; }
+.client-profile-page { width: min(720px, 100%); }
+.client-profile-title { margin-bottom: 20px; }
+.client-profile-card { padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 1px 3px rgba(7,31,67,.06); }
+.client-profile-form { margin-bottom: 20px; }
+.client-profile-section-title { margin: 0 0 12px; color: var(--navy); font-size: 16px; font-weight: 700; }
+.client-profile-help { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.client-profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.client-profile-submit { margin-top: 8px; }
+.client-modal-close { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; }
+.client-modal-error { margin: 0; color: var(--red); font-size: 13px; }
+.client-section-error { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid #efcaca; border-radius: var(--radius-lg); background: var(--surface); color: var(--red); }
+.client-section-error div { flex: 1; min-width: 0; }
+.client-section-error p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
 
 @media (max-width: 640px) {
   .client-content-view { padding: 18px 14px 24px; }
   .client-page-title { font-size: 21px; }
   .client-tabs { max-width: calc(100vw - 28px); gap: 2px; padding: 4px; }
+}
+
+@media (max-width: 760px) {
+  .client-overview-columns { grid-template-columns: 1fr; gap: 12px; }
+  .client-profile-grid { grid-template-columns: 1fr; gap: 8px; }
+  .client-doc-card-row { align-items: flex-start; flex-direction: column; }
+  .client-section-error { align-items: flex-start; flex-wrap: wrap; }
+}
+
+/* Styles des onglets détaillés du projet client */
+.client-empty-icon { margin: 0 auto 12px; }
+.client-empty-task-copy { max-width: 420px; margin: 6px auto 0; }
+.client-comment-textarea { min-height: 60px; }
+.client-document-upload-form { display: flex; align-items: center; gap: 10px; }
+.client-document-filename { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-document-list-card { padding: 0; overflow: hidden; }
+.client-document-empty-title { margin: 0; font-weight: 500; }
+.client-document-empty-hint { margin: 4px 0 0; font-size: 12px; }
+.client-table-action-cell { text-align: right; }
+.client-progress-svg { transform: rotate(-90deg); }
+.client-progress-ring-arc { transition: stroke-dashoffset 0.8s ease; }
+.client-deadline-caption { margin-bottom: 8px; }
+.client-deadline-content { min-width: 0; }
+.client-empty-deadline { font-style: italic; }
+.client-card-head-stacked { display: block; }
+.client-reu-desc-empty { font-style: italic; }
+.client-project-missing { text-align: center; }
+.client-project-back { display: inline-block; margin-bottom: 12px; }
+.client-project-code-row { display: flex; align-items: center; gap: 10px; }
+.client-alert-dismissible { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.client-alert-close, .client-modal-close { border: 0; background: transparent; cursor: pointer; color: inherit; font-weight: 700; }
+.client-modal-close { color: var(--muted); font-size: 18px; }
+.client-modal-project-line { margin: 0; }
+.client-modal-project-line-spaced { margin-bottom: 16px; }
+.client-btn-danger { background: var(--red); }
+@media (max-width: 600px) {
+  .client-document-upload-form { flex-wrap: wrap; }
+  .client-alert-dismissible { align-items: flex-start; }
 }
 
 .client-table tbody tr:hover {

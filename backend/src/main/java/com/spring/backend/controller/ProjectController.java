@@ -321,10 +321,12 @@ public class ProjectController {
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<com.spring.backend.dto.project.TaskResponseDto> tasks = projectService.getTasksForVolet(voletId, currentUser);
+            List<com.spring.backend.dto.project.TaskResponseDto> tasks = projectService.getTasksForVolet(projectId, voletId, currentUser);
             return ResponseEntity.ok(tasks);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", e.getMessage()));

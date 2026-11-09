@@ -107,7 +107,7 @@ export default function TachesTab({
       {/* ── Liste des tâches (pas de bouton + Ajouter) ── */}
       {filteredTasks.length === 0 ? (
         <div className="client-card client-chat-empty">
-          <div className="client-card-icon" style={{ margin: '0 auto 12px' }}>
+          <div className="client-card-icon client-empty-icon">
             <Icon name="check" size={22} />
           </div>
           <h4 className="client-card-title">
@@ -115,7 +115,7 @@ export default function TachesTab({
               ? 'Aucune tâche ne vous est confiée pour le moment.'
               : 'Aucune tâche ne correspond au filtre sélectionné.'}
           </h4>
-          <p className="client-card-sub" style={{ maxWidth: '420px', margin: '6px auto 0' }}>
+          <p className="client-card-sub client-empty-task-copy">
             {tasks.length === 0
               ? 'Votre interlocuteur créera les actions requises au fur et à mesure de l’avancement.'
               : 'Modifiez le filtre ci-dessus pour afficher l’ensemble des tâches.'}
@@ -208,8 +208,7 @@ export default function TachesTab({
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
                       placeholder="Votre commentaire sur cette tâche..."
-                      className="client-form-textarea"
-                      style={{ minHeight: '60px' }}
+                      className="client-form-textarea client-comment-textarea"
                     />
                     <div className="client-comment-actions">
                       <div className="client-file-wrap">

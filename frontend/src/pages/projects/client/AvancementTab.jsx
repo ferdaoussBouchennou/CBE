@@ -59,7 +59,7 @@ export default function AvancementTab({
         {/* Carte 1 : Progression */}
         <div className="client-card client-progress-card">
           <div className="client-progress-ring">
-            <svg viewBox="0 0 130 130" style={{ transform: 'rotate(-90deg)' }}>
+            <svg viewBox="0 0 130 130" className="client-progress-svg">
               <circle
                 cx="65"
                 cy="65"
@@ -78,7 +78,7 @@ export default function AvancementTab({
                 strokeLinecap="round"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
-                style={{ transition: 'stroke-dashoffset 0.8s ease' }}
+                className="client-progress-ring-arc"
               />
             </svg>
             <div className="client-progress-center">
@@ -114,7 +114,7 @@ export default function AvancementTab({
 
         {/* Carte 3 : Prochaine échéance */}
         <div className="client-card client-info-card">
-          <div className="client-card-caption" style={{ marginBottom: '8px' }}>
+          <div className="client-card-caption client-deadline-caption">
             Prochaine échéance
           </div>
           {nextDeadlineDate ? (
@@ -123,7 +123,7 @@ export default function AvancementTab({
                 <span className="client-deadline-day">{dDay}</span>
                 <span className="client-deadline-month">{dMonth}</span>
               </div>
-              <div style={{ minWidth: 0 }}>
+              <div className="client-deadline-content">
                 <div className="client-deadline-title">
                   {nextStep ? nextStep.nom : 'Jalon du projet'}
                 </div>
@@ -133,7 +133,7 @@ export default function AvancementTab({
               </div>
             </div>
           ) : (
-            <div className="client-deadline-sub" style={{ fontStyle: 'italic' }}>
+            <div className="client-deadline-sub client-empty-deadline">
               Aucune date d'échéance programmée.
             </div>
           )}
@@ -146,7 +146,7 @@ export default function AvancementTab({
       {/* ── Ligne 2 : Étapes du projet (Timeline Verticale) ── */}
       <div className="client-card">
         <div className="client-card-head">
-          <div className="client-card-head-titles" style={{ display: 'block' }}>
+          <div className="client-card-head-titles client-card-head-stacked">
             <h3 className="client-card-title">Étapes du projet</h3>
             <p className="client-card-sub">
               Visualisez le déroulement chronologique et validez les étapes requises.

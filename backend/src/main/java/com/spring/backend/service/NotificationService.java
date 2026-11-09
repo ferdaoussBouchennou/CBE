@@ -94,8 +94,10 @@ public class NotificationService {
                         .date(e.getUpdatedAt() != null ? e.getUpdatedAt() : e.getCreatedAt())
                         .projetId(e.getVolet().getProjet().getId()).build());
             }
-        } else if (currentUser.getEntreprise() != null) {
-            // Entreprise (Admin / Manager)
+        } else if ("ENTREPRISE".equalsIgnoreCase(currentUser.getRole())
+                && currentUser.getEntreprise() != null
+                && ("ADMIN".equalsIgnoreCase(currentUser.getProfil())
+                    || "MANAGER".equalsIgnoreCase(currentUser.getProfil()))) {
             demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(currentUser.getEntreprise().getId())
                     .stream()
                     .filter(d -> "EN_ATTENTE".equalsIgnoreCase(d.getStatut()))
