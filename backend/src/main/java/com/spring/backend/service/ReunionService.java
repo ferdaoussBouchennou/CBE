@@ -49,14 +49,27 @@ public class ReunionService {
     // ──────────────────────────────────────────────────────────────────────────
     @Transactional
     public ReunionResponse createReunion(Utilisateur currentUser, CreateReunionRequest req) {
-        requireEntrepriseTeam(currentUser, "La planification de réunion est réservée à l'équipe CBE (Admin ou Manager assigné).");
+        boolean clientOrganizer = currentUser != null && "CLIENT".equalsIgnoreCase(currentUser.getRole());
+        if (!clientOrganizer) {
+            requireEntrepriseTeam(currentUser, "La planification de réunion est réservée à l'équipe CBE ou au client du projet.");
+        }
 
         if (req.getProjetId() == null) {
             throw new IllegalArgumentException("Le projet rattaché est obligatoire.");
         }
 
-        Projet projet = projetRepository.findByIdAndEntrepriseId(req.getProjetId(), currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+        Projet projet;
+        if (clientOrganizer) {
+            projet = projetRepository.findById(req.getProjetId())
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+            if (projet.getClient() == null || !projet.getClient().getId().equals(currentUser.getId())) {
+                throw new SecurityException("Vous ne pouvez planifier une réunion que sur votre propre projet.");
+            }
+        } else {
+            if (currentUser.getEntreprise() == null) throw new SecurityException("Entreprise introuvable pour cet utilisateur.");
+            projet = projetRepository.findByIdAndEntrepriseId(req.getProjetId(), currentUser.getEntreprise().getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
+        }
 
         if (isProjetCloture(projet)) {
             throw new IllegalStateException("Ce projet est clôturé ou archivé. Impossible d'y planifier de nouvelles réunions.");
@@ -71,7 +84,13 @@ public class ReunionService {
 
         // Validation du volet
         Volet volet = null;
-        if (req.getVoletId() != null) {
+        if (clientOrganizer) {
+            volet = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
+                    .orElseThrow(() -> new IllegalArgumentException("Aucun volet client actif n'est disponible pour ce projet."));
+            if (req.getVoletId() != null && !req.getVoletId().equals(volet.getId())) {
+                throw new SecurityException("Un client ne peut planifier une réunion que sur son volet client.");
+            }
+        } else if (req.getVoletId() != null) {
             volet = voletRepository.findById(req.getVoletId())
                     .orElseThrow(() -> new IllegalArgumentException("Volet spécifié introuvable."));
             if (volet.getProjet() == null || !volet.getProjet().getId().equals(projet.getId())) {
@@ -147,7 +166,7 @@ public class ReunionService {
 
         Reunion reunion = Reunion.builder()
                 .projet(projet)
-                .entreprise(currentUser.getEntreprise())
+                .entreprise(projet.getEntreprise())
                 .volet(volet)
                 .titre(req.getTitre() != null ? req.getTitre().trim() : "Réunion de coordination")
                 .description(req.getDescription() != null ? req.getDescription().trim() : null)
@@ -799,7 +818,9 @@ public class ReunionService {
             }
         }
 
-        allowed.remove(currentUser.getId());
+        // Le client organisateur reste participant afin de recevoir les mises à
+        // jour et rappels. Les organisateurs entreprise restent exclus comme avant.
+        if (!"CLIENT".equalsIgnoreCase(currentUser.getRole())) allowed.remove(currentUser.getId());
         return allowed;
     }
 

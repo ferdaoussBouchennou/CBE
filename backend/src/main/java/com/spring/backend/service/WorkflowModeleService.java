@@ -83,7 +83,16 @@ public class WorkflowModeleService {
             etapes = new ArrayList<>();
         }
         try {
-            return objectMapper.writeValueAsString(etapes);
+            List<WorkflowModeleDto.EtapeModele> sansConditions = etapes.stream()
+                    .map(e -> WorkflowModeleDto.EtapeModele.builder()
+                            .ordre(e.getOrdre())
+                            .nom(e.getNom())
+                            .description(e.getDescription())
+                            .roleAutorise(e.getRoleAutorise())
+                            .actionsPossibles(e.getActionsPossibles())
+                            .build())
+                    .toList();
+            return objectMapper.writeValueAsString(sansConditions);
         } catch (Exception e) {
             throw new IllegalArgumentException("Impossible de convertir les étapes en JSON : " + e.getMessage());
         }
@@ -248,7 +257,8 @@ public class WorkflowModeleService {
             if (crossed) throw new IllegalStateException("Le workflow ne peut pas être remplacé : au moins une étape a déjà été franchie. Modifiez uniquement les étapes à venir ou clôturez ce workflow pour en démarrer un nouveau.");
             if (!confirmReplacement) throw new IllegalStateException("Le workflow actuel sera remplacé. Confirmez explicitement cette action.");
             active.setStatut("CLOTURE"); active.setActiveVoletId(null); active.setClosedAt(java.time.LocalDateTime.now());
-            workflowInstanceRepository.save(active);
+            // Libérer la valeur unique active_volet_id avant l'insertion du nouveau workflow.
+            workflowInstanceRepository.saveAndFlush(active);
             journalAuditService.logUserAction(currentUser, volet.getProjet().getId(), voletId, "WORKFLOW_REMPLACE", "WORKFLOW_INSTANCE", active.getId(), active.getNom());
         }
 
@@ -269,8 +279,7 @@ public class WorkflowModeleService {
                     .description(em.getDescription())
                     .roleAutorise(assignedRole)
                     .actionsPossibles(em.getActionsPossibles() != null ? em.getActionsPossibles() : "APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
-                    .conditionsPassage(em.getConditionsPassage())
-                    .statut(i == 0 ? "EN_COURS" : "A_VENIR")
+                    .statut(i == 0 ? activeStatusForRole(assignedRole) : "A_VENIR")
                     .build();
             workflowEtapeRepository.save(etape);
         }
@@ -330,10 +339,11 @@ public class WorkflowModeleService {
         List<WorkflowEtape> currentSteps = workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(active.getId());
         int order = currentSteps.stream().mapToInt(WorkflowEtape::getOrdre).max().orElse(0) + 1;
         boolean hasCurrentStep = currentSteps.stream().anyMatch(e -> List.of("EN_COURS", "EN_ATTENTE_VALIDATION", "EN_REVISION").contains(norm(e.getStatut())));
+        String assignedRole = defaultValue(input.getRoleAutorise(), "ENTREPRISE");
         WorkflowEtape step = WorkflowEtape.builder().volet(volet).workflowInstance(active).ordre(order)
-                .nom(requireStepName(input)).description(input.getDescription()).roleAutorise(defaultValue(input.getRoleAutorise(), "ENTREPRISE"))
+                .nom(requireStepName(input)).description(input.getDescription()).roleAutorise(assignedRole)
                 .actionsPossibles(defaultValue(input.getActionsPossibles(), "APPROUVER,REJETER"))
-                .conditionsPassage(input.getConditionsPassage()).statut(hasCurrentStep ? "A_VENIR" : "EN_COURS").build();
+                .statut(hasCurrentStep ? "A_VENIR" : activeStatusForRole(assignedRole)).build();
         step = workflowEtapeRepository.save(step);
         journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_ETAPE_AJOUTEE", "WORKFLOW_ETAPE", step.getId(), step.getNom());
         return stepMap(step);
@@ -350,7 +360,10 @@ public class WorkflowModeleService {
         if (input.getOrdre() != null && workflowEtapeRepository.findByWorkflowInstanceIdOrderByOrdreAsc(active.getId()).stream().anyMatch(e -> "EN_ATTENTE_VALIDATION".equals(norm(e.getStatut()))))
             throw new IllegalStateException("Le réordonnancement est indisponible pendant qu'une étape attend une validation.");
         step.setNom(requireStepName(input)); step.setDescription(input.getDescription()); step.setRoleAutorise(defaultValue(input.getRoleAutorise(), step.getRoleAutorise()));
-        step.setActionsPossibles(defaultValue(input.getActionsPossibles(), step.getActionsPossibles())); step.setConditionsPassage(input.getConditionsPassage());
+        step.setActionsPossibles(defaultValue(input.getActionsPossibles(), step.getActionsPossibles()));
+        if (List.of("EN_COURS", "EN_ATTENTE_VALIDATION").contains(norm(step.getStatut()))) {
+            step.setStatut(activeStatusForRole(step.getRoleAutorise()));
+        }
         if (input.getOrdre() != null) reorderPendingSteps(active, step, input.getOrdre());
         step = workflowEtapeRepository.save(step);
         journalAuditService.logUserAction(user, volet.getProjet().getId(), voletId, "WORKFLOW_ETAPE_MODIFIEE", "WORKFLOW_ETAPE", step.getId(), step.getNom());
@@ -381,6 +394,11 @@ public class WorkflowModeleService {
         return volet;
     }
     private boolean isCrossed(WorkflowEtape e) { return List.of("VALIDEE", "REFUSEE", "EN_REVISION").contains(norm(e.getStatut())) || List.of("REFUSER", "DEMANDER_MODIFICATION").contains(norm(e.getDecisionAction())); }
+    private String activeStatusForRole(String role) {
+        String normalized = role == null ? "" : role.toUpperCase();
+        return normalized.contains("CLIENT") || normalized.contains("PARTENAIRE") || normalized.contains("DOUBLE")
+                ? "EN_ATTENTE_VALIDATION" : "EN_COURS";
+    }
     private String norm(String s) { return s == null ? "" : s.trim().toUpperCase(); }
     private String requireStepName(WorkflowModeleDto.EtapeModele i) { if (i == null || i.getNom() == null || i.getNom().isBlank()) throw new IllegalArgumentException("Le nom de l’étape est obligatoire."); return i.getNom().trim(); }
     private String defaultValue(String value, String fallback) { return value == null || value.isBlank() ? fallback : value.trim(); }
@@ -394,7 +412,7 @@ public class WorkflowModeleService {
         boolean waitingCorrection = steps.stream().anyMatch(e -> List.of("REFUSER", "DEMANDER_MODIFICATION").contains(norm(e.getDecisionAction())) && !"VALIDEE".equals(norm(e.getStatut())));
         boolean waitingValidation = steps.stream().anyMatch(e -> "EN_ATTENTE_VALIDATION".equals(norm(e.getStatut())));
         for (WorkflowEtape e : pending) e.setStatut("A_VENIR");
-        if (!waitingCorrection && !waitingValidation && !pending.isEmpty()) pending.get(0).setStatut("EN_COURS");
+        if (!waitingCorrection && !waitingValidation && !pending.isEmpty()) pending.get(0).setStatut(activeStatusForRole(pending.get(0).getRoleAutorise()));
         workflowEtapeRepository.saveAll(steps);
     }
 

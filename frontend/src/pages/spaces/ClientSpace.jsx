@@ -123,7 +123,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     description: '',
     dateDebut: '',
     dateFin: '',
+    type: 'EN_LIGNE',
     lienVisio: '',
+    lieuNom: '',
+    lieuAdresse: '',
+    lieuVille: '',
+    lieuComplement: '',
+    rappelMinutes: 60,
   });
   const [submittingMeeting, setSubmittingMeeting] = useState(false);
 
@@ -273,10 +279,19 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       notify('Veuillez renseigner le projet, le titre et la date.');
       return;
     }
+    if (new Date(newMeetingData.dateDebut).getTime() < Date.now()) {
+      notify("L'heure de début doit être dans le futur.");
+      return;
+    }
+    if (newMeetingData.dateFin && new Date(newMeetingData.dateFin) <= new Date(newMeetingData.dateDebut)) {
+      notify("L'heure de fin doit être postérieure à l'heure de début.");
+      return;
+    }
     try {
       setSubmittingMeeting(true);
       await api.post('/reunions', {
         projetId: Number(newMeetingData.projetId),
+        voletType: 'CLIENT',
         titre: newMeetingData.titre.trim(),
         description: newMeetingData.description.trim(),
         dateDebut: newMeetingData.dateDebut,
@@ -284,10 +299,16 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
         timeZoneOffsetMinutes: new Date().getTimezoneOffset(),
         lienVisio: newMeetingData.lienVisio.trim(),
-        type: 'CONFERENCE',
+        type: newMeetingData.type,
+        lieuNom: newMeetingData.lieuNom.trim(),
+        lieuAdresse: newMeetingData.lieuAdresse.trim(),
+        lieuVille: newMeetingData.lieuVille.trim(),
+        lieuComplement: newMeetingData.lieuComplement.trim(),
+        rappelMinutes: Number(newMeetingData.rappelMinutes) || 60,
       });
       setIsMeetingModalOpen(false);
-      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', lienVisio: '' });
+      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', rappelMinutes: 60 });
+      notify('La réunion est planifiée et les managers du projet ont été invités.', 'success');
       await fetchClientReunions();
       await fetchNotifications();
     } catch (err) {
@@ -948,6 +969,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                         Consultez vos réunions d'échange, répondez aux invitations et accédez aux comptes rendus.
                       </p>
                     </div>
+                    <button type="button" className="client-btn-primary" onClick={() => {
+                      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', rappelMinutes: 60 });
+                      setIsMeetingModalOpen(true);
+                    }} disabled={projects.length === 0}>
+                      <Icon name="plus" size={15} />
+                      <span>Proposer une réunion</span>
+                    </button>
                   </div>
 
                   {/* Onglets : À venir / Passées */}
@@ -1746,9 +1774,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       {/* ── Modal: Planifier une réunion ─────────────────────── */}
       {isMeetingModalOpen && (
         <div className="client-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
-          <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="client-modal-box client-meeting-modal" onClick={(e) => e.stopPropagation()}>
             <div className="client-modal-header">
-              <h3 className="client-modal-title">Planifier une réunion d'échange</h3>
+              <h3 className="client-modal-title">Planifier une réunion sur votre projet</h3>
               <button
                 type="button"
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
@@ -1760,6 +1788,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
             <form onSubmit={handleCreateMeeting}>
               <div className="client-modal-body">
+                <p className="client-meeting-intro">La réunion sera rattachée à votre volet client. Les managers affectés au projet seront invités automatiquement.</p>
                 <div className="client-form-group">
                   <label className="client-form-label">Projet concerné *</label>
                   {projects.length === 0 ? (
@@ -1795,36 +1824,47 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   />
                 </div>
 
-                <div className="client-form-group">
-                  <label className="client-form-label">Date et heure de début *</label>
-                  <input
-                    type="datetime-local"
-                    className="client-form-input"
-                    value={newMeetingData.dateDebut}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, dateDebut: e.target.value })}
-                    required
-                  />
+                <div className="client-meeting-date-grid">
+                  <div className="client-meeting-date-card">
+                    <label className="client-form-label">Début de la réunion *</label>
+                    <input type="datetime-local" className="client-form-input" value={newMeetingData.dateDebut} onChange={(e) => setNewMeetingData({ ...newMeetingData, dateDebut: e.target.value })} min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} required />
+                  </div>
+                  <div className="client-meeting-date-card">
+                    <label className="client-form-label">Fin de la réunion (facultative)</label>
+                    <input type="datetime-local" className="client-form-input" value={newMeetingData.dateFin} onChange={(e) => setNewMeetingData({ ...newMeetingData, dateFin: e.target.value })} min={newMeetingData.dateDebut || undefined} />
+                    <small>Si elle n'est pas renseignée, la durée par défaut est d'une heure.</small>
+                  </div>
                 </div>
 
-                <div className="client-form-group">
-                  <label className="client-form-label">Date et heure de fin</label>
-                  <input
-                    type="datetime-local"
-                    className="client-form-input"
-                    value={newMeetingData.dateFin}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, dateFin: e.target.value })}
-                  />
-                </div>
+                <fieldset className="client-meeting-format">
+                  <legend className="client-form-label">Format de la réunion *</legend>
+                  <label><input type="radio" name="client-meeting-type" checked={newMeetingData.type === 'EN_LIGNE'} onChange={() => setNewMeetingData({ ...newMeetingData, type: 'EN_LIGNE', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '' })} /> En ligne (Visio)</label>
+                  <label><input type="radio" name="client-meeting-type" checked={newMeetingData.type === 'PRESENTIEL'} onChange={() => setNewMeetingData({ ...newMeetingData, type: 'PRESENTIEL', lienVisio: '' })} /> Présentiel</label>
+                </fieldset>
+
+                {newMeetingData.type === 'EN_LIGNE' ? (
+                  <div className="client-form-group">
+                    <label className="client-form-label">Lien de visioconférence (Meet, Teams, Zoom...) *</label>
+                    <input type="url" className="client-form-input" placeholder="https://meet.google.com/..." value={newMeetingData.lienVisio} onChange={(e) => setNewMeetingData({ ...newMeetingData, lienVisio: e.target.value })} required />
+                  </div>
+                ) : (
+                  <div className="client-meeting-location">
+                    <strong>Informations du lieu (Présentiel)</strong>
+                    <div className="client-form-group"><label className="client-form-label">Nom du lieu ou de la salle *</label><input className="client-form-input" value={newMeetingData.lieuNom} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuNom: e.target.value })} required /></div>
+                    <div className="client-meeting-location-grid">
+                      <div className="client-form-group"><label className="client-form-label">Adresse *</label><input className="client-form-input" value={newMeetingData.lieuAdresse} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuAdresse: e.target.value })} required /></div>
+                      <div className="client-form-group"><label className="client-form-label">Ville *</label><input className="client-form-input" value={newMeetingData.lieuVille} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuVille: e.target.value })} required /></div>
+                    </div>
+                    <div className="client-form-group"><label className="client-form-label">Complément d'accès (facultatif)</label><input className="client-form-input" value={newMeetingData.lieuComplement} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuComplement: e.target.value })} /></div>
+                  </div>
+                )}
 
                 <div className="client-form-group">
-                  <label className="client-form-label">Lien Visio (optionnel)</label>
-                  <input
-                    type="url"
-                    className="client-form-input"
-                    placeholder="https://meet.google.com/..."
-                    value={newMeetingData.lienVisio}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, lienVisio: e.target.value })}
-                  />
+                  <label className="client-form-label">Rappel automatique</label>
+                  <select className="client-form-select" value={newMeetingData.rappelMinutes} onChange={(e) => setNewMeetingData({ ...newMeetingData, rappelMinutes: Number(e.target.value) })}>
+                    <option value={15}>15 minutes avant le début</option><option value={30}>30 minutes avant le début</option><option value={60}>1 heure avant le début (recommandé)</option><option value={120}>2 heures avant le début</option><option value={1440}>24 heures avant le début</option>
+                  </select>
+                  <small>Les participants recevront un rappel par notification et par e-mail.</small>
                 </div>
 
                 <div className="client-form-group">

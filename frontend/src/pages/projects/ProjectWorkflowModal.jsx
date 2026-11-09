@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import { getAllowedWorkflowActions } from '../../utils/workflowActions';
 import './projects.css';
 
 export default function ProjectWorkflowModal({
@@ -19,7 +20,7 @@ export default function ProjectWorkflowModal({
   const volets = project.volets || [];
   const currentVolet = volets[activeVoletIdx] || volets[0];
 
-  const handleDecision = async (stepId, action) => {
+  const handleDecision = async (stepId, action, comment = '') => {
     try {
       setLoadingStepId(stepId);
       setActionError('');
@@ -28,7 +29,7 @@ export default function ProjectWorkflowModal({
         action: action,
         commentaire: action === 'ROUVRIR'
           ? 'Réouverture demandée depuis le suivi du projet.'
-          : 'Étape validée.'
+          : comment || (action === 'APPROUVER' ? 'Étape validée.' : '')
       });
 
       // Rafraîchir les données complètes du projet
@@ -256,7 +257,11 @@ export default function ProjectWorkflowModal({
                       <div>
                         {isOpen && (() => {
                           const isDouble = (step.roleAutorise || '').includes('DOUBLE') || (step.validateur || '').includes('DOUBLE');
+                          const stepRole = (step.roleAutorise || step.validateur || '').toUpperCase();
+                          const isEnterpriseValidator = isDouble || stepRole.includes('ENTREPRISE') || (!stepRole.includes('CLIENT') && !stepRole.includes('PARTENAIRE'));
                           const isLocked = ['ARCHIVE', 'CLOTURE', 'TERMINE', 'EN_PAUSE'].includes((project.statut || '').toUpperCase());
+                          const allowedActions = getAllowedWorkflowActions(step);
+                          const canAct = isEnterpriseValidator && !isLocked && ['EN_COURS', 'EN_ATTENTE_VALIDATION'].includes((step.statut || '').toUpperCase());
                           if (isDouble && step.valideParEntreprise && !step.valideParTiers) {
                             return (
                               <span style={{
@@ -272,30 +277,38 @@ export default function ProjectWorkflowModal({
                               </span>
                             );
                           }
+                          if (!canAct || (!allowedActions.has('APPROUVER') && !allowedActions.has('REJETER') && !allowedActions.has('DEMANDER_MODIFICATION'))) return null;
                           return (
-                            <button
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                            {allowedActions.has('APPROUVER') && <button
                               type="button"
                               onClick={() => handleDecision(step.id, 'APPROUVER')}
-                              disabled={loadingStepId === step.id || isLocked}
-                              style={{
-                                padding: '8px 14px',
-                                background: isLocked ? '#cbd5e1' : '#0070f2',
-                                color: '#ffffff',
-                                border: 'none',
-                                borderRadius: '6px',
-                                fontWeight: '600',
-                                fontSize: '13px',
-                                cursor: isLocked ? 'not-allowed' : 'pointer'
-                              }}
+                              disabled={loadingStepId === step.id}
+                              style={{ padding: '8px 14px', background: '#0070f2', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: 13 }}
                             >
-                              {loadingStepId === step.id
-                                ? 'Validation...'
-                                : isDouble
-                                  ? 'Valider (CBE 1/2)'
-                                  : ((step.roleAutorise === 'CLIENT' || step.roleAutorise === 'PARTENAIRE')
-                                    ? 'Valider (Délégation)'
-                                    : 'Approuver')}
-                            </button>
+                              {loadingStepId === step.id ? 'Validation...' : isDouble ? 'Valider (CBE 1/2)' : 'Approuver'}
+                            </button>}
+                            {allowedActions.has('REJETER') && <button
+                              type="button"
+                              onClick={() => {
+                                const motif = window.prompt('Indiquez le motif du rejet :');
+                                if (motif?.trim()) handleDecision(step.id, 'REFUSER', motif.trim());
+                              }}
+                              disabled={loadingStepId === step.id}
+                              style={{ padding: '8px 14px', background: '#fff', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 6, fontWeight: 600, fontSize: 13 }}
+                            >
+                              Rejeter
+                            </button>}
+                            {allowedActions.has('DEMANDER_MODIFICATION') && <button
+                              type="button"
+                              onClick={() => {
+                                const motif = window.prompt('Indiquez les corrections attendues :');
+                                if (motif?.trim()) handleDecision(step.id, 'DEMANDER_MODIFICATION', motif.trim());
+                              }}
+                              disabled={loadingStepId === step.id}
+                              style={{ padding: '8px 14px', background: '#fff', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 6, fontWeight: 600, fontSize: 13 }}
+                            >Demander une modification</button>}
+                            </div>
                           );
                         })()}
                         {isDone && (

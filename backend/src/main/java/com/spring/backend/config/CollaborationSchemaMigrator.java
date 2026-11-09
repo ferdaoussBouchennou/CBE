@@ -57,6 +57,7 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("UPDATE projet SET statut = 'ARCHIVE' WHERE UPPER(statut) IN ('CLOTURE','TERMINE','TERMINÉ','ARCHIVE')");
         runQuiet("UPDATE workflow_etape SET statut = 'EN_REVISION' WHERE statut = 'REJETEE'");
         runQuiet("UPDATE workflow_etape e JOIN workflow_instance w ON w.id = e.workflow_instance_id SET e.statut = 'A_VENIR' WHERE e.statut = 'EN_COURS' AND e.ordre > (SELECT MIN(x.ordre) FROM workflow_etape x WHERE x.workflow_instance_id = e.workflow_instance_id AND x.statut IN ('EN_COURS','EN_ATTENTE_VALIDATION','EN_REVISION'))");
+        runQuiet("UPDATE workflow_etape e JOIN workflow_instance w ON w.id = e.workflow_instance_id AND w.statut = 'ACTIF' JOIN volet v ON v.id = e.volet_id AND v.statut = 'ACTIF' LEFT JOIN workflow_etape p ON p.workflow_instance_id = e.workflow_instance_id AND p.ordre < e.ordre AND p.statut NOT IN ('VALIDEE','APPROUVE') SET e.statut = 'EN_ATTENTE_VALIDATION', e.updated_at = CURRENT_TIMESTAMP WHERE e.statut = 'EN_COURS' AND (UPPER(e.role_autorise) LIKE '%CLIENT%' OR UPPER(e.role_autorise) LIKE '%PARTENAIRE%' OR UPPER(e.role_autorise) LIKE '%DOUBLE%') AND (e.decision_action IS NULL OR UPPER(e.decision_action) NOT IN ('REFUSER','REJETER','DEMANDER_MODIFICATION','CORRECTION_EN_COURS')) AND p.id IS NULL");
 
         // Espace client : marquage « lu » des notifications et dernière lecture du fil de messages.
         runQuiet("CREATE TABLE IF NOT EXISTS lu_marquage ("

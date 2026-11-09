@@ -5,6 +5,7 @@ import Icon from '../../components/Icon';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
 import { getMeetingEndDate, isMeetingPlanned, parseMeetingDate } from '../../utils/meetings';
+import { getAllowedWorkflowActions } from '../../utils/workflowActions';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import './ProjectDetail.css';
@@ -164,7 +165,6 @@ export default function ProjectDetailPage({
   const [isSujetModalOpen, setIsSujetModalOpen] = useState(false);
   const [newSujetNom, setNewSujetNom] = useState('');
   const [newSujetDescription, setNewSujetDescription] = useState('');
-  const [newSujetConditions, setNewSujetConditions] = useState('');
   const [newSujetRole, setNewSujetRole] = useState('CLIENT');
   const [isSubmittingSujet, setIsSubmittingSujet] = useState(false);
   const [isUpdatingProjectStatus, setIsUpdatingProjectStatus] = useState(false);
@@ -802,8 +802,7 @@ export default function ProjectDetailPage({
       setIsSubmittingSujet(true);
       const payload = { nom: newSujetNom.trim(), description: newSujetDescription.trim(), roleAutorise: newSujetRole,
         ordre: Number(newSujetOrder) || selectedSujet?.ordre || voletSteps.length + 1,
-        actionsPossibles: selectedSujet?.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR',
-        conditionsPassage: newSujetConditions };
+        actionsPossibles: selectedSujet?.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR' };
       const created = editingWorkflowStepId
         ? await api.put(`/workflow-modeles/volets/${activeVolet.id}/steps/${editingWorkflowStepId}`, payload)
         : await api.post(`/projects/${project.id}/volets/${activeVolet.id}/sujets`, payload);
@@ -824,7 +823,6 @@ export default function ProjectDetailPage({
     setEditingWorkflowStepId(step.id);
     setNewSujetNom(step.nom || '');
     setNewSujetDescription(step.description || '');
-    setNewSujetConditions(step.conditionsPassage || '');
     setNewSujetRole(step.roleAutorise || 'ENTREPRISE');
     setNewSujetOrder(String(step.ordre || 1));
     setIsSujetModalOpen(true);
@@ -903,6 +901,8 @@ export default function ProjectDetailPage({
     if (!isEntreprise && selectedStepStatus !== 'EN_ATTENTE_VALIDATION') return false;
     const r = (selectedSujet.roleAutorise || '').toUpperCase();
     const v = (selectedSujet.validateur || '').toUpperCase();
+    const actions = getAllowedWorkflowActions(selectedSujet);
+    if (!actions.has('APPROUVER') && !actions.has('REJETER') && !actions.has('DEMANDER_MODIFICATION')) return false;
     const isDouble = r.includes('DOUBLE') || v.includes('DOUBLE');
 
     if (isDouble) {
@@ -921,6 +921,12 @@ export default function ProjectDetailPage({
     }
     return false;
   }, [selectedSujet, selectedIsClosed, isProjectLocked, isEntreprise, isClient, isPartenaire, activeVolet]);
+
+  const selectedAllowedActions = getAllowedWorkflowActions(selectedSujet);
+  const validationRecipient = (selectedSujet?.roleAutorise || '').toUpperCase().includes('PARTENAIRE')
+    || activeVolet?.type === 'PARTENAIRE'
+    ? 'partenaire'
+    : 'client';
 
   useEffect(() => {
     if (!isAdminUser || !project?.id) return;
@@ -1242,7 +1248,6 @@ export default function ProjectDetailPage({
                       setEditingWorkflowStepId(null);
                       setNewSujetOrder(String(voletSteps.length + 1));
                       setNewSujetDescription('');
-                      setNewSujetConditions('');
                       setNewSujetRole(activeVolet.type === 'PARTENAIRE' ? 'PARTENAIRE' : 'CLIENT');
                       setIsSujetModalOpen(true);
                     }}
@@ -1481,7 +1486,7 @@ export default function ProjectDetailPage({
                         <div className="prj-readonly-item" style={{ gridColumn: 'span 2' }}>
                           <label>Motif formel du refus / renvoi</label>
                           <div className="prj-readonly-val prj-motif-box">
-                            {selectedSujet.decisionCommentaire || selectedSujet.conditionsPassage || 'Aucun motif renseigné.'}
+                            {selectedSujet.decisionCommentaire || 'Aucun motif renseigné.'}
                           </div>
                         </div>
                       </div>
@@ -1508,12 +1513,12 @@ export default function ProjectDetailPage({
                         </div>
                       </div>
 
-                      {/* Motif de réouverture précédente s'il y a lieu */}
+                      {/* Contexte généré automatiquement lors d'une réouverture */}
                       {selectedSujet.conditionsPassage && (
                         <div className="prj-state-context-box">
                           <div className="prj-state-context-header">
                             <Icon name="file" size={13} />
-                            <strong>Contexte et motif de réouverture</strong>
+                            <strong>Contexte enregistré (informatif)</strong>
                           </div>
                           <span>{selectedSujet.conditionsPassage}</span>
                         </div>
@@ -1597,7 +1602,12 @@ export default function ProjectDetailPage({
                       {isEntreprise && selectedStatut === 'EN_COURS' && !isProjectLocked
                         && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) && (
                         <div style={{ marginTop: 16 }}>
-                          <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', 'Étape soumise à validation.')}>Soumettre à validation</button>
+                          <p style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b' }}>
+                            L’étape sera transmise au {validationRecipient}. Il pourra l’approuver ou demander une correction selon les décisions autorisées.
+                          </p>
+                          <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', `Étape envoyée au ${validationRecipient} pour validation.`)}>
+                            Envoyer au {validationRecipient} pour validation
+                          </button>
                         </div>
                       )}
                       {isProjectLocked ? (
@@ -1606,7 +1616,7 @@ export default function ProjectDetailPage({
                         </div>
                       ) : canUserValidateSelectedStep ? (
                         <div className="prj-dual-action-buttons-container">
-                          <button
+                          {selectedAllowedActions.has('APPROUVER') && <button
                             type="button"
                             className="prj-big-btn-validate"
                             onClick={() => handleOpenDecision(selectedSujet, 'APPROUVER')}
@@ -1626,15 +1636,21 @@ export default function ProjectDetailPage({
                                   : 'Approuver formellement et débloquer l’étape suivante'}
                               </span>
                             </div>
-                          </button>
+                          </button>}
 
-                          {(selectedSujet.actionsPossibles || '').toUpperCase().includes('REJETER') && (
-                            <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, (selectedSujet.actionsPossibles || '').toUpperCase().includes('DEMANDER_MODIFICATION') ? 'DEMANDER_MODIFICATION' : 'REFUSER')}>
+                          {selectedAllowedActions.has('REJETER') && (
+                            <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, 'REFUSER')}>
                               <div className="prj-big-btn-icon-wrap return"><Icon name="xCircle" size={20} /></div>
-                              <div className="prj-big-btn-text"><strong>Rejeter / demander une modification</strong><span>Un motif sera demandé et l’étape reviendra à l’entreprise.</span></div>
+                              <div className="prj-big-btn-text"><strong>Rejeter</strong><span>Un motif sera demandé et l’étape reviendra à l’entreprise.</span></div>
                             </button>
                           )}
-                          {(selectedSujet.actionsPossibles || '').toUpperCase().includes('REJETER') && (
+                          {selectedAllowedActions.has('DEMANDER_MODIFICATION') && (
+                            <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, 'DEMANDER_MODIFICATION')}>
+                              <div className="prj-big-btn-icon-wrap return"><Icon name="refresh" size={20} /></div>
+                              <div className="prj-big-btn-text"><strong>Demander une modification</strong><span>Précisez les corrections attendues pour l’entreprise.</span></div>
+                            </button>
+                          )}
+                          {selectedAllowedActions.has('REJETER') && (
                             <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, 'RENVOYER')}>
                               <div className="prj-big-btn-icon-wrap return"><Icon name="cornerUpLeft" size={20} /></div>
                               <div className="prj-big-btn-text"><strong>Renvoyer à une étape antérieure</strong><span>Créer une nouvelle occurrence de correction dans la chronologie.</span></div>
@@ -1668,11 +1684,18 @@ export default function ProjectDetailPage({
                                 </span>
                               )
                             ) : (
-                              <span>
-                                Cette étape est en attente d'approbation par : <strong>{
-                                  (selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise')
-                                }</strong>. Vous serez notifié dès la prise de décision.
-                              </span>
+                              isEntreprise && selectedStatut === 'EN_COURS'
+                                && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) ? (
+                                  <span>
+                                    Cette étape est attribuée au <strong>{(selectedSujet.validateur || selectedSujet.roleAutorise || 'Client').toLowerCase()}</strong>, mais ne lui a pas encore été envoyée. Cliquez sur « Soumettre à validation » ; les boutons apparaîtront ensuite dans son espace.
+                                  </span>
+                                ) : (
+                                  <span>
+                                    Cette étape est en attente d'approbation par : <strong>{
+                                      (selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise')
+                                    }</strong>. Vous serez notifié dès la prise de décision.
+                                  </span>
+                                )
                             )}
                           </div>
                         </div>
@@ -2763,10 +2786,11 @@ export default function ProjectDetailPage({
                 {/* 4. Type : EN LIGNE ou PRÉSENTIEL */}
                 <div>
                   <label>Format de la réunion *</label>
-                  <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
+                  <div className="prj-meeting-format-options">
+                    <label>
                       <input
                         type="radio"
+                        className="prj-meeting-format-radio"
                         name="meetingType"
                         value="EN_LIGNE"
                         checked={newMeetingData.type === 'EN_LIGNE'}
@@ -2784,9 +2808,10 @@ export default function ProjectDetailPage({
                       />
                       <span>En ligne (Visio)</span>
                     </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
+                    <label>
                       <input
                         type="radio"
+                        className="prj-meeting-format-radio"
                         name="meetingType"
                         value="PRESENTIEL"
                         checked={newMeetingData.type === 'PRESENTIEL'}
@@ -3245,10 +3270,6 @@ export default function ProjectDetailPage({
                 <div>
                   <label>Description (facultative)</label>
                   <textarea rows="2" value={newSujetDescription} onChange={(e) => setNewSujetDescription(e.target.value)} />
-                </div>
-                <div>
-                  <label>Condition de passage (facultative)</label>
-                  <input type="text" value={newSujetConditions} onChange={(e) => setNewSujetConditions(e.target.value)} placeholder="Document requis, validation obligatoire…" />
                 </div>
                 {editingWorkflowStepId && (
                   <div>
