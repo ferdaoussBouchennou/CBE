@@ -19,7 +19,7 @@ export function Select(props) { return <select {...props} className={`ui-select 
 export function Toolbar({ children, className='' }) { return <div className={`ui-toolbar ${className}`}>{children}</div>; }
 export function EmptyState({ title, children, action }) { return <div className="ui-empty"><h3>{title}</h3>{children&&<p>{children}</p>}{action}</div>; }
 export function Skeleton({ count=1, card=false }) { return <>{Array.from({length:count},(_,i)=><span key={i} className={`ui-skeleton ${card?'ui-skeleton--card':''}`} />)}</>; }
-export function Toast({ message, onClose }) { useEffect(()=>{if(!message)return undefined;const timer=setTimeout(onClose,4200);return()=>clearTimeout(timer)},[message,onClose]);return message?<div role="status" aria-live="polite" className="ui-toast">{message}</div>:null; }
+export function Toast({ message, onClose, type='success' }) { useEffect(()=>{if(!message)return undefined;const timer=setTimeout(onClose,4200);return()=>clearTimeout(timer)},[message,onClose]);return message?<div role="status" aria-live="polite" className={`ui-toast ui-toast--${type}`}>{message}<button type="button" className="ui-toast-close" aria-label="Fermer la notification" onClick={onClose}>×</button></div>:null; }
 export function Modal({ open, title, children, footer, onClose, className='' }) {
   const dialog=useRef(null), previouslyFocused=useRef(null);
   useEffect(()=>{

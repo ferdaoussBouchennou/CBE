@@ -46,6 +46,12 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("ALTER TABLE utilisateur MODIFY COLUMN mot_de_passe_hash VARCHAR(255) NULL");
         runQuiet("ALTER TABLE utilisateur ADD COLUMN reset_token_type VARCHAR(20) NULL");
         runQuiet("ALTER TABLE utilisateur ADD COLUMN session_version BIGINT NOT NULL DEFAULT 0");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN password_changed_at DATETIME NULL");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN notification_etape BOOLEAN NOT NULL DEFAULT TRUE");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN notification_message BOOLEAN NOT NULL DEFAULT TRUE");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN notification_reunion BOOLEAN NOT NULL DEFAULT TRUE");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN notification_tache BOOLEAN NOT NULL DEFAULT TRUE");
+        runQuiet("ALTER TABLE utilisateur ADD COLUMN notification_demande BOOLEAN NOT NULL DEFAULT TRUE");
         runQuiet("UPDATE utilisateur SET actif = FALSE, mot_de_passe_hash = NULL, mdp_temp_expire_at = NULL, reset_token_hash = NULL, reset_token_expires_at = NULL, reset_token_type = 'INVITATION' WHERE actif = TRUE AND must_change_password = TRUE");
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN entreprise_valide_at DATETIME NULL");
         runQuiet("ALTER TABLE workflow_etape ADD COLUMN valide_par_tiers BOOLEAN DEFAULT FALSE");

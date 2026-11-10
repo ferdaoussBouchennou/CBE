@@ -141,6 +141,7 @@ public class AccountInvitationService {
         }
 
         target.setMotDePasseHash(passwordEncoder.encode(password));
+        target.setPasswordChangedAt(LocalDateTime.now(ZoneOffset.UTC));
         target.setMustChangePassword(false);
         target.setMdpTempExpireAt(null);
         target.setDerniereConnexion(LocalDateTime.now(ZoneOffset.UTC));

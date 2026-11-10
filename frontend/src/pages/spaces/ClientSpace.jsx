@@ -11,6 +11,8 @@ import { getEffectiveMeetingStatus, isMeetingClosedOrEnded, parseMeetingDate } f
 import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} from '../../components/ui';
 import NetworkBanner from '../../components/ui/NetworkBanner';
 import DocumentFilters from '../../components/ui/DocumentFilters';
+import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
+import '../../styles/tokens.css';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -74,6 +76,18 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
+const DEFAULT_NOTIFICATION_PREFERENCES = { ETAPE: true, MESSAGE: true, REUNION: true, TACHE: true, DEMANDE: true };
+const NOTIFICATION_PREFERENCE_ITEMS = [
+  ['ETAPE', 'Étape à valider'], ['MESSAGE', 'Nouveau message'], ['REUNION', 'Invitation à une réunion'],
+  ['TACHE', 'Tâche assignée'], ['DEMANDE', 'Réponse à une demande'],
+];
+
+function formatProfileDate(value) {
+  if (!value) return 'Non renseignée';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Non renseignée' : date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+}
+
 export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : 'projets');
   const [projects, setProjects] = useState([]);
@@ -100,11 +114,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const notify = useCallback((message, type = 'error') => setToast({ message, type }), []);
-  useEffect(() => {
-    if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(null), 4500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+  const dismissToast = useCallback(() => setToast(null), []);
 
   // Filters & View mode
   const [search, setSearch] = useState('');
@@ -146,6 +156,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     nom: user?.nom || '',
     telephone: user?.telephone || '',
   });
+  const [profileInfo, setProfileInfo] = useState(user || {});
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState('');
+  const [notificationPreferences, setNotificationPreferences] = useState(DEFAULT_NOTIFICATION_PREFERENCES);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [passwordVisibility, setPasswordVisibility] = useState({ current: false, next: false, confirm: false });
+  const [passwordFieldError, setPasswordFieldError] = useState({ current: '', next: '', confirm: '' });
   const [savingProfile, setSavingProfile] = useState(false);
   const [passwordData, setPasswordData] = useState({
     motDePasseActuel: '',
@@ -153,7 +170,25 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     confirmation: '',
   });
   const [savingPassword, setSavingPassword] = useState(false);
-  const [settingsMessage, setSettingsMessage] = useState('');
+
+  const loadClientProfile = useCallback(async () => {
+    setProfileLoading(true);
+    setProfileLoadError('');
+    try {
+      const response = await api.get('/auth/me');
+      const info = response.data || {};
+      setProfileInfo(info);
+      setProfileData({ prenom: info.prenom || '', nom: info.nom || '', telephone: info.telephone || '' });
+      setNotificationPreferences({ ...DEFAULT_NOTIFICATION_PREFERENCES, ...(info.preferencesNotifications || {}) });
+    } catch (error) {
+      setProfileLoadError(error.response?.data?.error || 'Les informations du profil ne peuvent pas être chargées.');
+      setProfileInfo(user || {});
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => { loadClientProfile(); }, [loadClientProfile]);
 
   const filterRef = useRef(null);
   const userMenuRef = useRef(null);
@@ -389,21 +424,46 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const setDocFilter=(key,value)=>setDocumentFilters(previous=>({...previous,[key]:value,page:0}));
   const resetDocFilters=()=>setDocumentFilters({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0});
   const setDocPeriod=(period)=>{const now=new Date(),asDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;let from=null,to=asDate(now);if(period==='TODAY')from=to;else if(period==='7'||period==='30'){const d=new Date(now);d.setDate(d.getDate()-Number(period));from=asDate(d)}else if(period==='MONTH'){const d=new Date(now.getFullYear(),now.getMonth(),1);from=asDate(d)}else if(period==='YEAR'){from=`${now.getFullYear()}-01-01`}setDocumentFilters(p=>({...p,du:from||'',au:to,page:0}))};
-  const openDocumentPreview=async(doc)=>{if(!/pdf|image/i.test(doc.typeMime||'')&&!/\.(pdf|png|jpe?g|gif|webp|bmp)$/i.test(doc.nom||''))return;try{const response=doc.resourceType==='DEMANDE'?await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'}):await api.get(`/documents/${doc.id}/download`,{responseType:'blob'});setDocumentPreview({url:URL.createObjectURL(response.data),type:doc.typeMime,name:doc.nom})}catch{notify('Aperçu indisponible.')}};
+  const openDocumentPreview=async(doc)=>{if(!isDocumentPreviewable(doc))return;try{const response=doc.resourceType==='DEMANDE'?await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'}):await api.get(`/documents/${doc.id}/download`,{responseType:'blob'});const preview=await createDocumentPreview(response.data,doc);setDocumentPreview({...preview,name:doc.nom})}catch{notify('Aperçu indisponible pour ce fichier.')}};
   const closeDocumentPreview=()=>{if(documentPreview?.url)URL.revokeObjectURL(documentPreview.url);setDocumentPreview(null)};
+
+  const profileErrors = {
+    prenom: profileData.prenom.trim().length < 2 || profileData.prenom.trim().length > 50 ? 'Le prénom doit contenir entre 2 et 50 caractères.' : '',
+    nom: profileData.nom.trim().length < 2 || profileData.nom.trim().length > 50 ? 'Le nom doit contenir entre 2 et 50 caractères.' : '',
+    telephone: profileData.telephone.trim() && !/^\+[1-9]\d{7,14}$/.test(profileData.telephone.trim()) ? 'Saisissez un numéro international, par exemple +33123456789.' : '',
+  };
+  const profileHasChanges = ['prenom', 'nom', 'telephone'].some((key) => profileData[key].trim() !== String(profileInfo[key] || '').trim());
+  const profileValid = Object.values(profileErrors).every((error) => !error);
+  const passwordCriteria = {
+    length: passwordData.nouveauMotDePasse.length >= 8,
+    uppercase: /[A-Z]/.test(passwordData.nouveauMotDePasse),
+    lowercase: /[a-z]/.test(passwordData.nouveauMotDePasse),
+    number: /\d/.test(passwordData.nouveauMotDePasse),
+    different: Boolean(passwordData.motDePasseActuel) && passwordData.nouveauMotDePasse !== passwordData.motDePasseActuel,
+  };
+  const passwordStrength = Object.values(passwordCriteria).filter(Boolean).length;
+  const passwordValid = Object.values(passwordCriteria).every(Boolean)
+    && passwordData.confirmation.length > 0 && passwordData.confirmation === passwordData.nouveauMotDePasse;
+  const notificationPreferencesChanged = NOTIFICATION_PREFERENCE_ITEMS.some(([key]) =>
+    Boolean(notificationPreferences[key]) !== Boolean(profileInfo.preferencesNotifications?.[key] ?? DEFAULT_NOTIFICATION_PREFERENCES[key]));
+  const managerContact = projects.find((project) => project.managerNom || project.managerEmail);
+  const profileFullName = `${profileData.prenom || profileInfo.prenom || ''} ${profileData.nom || profileInfo.nom || ''}`.trim() || 'Client';
+  const profileInitials = profileFullName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
+    if (!profileValid || !profileHasChanges) return;
     try {
       setSavingProfile(true);
-      setSettingsMessage('');
       const res = await api.patch('/auth/me', {
         prenom: profileData.prenom.trim(),
         nom: profileData.nom.trim(),
         telephone: profileData.telephone.trim(),
       });
+      setProfileInfo((current) => ({ ...current, ...res.data }));
+      setProfileData({ prenom: res.data.prenom || '', nom: res.data.nom || '', telephone: res.data.telephone || '' });
       if (onUserUpdated) onUserUpdated({ ...user, ...res.data });
-      setSettingsMessage('Profil mis à jour.');
+      notify('Profil mis à jour.', 'success');
     } catch (err) {
       notify(err.response?.data?.error || 'Impossible de mettre à jour le profil.');
     } finally {
@@ -413,23 +473,44 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    if (passwordData.nouveauMotDePasse !== passwordData.confirmation) {
-      notify('La confirmation ne correspond pas au nouveau mot de passe.');
-      return;
-    }
+    const nextErrors = {
+      current: passwordData.motDePasseActuel ? '' : 'Saisissez votre mot de passe actuel.',
+      next: Object.values(passwordCriteria).every(Boolean) ? '' : 'Le nouveau mot de passe ne respecte pas tous les critères.',
+      confirm: passwordData.confirmation === passwordData.nouveauMotDePasse ? '' : 'La confirmation doit être identique au nouveau mot de passe.',
+    };
+    setPasswordFieldError(nextErrors);
+    if (Object.values(nextErrors).some(Boolean) || !passwordValid) return;
     try {
       setSavingPassword(true);
-      setSettingsMessage('');
-      await api.post('/auth/me/password', {
+      const response = await api.post('/auth/me/password', {
         motDePasseActuel: passwordData.motDePasseActuel,
         nouveauMotDePasse: passwordData.nouveauMotDePasse,
       });
+      if (response.data?.token) localStorage.setItem('token', response.data.token);
       setPasswordData({ motDePasseActuel: '', nouveauMotDePasse: '', confirmation: '' });
-      setSettingsMessage('Mot de passe mis à jour.');
+      setPasswordFieldError({ current: '', next: '', confirm: '' });
+      await loadClientProfile();
+      notify('Mot de passe mis à jour.', 'success');
     } catch (err) {
-      notify(err.response?.data?.error || 'Impossible de changer le mot de passe.');
+      const message = err.response?.data?.error || 'Impossible de changer le mot de passe.';
+      setPasswordFieldError((current) => ({ ...current, current: message.toLowerCase().includes('actuel') ? message : current.current, next: message.toLowerCase().includes('mot de passe') && !message.toLowerCase().includes('actuel') ? message : current.next }));
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const handleSaveNotificationPreferences = async (event) => {
+    event.preventDefault();
+    try {
+      setSavingPreferences(true);
+      const response = await api.patch('/auth/me', { preferencesNotifications: notificationPreferences });
+      setProfileInfo((current) => ({ ...current, ...response.data }));
+      setNotificationPreferences({ ...DEFAULT_NOTIFICATION_PREFERENCES, ...(response.data?.preferencesNotifications || notificationPreferences) });
+      notify('Préférences enregistrées.', 'success');
+    } catch (error) {
+      notify(error.response?.data?.error || 'Impossible d’enregistrer les préférences.');
+    } finally {
+      setSavingPreferences(false);
     }
   };
 
@@ -1462,11 +1543,11 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <div className="client-doc-result-count"><Badge>{documentTotal} résultat{documentTotal>1?'s':''}</Badge></div>
                   {documentError&&<div className="client-alert error" role="alert">{documentError}<Button type="button" variant="secondary" size="sm" onClick={fetchClientDocuments}>Réessayer</Button></div>}
                   {documentsLoading?<div className="client-doc-skeletons"><Skeleton count={4} card/></div>:documents.length>0?<>
-                    <div className="client-doc-table-wrap"><table className="client-doc-table"><thead><tr>{[['Nom','NOM_ASC'],['Projet',null],['Origine',null],['Déposé par',null],['Date',null],['Taille','TAILLE'],['Actions',null]].map(([label,sort])=><th key={label}>{sort?<button type="button" onClick={()=>setDocFilter('tri',sort)}>{label} ↕</button>:label}</th>)}</tr></thead><tbody>{documents.map(doc=><tr key={`${doc.resourceType||'DOC'}-${doc.id}`}><td><Icon name="file" size={15}/><strong>{doc.nom||'Document'}</strong></td><td>{doc.projetNom||'—'}</td><td><Badge>{doc.origine==='DEMANDE'?'Demande':doc.origine==='TACHE'?'Tâche':'Projet'}</Badge></td><td>{doc.deposeParNom||'Entreprise'}</td><td>{doc.createdAt?new Date(doc.createdAt).toLocaleDateString('fr-FR'):'—'}</td><td>{formatFileSize(doc.taille)}</td><td><Button type="button" variant="ghost" size="sm" onClick={()=>handleDownloadDocument(doc)}>Télécharger</Button><Button type="button" variant="ghost" size="sm" disabled={!/pdf|image/i.test(doc.typeMime||'')&&!/\.(pdf|png|jpe?g|gif|webp|bmp)$/i.test(doc.nom||'')} onClick={()=>openDocumentPreview(doc)}>Aperçu</Button><Button type="button" variant="ghost" size="sm" onClick={()=>navigator.clipboard?.writeText(doc.nom||'')}>Copier le nom</Button></td></tr>)}</tbody></table></div>
-                    <div className="client-doc-mobile-cards">{documents.map(doc=><article className="ui-card client-doc-mobile-card" key={`mobile-${doc.resourceType||'DOC'}-${doc.id}`}><strong>{doc.nom}</strong><span>{doc.projetNom||'Projet'}</span><span>{doc.deposeParNom||'Entreprise'} · {formatFileSize(doc.taille)}</span><div><Button variant="secondary" size="sm" type="button" onClick={()=>handleDownloadDocument(doc)}>Télécharger</Button><Button variant="ghost" size="sm" type="button" onClick={()=>openDocumentPreview(doc)}>Aperçu</Button></div></article>)}</div>
+                    <div className="client-doc-table-wrap"><table className="client-doc-table"><thead><tr>{[['Nom','NOM_ASC'],['Projet',null],['Origine',null],['Déposé par',null],['Date',null],['Taille','TAILLE'],['Actions',null]].map(([label,sort])=><th key={label}>{sort?<button type="button" onClick={()=>setDocFilter('tri',sort)}>{label} ↕</button>:label}</th>)}</tr></thead><tbody>{documents.map(doc=><tr key={`${doc.resourceType||'DOC'}-${doc.id}`}><td><Icon name="file" size={15}/><strong>{doc.nom||'Document'}</strong></td><td>{doc.projetNom||'—'}</td><td><Badge>{doc.origine==='DEMANDE'?'Demande':doc.origine==='TACHE'?'Tâche':'Projet'}</Badge></td><td>{doc.deposeParNom||'Entreprise'}</td><td>{doc.createdAt?new Date(doc.createdAt).toLocaleDateString('fr-FR'):'—'}</td><td>{formatFileSize(doc.taille)}</td><td><Button type="button" variant="ghost" size="sm" onClick={()=>handleDownloadDocument(doc)}>Télécharger</Button><Button type="button" variant="ghost" size="sm" disabled={!isDocumentPreviewable(doc)} onClick={()=>openDocumentPreview(doc)}>Aperçu</Button></td></tr>)}</tbody></table></div>
+                    <div className="client-doc-mobile-cards">{documents.map(doc=><article className="ui-card client-doc-mobile-card" key={`mobile-${doc.resourceType||'DOC'}-${doc.id}`}><strong>{doc.nom}</strong><span>{doc.projetNom||'Projet'}</span><span>{doc.deposeParNom||'Entreprise'} · {formatFileSize(doc.taille)}</span><div><Button variant="secondary" size="sm" type="button" onClick={()=>handleDownloadDocument(doc)}>Télécharger</Button><Button variant="ghost" size="sm" type="button" disabled={!isDocumentPreviewable(doc)} onClick={()=>openDocumentPreview(doc)}>Aperçu</Button></div></article>)}</div>
                     <div className="client-doc-pagination"><Button variant="secondary" size="sm" type="button" disabled={documentFilters.page<=0} onClick={()=>setDocumentFilters(p=>({...p,page:p.page-1}))}>Précédent</Button><span>Page {documentFilters.page+1} · {documentTotal} résultat{documentTotal>1?'s':''}</span><Button variant="secondary" size="sm" type="button" disabled={(documentFilters.page+1)*20>=documentTotal} onClick={()=>setDocumentFilters(p=>({...p,page:p.page+1}))}>Suivant</Button></div>
                   </>:<EmptyState title="Aucun document pour ces filtres" action={<Button type="button" variant="secondary" onClick={resetDocFilters}>Réinitialiser</Button>}>Ajustez les filtres pour afficher les documents disponibles.</EmptyState>}
-                  {documentPreview&&<Modal open title={documentPreview.name} onClose={closeDocumentPreview} footer={<Button type="button" variant="secondary" onClick={closeDocumentPreview}>Fermer</Button>}>{/image/i.test(documentPreview.type||'')?<img className="client-doc-preview-image" src={documentPreview.url} alt={documentPreview.name}/>:<iframe className="client-doc-preview-frame" src={documentPreview.url} title={documentPreview.name}/>}</Modal>}
+                  {documentPreview&&<Modal open title={documentPreview.name} onClose={closeDocumentPreview} footer={<Button type="button" variant="secondary" onClick={closeDocumentPreview}>Fermer</Button>}>{documentPreview.type.startsWith('image/')?<img className="ui-document-preview-image" src={documentPreview.url} alt={documentPreview.name}/>:<iframe className="ui-document-preview-frame" src={documentPreview.url} title={documentPreview.name}/>}</Modal>}
                 </>
               )}
 
@@ -1629,113 +1710,84 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               TAB: PARAMÈTRES
               ==================================================== */}
               {(activeTab === 'profil' || activeTab === 'settings') && (
-                <div style={{ maxWidth: '720px' }}>
-                  <div className="client-category-tag">COMPTE &amp; SÉCURITÉ</div>
-                  <h1 className="client-page-title" style={{ marginBottom: '20px' }}>Mon Profil</h1>
-                  {settingsMessage && <div className="client-settings-ok">{settingsMessage}</div>}
+                <section className="client-profile-page" aria-labelledby="client-profile-title">
+                  <header className="client-profile-heading">
+                    <div><div className="client-category-tag">COMPTE</div><h1 className="client-page-title" id="client-profile-title">Mon profil</h1><p>Gérez vos informations, votre sécurité et vos préférences.</p></div>
+                  </header>
+                  {profileLoadError && <div className="client-profile-load-error" role="alert"><span>{profileLoadError}</span><Button type="button" variant="secondary" size="sm" onClick={loadClientProfile}>Réessayer</Button></div>}
+                  {profileLoading ? <div className="client-profile-loading" role="status"><Skeleton count={4} card/><span>Chargement du profil…</span></div> : (
+                    <div className="client-profile-layout">
+                      <aside className="client-profile-aside">
+                        <section className="client-profile-identity client-profile-panel">
+                          <div className="client-profile-avatar" aria-hidden="true">{profileInitials || 'C'}</div>
+                          <h2>{profileFullName}</h2>
+                          <Badge className="client-profile-role-badge">Client</Badge>
+                          <p className="client-profile-company">{profileInfo.raisonSociale || profileInfo.nomEntreprise || user?.raisonSociale || 'Entreprise non renseignée'}</p>
+                        </section>
+                        <section className="client-profile-panel">
+                          <div className="client-profile-panel-title"><Icon name="users" size={17}/><h2>Votre interlocuteur</h2></div>
+                          {managerContact ? <div className="client-profile-contact"><strong>{managerContact.managerNom || 'Manager principal'}</strong><span>{managerContact.managerEmail || 'Adresse e-mail non renseignée'}</span><small>{managerContact.nom || 'Projet associé'}</small></div> : <p className="client-profile-muted">Votre interlocuteur sera indiqué dès qu’un manager sera affecté à un projet.</p>}
+                        </section>
+                        <section className="client-profile-panel client-profile-activity">
+                          <div className="client-profile-panel-title"><Icon name="clock" size={17}/><h2>Activité du compte</h2></div>
+                          <span>Dernière connexion</span><strong>{formatProfileDate(profileInfo.derniereConnexion)}</strong>
+                        </section>
+                      </aside>
 
-                  <form onSubmit={handleSaveProfile} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px', marginBottom: '20px' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 16px 0', color: '#0f172a' }}>
-                      Informations personnelles
-                    </h3>
-                    <p style={{ fontSize: '13px', color: '#64748b', margin: '-10px 0 16px 0' }}>Les champs définis par l’administrateur (email, entreprise, rôle) sont en lecture seule.</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                      <div className="client-form-group">
-                        <label className="client-form-label">Prénom</label>
-                        <input
-                          type="text"
-                          className="client-form-input"
-                          value={profileData.prenom}
-                          onChange={(e) => setProfileData({ ...profileData, prenom: e.target.value })}
-                          required
-                        />
-                      </div>
-                      <div className="client-form-group">
-                        <label className="client-form-label">Nom</label>
-                        <input
-                          type="text"
-                          className="client-form-input"
-                          value={profileData.nom}
-                          onChange={(e) => setProfileData({ ...profileData, nom: e.target.value })}
-                          required
-                        />
-                      </div>
-                      <div className="client-form-group">
-                        <label className="client-form-label">Téléphone</label>
-                        <input
-                          type="text"
-                          className="client-form-input"
-                          value={profileData.telephone}
-                          onChange={(e) => setProfileData({ ...profileData, telephone: e.target.value })}
-                        />
-                      </div>
-                      <div className="client-form-group">
-                        <label className="client-form-label">Adresse email</label>
-                        <input type="email" className="client-form-input" value={user?.email || '—'} readOnly />
-                      </div>
-                      <div className="client-form-group">
-                        <label className="client-form-label">Entreprise / Organisation</label>
-                        <input
-                          type="text"
-                          className="client-form-input"
-                          value={user?.raisonSociale || user?.nomEntreprise || '—'}
-                          readOnly
-                        />
-                      </div>
-                      <div className="client-form-group">
-                        <label className="client-form-label">Rôle</label>
-                        <input type="text" className="client-form-input" value="CLIENT TITULAIRE" readOnly />
-                      </div>
-                    </div>
-                    <button type="submit" className="client-btn-primary" disabled={savingProfile} style={{ marginTop: 8 }}>
-                      {savingProfile ? 'Enregistrement...' : 'Enregistrer le profil'}
-                    </button>
-                  </form>
+                      <div className="client-profile-content">
+                        <form className="client-profile-panel client-profile-form" onSubmit={handleSaveProfile} noValidate>
+                          <div className="client-profile-section-heading"><div><h2>Informations personnelles</h2><p>Les champs de contact peuvent être mis à jour à tout moment.</p></div></div>
+                          <div className="client-profile-fields">
+                            <FormField label="Prénom" htmlFor="client-profile-first-name" error={profileErrors.prenom}>
+                              <input id="client-profile-first-name" className="client-profile-input" type="text" autoComplete="given-name" minLength={2} maxLength={50} value={profileData.prenom} aria-invalid={Boolean(profileErrors.prenom)} onChange={(event) => setProfileData((previous) => ({ ...previous, prenom: event.target.value }))}/>
+                            </FormField>
+                            <FormField label="Nom" htmlFor="client-profile-last-name" error={profileErrors.nom}>
+                              <input id="client-profile-last-name" className="client-profile-input" type="text" autoComplete="family-name" minLength={2} maxLength={50} value={profileData.nom} aria-invalid={Boolean(profileErrors.nom)} onChange={(event) => setProfileData((previous) => ({ ...previous, nom: event.target.value }))}/>
+                            </FormField>
+                            <FormField label="Téléphone" htmlFor="client-profile-phone" error={profileErrors.telephone} help="Format international, par exemple +33123456789.">
+                              <input id="client-profile-phone" className="client-profile-input" type="tel" autoComplete="tel" inputMode="tel" placeholder="+33123456789" value={profileData.telephone} aria-invalid={Boolean(profileErrors.telephone)} onChange={(event) => setProfileData((previous) => ({ ...previous, telephone: event.target.value }))}/>
+                            </FormField>
+                            <FormField label="Adresse e-mail" htmlFor="client-profile-email" help="Pour modifier votre email, contactez votre interlocuteur.">
+                              <div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="client-profile-email" className="client-profile-input" type="email" value={profileInfo.email || '—'} readOnly disabled/></div>
+                            </FormField>
+                            <FormField label="Entreprise" htmlFor="client-profile-company">
+                              <div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="client-profile-company" className="client-profile-input" value={profileInfo.raisonSociale || profileInfo.nomEntreprise || '—'} readOnly disabled/></div>
+                            </FormField>
+                            <FormField label="Rôle" htmlFor="client-profile-role">
+                              <div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="client-profile-role" className="client-profile-input" value="Client" readOnly disabled/></div>
+                            </FormField>
+                          </div>
+                          <div className="client-profile-form-footer"><Button type="submit" disabled={!profileHasChanges || !profileValid || savingProfile} loading={savingProfile}>{savingProfile ? 'Enregistrement…' : 'Enregistrer'}</Button></div>
+                        </form>
 
-                  <form onSubmit={handleChangePassword} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px' }}>
-                    <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 8px 0', color: '#0f172a' }}>
-                      Sécurité &amp; Accès
-                    </h3>
-                    <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 16px 0' }}>
-                      Le mot de passe doit contenir au moins 8 caractères.
-                    </p>
-                    <div className="client-form-group">
-                      <label className="client-form-label">Mot de passe actuel</label>
-                      <input
-                        type="password"
-                        className="client-form-input"
-                        value={passwordData.motDePasseActuel}
-                        onChange={(e) => setPasswordData({ ...passwordData, motDePasseActuel: e.target.value })}
-                        required
-                      />
+                        <form className="client-profile-panel client-profile-form" onSubmit={handleChangePassword} noValidate>
+                          <div className="client-profile-section-heading"><div><h2>Sécurité</h2><p>Choisissez un mot de passe distinct de celui utilisé actuellement.</p></div></div>
+                          <FormField label="Mot de passe actuel" htmlFor="client-password-current" error={passwordFieldError.current}>
+                            <div className="client-profile-password-wrap"><input id="client-password-current" className="client-profile-input" type={passwordVisibility.current ? 'text' : 'password'} autoComplete="current-password" value={passwordData.motDePasseActuel} aria-invalid={Boolean(passwordFieldError.current)} onChange={(event) => { setPasswordData((previous) => ({ ...previous, motDePasseActuel: event.target.value })); setPasswordFieldError((previous) => ({ ...previous, current: '' })); }}/><Button type="button" variant="ghost" size="sm" aria-label={passwordVisibility.current ? 'Masquer le mot de passe actuel' : 'Afficher le mot de passe actuel'} onClick={() => setPasswordVisibility((previous) => ({ ...previous, current: !previous.current }))}><Icon name={passwordVisibility.current ? 'eyeOff' : 'eye'} size={17}/></Button></div>
+                          </FormField>
+                          <FormField label="Nouveau mot de passe" htmlFor="client-password-next" error={passwordFieldError.next}>
+                            <div className="client-profile-password-wrap"><input id="client-password-next" className="client-profile-input" type={passwordVisibility.next ? 'text' : 'password'} autoComplete="new-password" value={passwordData.nouveauMotDePasse} aria-invalid={Boolean(passwordFieldError.next)} onChange={(event) => { setPasswordData((previous) => ({ ...previous, nouveauMotDePasse: event.target.value })); setPasswordFieldError((previous) => ({ ...previous, next: '' })); }}/><Button type="button" variant="ghost" size="sm" aria-label={passwordVisibility.next ? 'Masquer le nouveau mot de passe' : 'Afficher le nouveau mot de passe'} onClick={() => setPasswordVisibility((previous) => ({ ...previous, next: !previous.next }))}><Icon name={passwordVisibility.next ? 'eyeOff' : 'eye'} size={17}/></Button></div>
+                          </FormField>
+                          <div className={`client-password-strength client-password-strength--${passwordStrength}`} aria-label={`Force du mot de passe : ${passwordStrength} sur 5`}><div>{[0,1,2,3,4].map((index) => <span className={index < passwordStrength ? 'active' : ''} key={index}/>)}</div><small>{passwordStrength < 2 ? 'Faible' : passwordStrength < 4 ? 'Moyen' : passwordStrength === 4 ? 'Bon' : 'Fort'}</small></div>
+                          <ul className="client-password-criteria" aria-label="Critères du mot de passe">
+                            {[[passwordCriteria.length, '8 caractères minimum'], [passwordCriteria.uppercase, 'Une lettre majuscule'], [passwordCriteria.lowercase, 'Une lettre minuscule'], [passwordCriteria.number, 'Un chiffre'], [passwordCriteria.different, 'Différent de l’ancien mot de passe']].map(([valid, label]) => <li className={valid ? 'valid' : ''} key={label}><span aria-hidden="true">{valid ? '✓' : '○'}</span>{label}</li>)}
+                          </ul>
+                          <FormField label="Confirmer le nouveau mot de passe" htmlFor="client-password-confirm" error={passwordFieldError.confirm || (passwordData.confirmation && passwordData.confirmation !== passwordData.nouveauMotDePasse ? 'La confirmation ne correspond pas.' : '')}>
+                            <div className="client-profile-password-wrap"><input id="client-password-confirm" className="client-profile-input" type={passwordVisibility.confirm ? 'text' : 'password'} autoComplete="new-password" value={passwordData.confirmation} aria-invalid={Boolean(passwordFieldError.confirm || (passwordData.confirmation && passwordData.confirmation !== passwordData.nouveauMotDePasse))} onChange={(event) => { setPasswordData((previous) => ({ ...previous, confirmation: event.target.value })); setPasswordFieldError((previous) => ({ ...previous, confirm: '' })); }}/><Button type="button" variant="ghost" size="sm" aria-label={passwordVisibility.confirm ? 'Masquer la confirmation' : 'Afficher la confirmation'} onClick={() => setPasswordVisibility((previous) => ({ ...previous, confirm: !previous.confirm }))}><Icon name={passwordVisibility.confirm ? 'eyeOff' : 'eye'} size={17}/></Button></div>
+                          </FormField>
+                          <p className="client-profile-muted">Dernière modification : {formatProfileDate(profileInfo.passwordChangedAt)}</p>
+                          <div className="client-profile-form-footer"><Button type="submit" disabled={!passwordValid || savingPassword} loading={savingPassword}>{savingPassword ? 'Mise à jour…' : 'Mettre à jour le mot de passe'}</Button></div>
+                        </form>
+
+                        <form className="client-profile-panel client-profile-form" onSubmit={handleSaveNotificationPreferences}>
+                          <div className="client-profile-section-heading"><div><h2>Préférences de notification</h2><p>Choisissez les événements pour lesquels vous souhaitez être informé.</p></div></div>
+                          <div className="client-profile-preferences">{NOTIFICATION_PREFERENCE_ITEMS.map(([key, label]) => <label className="client-profile-preference" key={key}><input type="checkbox" checked={Boolean(notificationPreferences[key])} onChange={(event) => setNotificationPreferences((previous) => ({ ...previous, [key]: event.target.checked }))}/><span>{label}</span></label>)}</div>
+                          <div className="client-profile-form-footer"><Button type="submit" disabled={!notificationPreferencesChanged || savingPreferences} loading={savingPreferences}>{savingPreferences ? 'Enregistrement…' : 'Enregistrer les préférences'}</Button></div>
+                        </form>
+                      </div>
                     </div>
-                    <div className="client-form-group">
-                      <label className="client-form-label">Nouveau mot de passe</label>
-                      <input
-                        type="password"
-                        className="client-form-input"
-                        value={passwordData.nouveauMotDePasse}
-                        onChange={(e) => setPasswordData({ ...passwordData, nouveauMotDePasse: e.target.value })}
-                        minLength={8}
-                        required
-                      />
-                    </div>
-                    <div className="client-form-group">
-                      <label className="client-form-label">Confirmation</label>
-                      <input
-                        type="password"
-                        className="client-form-input"
-                        value={passwordData.confirmation}
-                        onChange={(e) => setPasswordData({ ...passwordData, confirmation: e.target.value })}
-                        minLength={8}
-                        required
-                      />
-                    </div>
-                    <button type="submit" className="client-btn-primary" disabled={savingPassword}>
-                      {savingPassword ? 'Mise à jour...' : 'Changer le mot de passe'}
-                    </button>
-                  </form>
-                </div>
+                  )}
+                </section>
               )}
             </>
           )}
@@ -1862,12 +1914,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
           </div>
         </div>
       )}
-      {toast && (
-        <div className={`client-toast ${toast.type}`} role="status" aria-live="polite">
-          <Icon name={toast.type === 'success' ? 'checkCircle' : 'alertCircle'} size={16} />
-          <span>{toast.message}</span>
-        </div>
-      )}
+      <Toast message={toast?.message} type={toast?.type} onClose={dismissToast}/>
     </div>
   );
 }

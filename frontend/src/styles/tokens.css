@@ -1,0 +1,17 @@
+:root {
+  --profile-ink: #172033;
+  --profile-muted: #64748b;
+  --profile-border: #dbe3ee;
+  --profile-surface: #ffffff;
+  --profile-soft: #f4f7fb;
+  --profile-primary: #2563eb;
+  --profile-success: #087443;
+  --profile-danger: #b42318;
+  --profile-radius: 16px;
+  --profile-shadow: 0 12px 32px rgba(15, 23, 42, .06);
+  --profile-space-1: 4px;
+  --profile-space-2: 8px;
+  --profile-space-3: 12px;
+  --profile-space-4: 16px;
+  --profile-space-6: 24px;
+}

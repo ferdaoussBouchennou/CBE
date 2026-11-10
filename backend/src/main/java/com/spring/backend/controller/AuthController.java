@@ -94,7 +94,7 @@ public class AuthController {
     @PatchMapping("/me")
     public ResponseEntity<?> updateProfile(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestBody UpdateProfileRequest request) {
+            @Valid @RequestBody UpdateProfileRequest request) {
         try {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token manquant ou invalide"));
@@ -116,8 +116,8 @@ public class AuthController {
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Token manquant ou invalide"));
             }
-            authService.changePassword(authHeader, request);
-            return ResponseEntity.ok(Map.of("message", "Mot de passe mis à jour."));
+            String token = authService.changePasswordAndRefreshToken(authHeader, request);
+            return ResponseEntity.ok(Map.of("message", "Mot de passe mis à jour.", "token", token));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

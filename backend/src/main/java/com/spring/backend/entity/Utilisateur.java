@@ -74,6 +74,25 @@ public class Utilisateur {
     @Column(name = "derniere_connexion")
     private LocalDateTime derniereConnexion;
 
+    @Column(name = "password_changed_at")
+    private LocalDateTime passwordChangedAt;
+
+    @Column(name = "notification_etape", nullable = false)
+    @Builder.Default
+    private Boolean notificationEtape = true;
+    @Column(name = "notification_message", nullable = false)
+    @Builder.Default
+    private Boolean notificationMessage = true;
+    @Column(name = "notification_reunion", nullable = false)
+    @Builder.Default
+    private Boolean notificationReunion = true;
+    @Column(name = "notification_tache", nullable = false)
+    @Builder.Default
+    private Boolean notificationTache = true;
+    @Column(name = "notification_demande", nullable = false)
+    @Builder.Default
+    private Boolean notificationDemande = true;
+
     @Column(name = "created_by")
     private Long createdBy;
 

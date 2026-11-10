@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
-import {Button,Badge,Toolbar,FormField,Select,EmptyState,Skeleton} from '../../components/ui';
+import {Button,Badge,FormField,Select,EmptyState,Skeleton} from '../../components/ui';
 import './DemandesPage.css';
 
 const BESOIN_LABELS = {
@@ -242,6 +242,7 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
   const isAdmin = (user?.profil || '').toUpperCase() === 'ADMIN';
   const [demandes, setDemandes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState('toutes');
   const [updatingId, setUpdatingId] = useState(null);
   const [managers, setManagers] = useState([]);
@@ -263,11 +264,12 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
   const fetchDemandes = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const res = await api.get('/demandes/filtrer', { params: { type: typeFilter } });
       setDemandes(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement demandes:', err);
-      setDemandes([]);
+      setLoadError(err.response?.data?.error || 'Les demandes ne peuvent pas être chargées pour le moment.');
     } finally {
       setLoading(false);
     }
@@ -303,11 +305,26 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
     if (typeFilter === 'EVOLUTION' && selectedProjectId && String(d.projetId) !== String(selectedProjectId)) return false;
     return true;
   }), [demandes, typeFilter, selectedProjectId]);
+  const advancedFilterCount = Number(Boolean(search.trim())) + Number(Boolean(clientFilter))
+    + Number(Boolean(dateFrom)) + Number(Boolean(dateTo)) + Number(sort !== 'RECENT');
+  const hasActiveFilters = filter !== 'toutes' || advancedFilterCount > 0 || Boolean(selectedProjectId);
   const filtered = useMemo(() => {
     const q=search.trim().toLowerCase();
-    const rows=typeFilteredDemandes.filter(d=>(!q||[d.titre,d.description,d.clientNom,d.clientEmail,d.clientEntreprise].some(v=>(v||'').toLowerCase().includes(q)))&&(!clientFilter||String(d.clientId)===clientFilter)&&(!dateFrom||String(d.createdAt||'').slice(0,10)>=dateFrom)&&(!dateTo||String(d.createdAt||'').slice(0,10)<=dateTo)&& (filter==='toutes'||(d.statut||'').toUpperCase()===filter));
+    const rows=typeFilteredDemandes.filter(d=>{
+      const status=(d.statut||'').toUpperCase();
+      const statusMatches=filter==='toutes'||(filter==='REUNION_PLANIFIEE'?['REUNION_FIXEE','REUNION_PLANIFIEE'].includes(status):status===filter);
+      const createdDate=String(d.createdAt||'').slice(0,10);
+      return (!q||[d.titre,d.description,d.clientNom,d.clientEmail,d.clientEntreprise].some(v=>(v||'').toLowerCase().includes(q)))
+        &&(!clientFilter||String(d.clientId)===clientFilter)
+        &&(!dateFrom||createdDate>=dateFrom)&&(!dateTo||createdDate<=dateTo)&&statusMatches;
+    });
     return rows.sort((a,b)=>sort==='NOM'?String(a.titre||'').localeCompare(String(b.titre||''),'fr'):sort==='ANCIEN'?new Date(a.createdAt||0)-new Date(b.createdAt||0):new Date(b.createdAt||0)-new Date(a.createdAt||0));
   }, [typeFilteredDemandes, filter, search, clientFilter, dateFrom, dateTo, sort]);
+
+  const resetFilters = () => {
+    setFilter('toutes'); setSearch(''); setClientFilter(''); setDateFrom(''); setDateTo('');
+    setSort('RECENT'); setSelectedProjectId('');
+  };
 
   const handleAccepter = async (id) => {
     try {
@@ -370,13 +387,23 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
         )}
       </div>
 
-      <Toolbar className="dem-advanced-filters">
-        <FormField label="Recherche"><input className="ui-field-control" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Titre, description, client"/></FormField>
-        <FormField label="Client"><Select value={clientFilter} onChange={e=>setClientFilter(e.target.value)}><option value="">Tous les clients</option>{[...new Map(demandes.map(d=>[String(d.clientId),{id:d.clientId,nom:d.clientNom||d.clientEmail||'Client'}])).values()].map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</Select></FormField>
-        <FormField label="Du"><input className="ui-field-control" type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></FormField>
-        <FormField label="Au"><input className="ui-field-control" type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}/></FormField>
-        <FormField label="Tri"><Select value={sort} onChange={e=>setSort(e.target.value)}><option value="RECENT">Plus récent</option><option value="ANCIEN">Plus ancien</option><option value="NOM">Nom A–Z</option></Select></FormField>
-      </Toolbar>
+      <div className="dem-filter-toolbar">
+        <FormField label="Rechercher"><input className="ui-field-control" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Titre, description ou client" aria-label="Rechercher une demande"/></FormField>
+        <details className="dem-filter-menu">
+          <summary><Icon name="filter" size={15}/> Filtres {advancedFilterCount > 0 && <span className="dem-filter-count">{advancedFilterCount}</span>}</summary>
+          <div className="dem-filter-panel">
+            <FormField label="Client"><Select value={clientFilter} onChange={e=>setClientFilter(e.target.value)}><option value="">Tous les clients</option>{[...new Map(demandes.map(d=>[String(d.clientId),{id:d.clientId,nom:d.clientNom||d.clientEmail||'Client'}])).values()].map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</Select></FormField>
+            <div className="dem-date-range">
+              <FormField label="Créée à partir du"><input className="ui-field-control" type="date" value={dateFrom} max={dateTo||undefined} onChange={e=>setDateFrom(e.target.value)}/></FormField>
+              <FormField label="Jusqu'au"><input className="ui-field-control" type="date" value={dateTo} min={dateFrom||undefined} onChange={e=>setDateTo(e.target.value)}/></FormField>
+            </div>
+            <FormField label="Trier par"><Select value={sort} onChange={e=>setSort(e.target.value)}><option value="RECENT">Plus récente</option><option value="ANCIEN">Plus ancienne</option><option value="NOM">Titre A–Z</option></Select></FormField>
+            {advancedFilterCount > 0 && <Button type="button" size="sm" variant="ghost" onClick={()=>{setSearch('');setClientFilter('');setDateFrom('');setDateTo('');setSort('RECENT')}}>Effacer ces filtres</Button>}
+          </div>
+        </details>
+        <span className="dem-results-count" aria-live="polite"><strong>{filtered.length}</strong> {filtered.length===1?'demande':'demandes'}</span>
+        {hasActiveFilters && <Button type="button" size="sm" variant="ghost" onClick={resetFilters}>Tout effacer</Button>}
+      </div>
 
       <div className="dem-filters">
         <button type="button" className={filter === 'toutes' ? 'active' : ''} onClick={() => setFilter('toutes')}>
@@ -389,7 +416,7 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
           Acceptées ({typeFilteredDemandes.filter((d) => (d.statut || '').toUpperCase() === 'ACCEPTEE').length})
         </button>
         <button type="button" className={filter === 'REUNION_PLANIFIEE' ? 'active' : ''} onClick={() => setFilter('REUNION_PLANIFIEE')}>
-          Réunion fixée ({typeFilteredDemandes.filter((d) => ['REUNION_FIXEE', 'REUNION_PLANIFIEE'].includes((d.statut || '').toUpperCase())).length})
+          Réunions planifiées ({typeFilteredDemandes.filter((d) => ['REUNION_FIXEE', 'REUNION_PLANIFIEE'].includes((d.statut || '').toUpperCase())).length})
         </button>
         <button type="button" className={filter === 'REFUSEE' ? 'active' : ''} onClick={() => setFilter('REFUSEE')}>
           Refusées ({typeFilteredDemandes.filter((d) => (d.statut || '').toUpperCase() === 'REFUSEE').length})
@@ -403,8 +430,10 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
 
       {loading ? (
         <div className="dem-loading"><Skeleton count={4} card/></div>
+      ) : loadError ? (
+        <EmptyState title="Chargement impossible" action={<Button type="button" variant="secondary" onClick={fetchDemandes}>Réessayer</Button>}>{loadError}</EmptyState>
       ) : filtered.length === 0 ? (
-        <EmptyState title="Aucune demande" action={<Button type="button" variant="secondary" onClick={()=>{setSearch('');setClientFilter('');setDateFrom('');setDateTo('');setFilter('toutes')}}>Réinitialiser les filtres</Button>}>Les demandes correspondant aux filtres apparaîtront ici.</EmptyState>
+        <EmptyState title={demandes.length ? 'Aucune demande correspondante' : 'Aucune demande pour le moment'} action={hasActiveFilters ? <Button type="button" variant="secondary" onClick={resetFilters}>Effacer les filtres</Button> : undefined}>{demandes.length ? 'Modifiez ou effacez les filtres pour afficher les demandes.' : 'Les nouvelles demandes apparaîtront ici.'}</EmptyState>
       ) : (
         <div className="dem-list">
           {filtered.map((d) => {

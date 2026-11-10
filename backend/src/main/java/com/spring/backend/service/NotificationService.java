@@ -205,8 +205,22 @@ public class NotificationService {
                 .collect(Collectors.toSet());
         items.forEach(item -> item.setLu(lues.contains(item.getId())));
 
+        items.removeIf(item -> !isNotificationEnabled(currentUser, item.getType()));
+
         items.sort(Comparator.comparing(NotificationResponse::getDate, Comparator.nullsLast(Comparator.reverseOrder())));
         return items;
+    }
+
+    private boolean isNotificationEnabled(Utilisateur user, String type) {
+        if (type == null) return true;
+        return switch (type.toUpperCase()) {
+            case "ETAPE" -> user.getNotificationEtape() == null || user.getNotificationEtape();
+            case "MESSAGE" -> user.getNotificationMessage() == null || user.getNotificationMessage();
+            case "REUNION" -> user.getNotificationReunion() == null || user.getNotificationReunion();
+            case "TACHE" -> user.getNotificationTache() == null || user.getNotificationTache();
+            case "DEMANDE" -> user.getNotificationDemande() == null || user.getNotificationDemande();
+            default -> true;
+        };
     }
 
     private boolean isTaskVisibleInUserSpace(Tache task, Utilisateur user) {

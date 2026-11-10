@@ -17,10 +17,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final Set<String> NOTIFICATION_KEYS = Set.of("ETAPE", "MESSAGE", "REUNION", "TACHE", "DEMANDE");
 
     private final EntrepriseRepository entrepriseRepository;
     private final UtilisateurRepository utilisateurRepository;
@@ -132,20 +137,45 @@ public class AuthService {
     @Transactional
     public UserDto updateProfile(String token, UpdateProfileRequest request) {
         Utilisateur user = loadUserFromToken(token);
-        if (request.getPrenom() != null && !request.getPrenom().isBlank()) {
-            user.setPrenom(request.getPrenom().trim());
+        boolean changed = false;
+        if (request.getPrenom() != null) {
+            String value = request.getPrenom().trim();
+            validateProfileName(value, "Prénom");
+            user.setPrenom(value);
+            changed = true;
         }
-        if (request.getNom() != null && !request.getNom().isBlank()) {
-            user.setNom(request.getNom().trim());
+        if (request.getNom() != null) {
+            String value = request.getNom().trim();
+            validateProfileName(value, "Nom");
+            user.setNom(value);
+            changed = true;
         }
         if (request.getTelephone() != null) {
-            user.setTelephone(request.getTelephone().trim());
+            String value = request.getTelephone().trim();
+            if (!value.isEmpty() && !value.matches("\\+[1-9][0-9]{7,14}")) {
+                throw new IllegalArgumentException("Le téléphone doit être au format international, par exemple +33123456789.");
+            }
+            user.setTelephone(value.isEmpty() ? null : value);
+            changed = true;
         }
-        return toUserDto(utilisateurRepository.save(user));
+        if (request.getPreferencesNotifications() != null) {
+            applyNotificationPreferences(user, request.getPreferencesNotifications());
+            changed = true;
+        }
+        if (!changed) return toUserDto(user);
+        Utilisateur saved = utilisateurRepository.save(user);
+        journalAuditService.logUserAction(saved, null, null, "MODIFICATION_PROFIL", "UTILISATEUR",
+                saved.getId(), "Profil ou préférences de notification mis à jour.");
+        return toUserDto(saved);
     }
 
     @Transactional
     public void changePassword(String token, ChangePasswordRequest request) {
+        changePasswordAndRefreshToken(token, request);
+    }
+
+    @Transactional
+    public String changePasswordAndRefreshToken(String token, ChangePasswordRequest request) {
         Utilisateur user = loadUserFromToken(token);
         if (!passwordEncoder.matches(request.getMotDePasseActuel(), user.getMotDePasseHash())) {
             throw new IllegalArgumentException("Mot de passe actuel incorrect.");
@@ -155,11 +185,18 @@ public class AuthService {
         if (!nouveau.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$")) {
             throw new IllegalArgumentException("Le mot de passe doit contenir une majuscule, une minuscule et un chiffre.");
         }
+        if (user.getMotDePasseHash() != null && passwordEncoder.matches(nouveau, user.getMotDePasseHash())) {
+            throw new IllegalArgumentException("Le nouveau mot de passe doit être différent de l'ancien.");
+        }
         user.setMotDePasseHash(passwordEncoder.encode(nouveau));
+        user.setPasswordChangedAt(LocalDateTime.now());
         user.setMustChangePassword(false);
         user.setMdpTempExpireAt(null);
         user.setSessionVersion((user.getSessionVersion() == null ? 0 : user.getSessionVersion()) + 1);
-        utilisateurRepository.save(user);
+        Utilisateur saved = utilisateurRepository.save(user);
+        journalAuditService.logUserAction(saved, null, null, "CHANGEMENT_MOT_DE_PASSE", "UTILISATEUR",
+                saved.getId(), "Mot de passe modifié.");
+        return jwtService.generateToken(saved);
     }
 
     @Transactional
@@ -183,6 +220,40 @@ public class AuthService {
         if (!password.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$")) {
             throw new IllegalArgumentException("Le mot de passe doit contenir une majuscule, une minuscule et un chiffre.");
         }
+    }
+
+    private void validateProfileName(String value, String label) {
+        if (value.length() < 2 || value.length() > 50) {
+            throw new IllegalArgumentException(label + " doit contenir entre 2 et 50 caractères.");
+        }
+    }
+
+    private void applyNotificationPreferences(Utilisateur user, Map<String, Boolean> preferences) {
+        for (Map.Entry<String, Boolean> preference : preferences.entrySet()) {
+            String key = preference.getKey() == null ? "" : preference.getKey().trim().toUpperCase();
+            Boolean enabled = preference.getValue();
+            if (!NOTIFICATION_KEYS.contains(key) || enabled == null) {
+                throw new IllegalArgumentException("Préférence de notification invalide.");
+            }
+            switch (key) {
+                case "ETAPE" -> user.setNotificationEtape(enabled);
+                case "MESSAGE" -> user.setNotificationMessage(enabled);
+                case "REUNION" -> user.setNotificationReunion(enabled);
+                case "TACHE" -> user.setNotificationTache(enabled);
+                case "DEMANDE" -> user.setNotificationDemande(enabled);
+                default -> throw new IllegalArgumentException("Préférence de notification invalide.");
+            }
+        }
+    }
+
+    private Map<String, Boolean> notificationPreferences(Utilisateur user) {
+        Map<String, Boolean> preferences = new LinkedHashMap<>();
+        preferences.put("ETAPE", user.getNotificationEtape() == null || user.getNotificationEtape());
+        preferences.put("MESSAGE", user.getNotificationMessage() == null || user.getNotificationMessage());
+        preferences.put("REUNION", user.getNotificationReunion() == null || user.getNotificationReunion());
+        preferences.put("TACHE", user.getNotificationTache() == null || user.getNotificationTache());
+        preferences.put("DEMANDE", user.getNotificationDemande() == null || user.getNotificationDemande());
+        return preferences;
     }
 
     private Utilisateur loadUserFromToken(String token) {
@@ -214,6 +285,9 @@ public class AuthService {
                 .raisonSociale(u.getRaisonSociale())
                 .entrepriseId(u.getEntreprise() != null ? u.getEntreprise().getId() : null)
                 .nomEntreprise(u.getEntreprise() != null ? u.getEntreprise().getNom() : null)
+                .derniereConnexion(u.getDerniereConnexion())
+                .passwordChangedAt(u.getPasswordChangedAt())
+                .preferencesNotifications(notificationPreferences(u))
                 .build();
     }
 }
