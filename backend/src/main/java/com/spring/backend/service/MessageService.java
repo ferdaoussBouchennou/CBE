@@ -38,15 +38,23 @@ public class MessageService {
 
     @Transactional
     public List<MessageResponse> getMessagesByProjet(Long projetId, Utilisateur currentUser) {
+        return getMessagesByProjet(projetId, currentUser, null, true);
+    }
+
+    @Transactional
+    public List<MessageResponse> getMessagesByProjet(Long projetId, Utilisateur currentUser, Long apresId, boolean marquerLu) {
         Projet projet = loadProject(projetId);
         List<Volet> threads = accessibleThreads(projet, currentUser, ThreadAction.READ);
         if (threads.isEmpty()) throw forbidden("Aucun fil de discussion ne vous est accessible.");
-        for (Volet thread : threads) {
-            verifyThreadAccess(thread, currentUser, ThreadAction.MARK_READ);
-            markRead(currentUser, thread);
+        if (marquerLu) {
+            for (Volet thread : threads) {
+                verifyThreadAccess(thread, currentUser, ThreadAction.MARK_READ);
+                markRead(currentUser, thread);
+            }
         }
         return threads.stream()
                 .flatMap(v -> messageRepository.findConversationHistoryByVoletId(v.getId()).stream())
+                .filter(m -> apresId == null || m.getId() > apresId)
                 .sorted((a, b) -> compareDates(a.getCreatedAt(), b.getCreatedAt()))
                 .map(this::toResponse)
                 .collect(Collectors.toList());
@@ -110,10 +118,18 @@ public class MessageService {
 
     @Transactional
     public List<MessageResponse> getMessagesByVolet(Long voletId, Utilisateur currentUser) {
+        return getMessagesByVolet(voletId, currentUser, null, true);
+    }
+
+    @Transactional
+    public List<MessageResponse> getMessagesByVolet(Long voletId, Utilisateur currentUser, Long apresId, boolean marquerLu) {
         Volet volet = loadThread(voletId, currentUser, ThreadAction.READ);
-        verifyThreadAccess(volet, currentUser, ThreadAction.MARK_READ);
-        markRead(currentUser, volet);
+        if (marquerLu) {
+            verifyThreadAccess(volet, currentUser, ThreadAction.MARK_READ);
+            markRead(currentUser, volet);
+        }
         return messageRepository.findConversationHistoryByVoletId(voletId).stream()
+                .filter(m -> apresId == null || m.getId() > apresId)
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

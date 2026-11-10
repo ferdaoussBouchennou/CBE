@@ -12,10 +12,12 @@ import com.spring.backend.service.MessageService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -33,11 +35,15 @@ public class MessageController {
     public ResponseEntity<?> getMessages(
             @PathVariable Long projetId,
             @AuthenticationPrincipal Utilisateur principalUser,
-            @RequestHeader(value = "Authorization", required = false) String authHeader
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(value = "apresId", required = false) Long apresId,
+            @RequestParam(value = "marquerLu", defaultValue = "true") boolean marquerLu
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<MessageResponse> list = messageService.getMessagesByProjet(projetId, currentUser);
+            List<MessageResponse> list = apresId == null && marquerLu
+                    ? messageService.getMessagesByProjet(projetId, currentUser)
+                    : messageService.getMessagesByProjet(projetId, currentUser, apresId, marquerLu);
             return ResponseEntity.ok(list);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -89,6 +95,12 @@ public class MessageController {
         }
     }
 
+    @PostMapping(value = "/projet/{projetId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> rejectProjectMessageFile(@PathVariable Long projetId,
+            @RequestPart(value = "file", required = false) MultipartFile file) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Les messages sont textuels. Déposez le fichier dans l’onglet Documents."));
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Espace entreprise : conversations par volet
     // ─────────────────────────────────────────────────────────────────────────
@@ -131,11 +143,15 @@ public class MessageController {
     public ResponseEntity<?> getMessagesByVolet(
             @PathVariable Long voletId,
             @AuthenticationPrincipal Utilisateur principalUser,
-            @RequestHeader(value = "Authorization", required = false) String authHeader
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(value = "apresId", required = false) Long apresId,
+            @RequestParam(value = "marquerLu", defaultValue = "true") boolean marquerLu
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
-            List<MessageResponse> list = messageService.getMessagesByVolet(voletId, currentUser);
+            List<MessageResponse> list = apresId == null && marquerLu
+                    ? messageService.getMessagesByVolet(voletId, currentUser)
+                    : messageService.getMessagesByVolet(voletId, currentUser, apresId, marquerLu);
             return ResponseEntity.ok(list);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -166,6 +182,12 @@ public class MessageController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
         }
+    }
+
+    @PostMapping(value = "/entreprise/volet/{voletId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> rejectVoletMessageFile(@PathVariable Long voletId,
+            @RequestPart(value = "file", required = false) MultipartFile file) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Les messages sont textuels. Déposez le fichier dans l’onglet Documents."));
     }
 
     @PostMapping("/entreprise/volet/{voletId}/lu")
