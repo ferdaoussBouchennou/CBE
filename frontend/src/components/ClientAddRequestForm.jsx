@@ -3,11 +3,14 @@
 // Les demandes d'évolution se déposent via le bloc compact du détail projet.
 import React, { useState } from 'react';
 import api from '../api/axios';
+import { FileDropzone } from './ui';
 
 export default function ClientAddRequestForm({ onCreated, onCancel }) {
   const [titre, setTitre] = useState('');
   const [description, setDescription] = useState('');
   const [echeance, setEcheance] = useState('');
+  const [file, setFile] = useState(null);
+  const [pendingUpload, setPendingUpload] = useState(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
@@ -25,17 +28,34 @@ export default function ClientAddRequestForm({ onCreated, onCancel }) {
     setMessage('');
 
     try {
-      await api.post('/demandes', {
+      let demandeId = pendingUpload?.demandeId;
+      if (!demandeId) {
+      const created = await api.post('/demandes', {
         titre: titre.trim(),
         description: description.trim() || null,
         echeanceSouhaitee: echeance || null,
         type: 'NOUVEAU_PROJET',
       });
+      demandeId = created.data?.id;
+      }
+
+      if (file && demandeId) {
+        try {
+          const data = new FormData(); data.append('file', file);
+          await api.post(`/demandes/${demandeId}/pieces-jointes`, data, { headers: { 'Content-Type': 'multipart/form-data' } });
+          setPendingUpload(null);
+        } catch (uploadError) {
+          setPendingUpload({ demandeId });
+          setMessage('Demande envoyée, mais le fichier n’a pas pu être joint. Vous pouvez réessayer.');
+          return;
+        }
+      }
 
       setMessage('Votre demande a bien été transmise à l’équipe CBE.');
       setTitre('');
       setDescription('');
       setEcheance('');
+      setFile(null);
       if (onCreated) {
         setTimeout(() => {
           onCreated();
@@ -70,6 +90,11 @@ export default function ClientAddRequestForm({ onCreated, onCancel }) {
             />
           </div>
 
+          <div className="client-form-field">
+            <label className="client-form-label">Fichier (optionnel)</label>
+            <FileDropzone file={file} onChange={setFile} />
+          </div>
+
           {/* Description */}
           <div className="client-form-field">
             <label className="client-form-label">Description *</label>
@@ -95,8 +120,8 @@ export default function ClientAddRequestForm({ onCreated, onCancel }) {
           </div>
 
           <div className="client-form-actions">
-            <button type="submit" disabled={submitting} className="client-btn-primary">
-              {submitting ? 'Transmission…' : 'Transmettre la demande'}
+            <button type="submit" disabled={submitting || (pendingUpload && !file)} className="client-btn-primary">
+              {submitting ? 'Transmission…' : pendingUpload ? 'Réessayer le fichier' : 'Transmettre la demande'}
             </button>
             {onCancel && (
               <button type="button" onClick={onCancel} className="client-btn-secondary">

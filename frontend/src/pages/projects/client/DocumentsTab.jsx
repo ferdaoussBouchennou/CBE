@@ -1,6 +1,7 @@
 // src/pages/projects/client/DocumentsTab.jsx
 import React, { useState } from 'react';
 import Icon from '../../../components/Icon';
+import { FileDropzone, Button } from '../../../components/ui';
 
 export default function DocumentsTab({
   documents = [],
@@ -44,26 +45,16 @@ export default function DocumentsTab({
         {/* Formulaire de téléversement */}
         {!isClosed && (
           <form onSubmit={handleUploadSubmit} className="client-document-upload-form">
-            <label className="client-file-label">
-              <Icon name="upload" size={13} />
-              <span className="client-document-filename">
-                {fileToUpload ? fileToUpload.name : 'Choisir un fichier'}
-              </span>
-              <input
-                type="file"
-                className="client-hidden-input"
-                onChange={(e) => setFileToUpload(e.target.files?.[0] || null)}
-              />
-            </label>
+            <FileDropzone file={fileToUpload} onChange={setFileToUpload} />
 
             {fileToUpload && (
-              <button
+              <Button
                 type="submit"
                 disabled={uploading}
                 className="client-btn-primary client-btn-sm"
               >
                 {uploading ? 'Envoi...' : 'Téléverser'}
-              </button>
+              </Button>
             )}
           </form>
         )}
