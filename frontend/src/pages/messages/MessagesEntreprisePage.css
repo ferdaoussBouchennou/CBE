@@ -546,6 +546,7 @@
 .msg-composer-field textarea:focus {
   border-color: #0284c7;
 }
+.msg-character-count{display:block;margin-top:4px;text-align:right;color:#8491a3;font-size:11px;}
 
 .msg-composer-attach {
   display: flex;

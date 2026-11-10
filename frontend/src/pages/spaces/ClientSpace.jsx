@@ -8,6 +8,9 @@ import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
 import { getEffectiveMeetingStatus, isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
+import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} from '../../components/ui';
+import NetworkBanner from '../../components/ui/NetworkBanner';
+import DocumentFilters from '../../components/ui/DocumentFilters';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -86,6 +89,10 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [calMonth, setCalMonth] = useState(today.getMonth());
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentTotal,setDocumentTotal]=useState(0);
+  const [documentError,setDocumentError]=useState('');
+  const [documentPreview,setDocumentPreview]=useState(null);
+  const [documentFilters,setDocumentFilters]=useState({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0});
   const [selectedProject, setSelectedProject] = useState(null);
   const [selectedProjectTab, setSelectedProjectTab] = useState('avancement');
   const [ajoutOrigin, setAjoutOrigin] = useState('projets');
@@ -164,7 +171,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       const res = await api.get('/projects');
       setProjects(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error('Erreur chargement projets client:', err);
+      if(err.response)setProjects([]);
       setProjects([]);
     } finally {
       setLoading(false);
@@ -176,15 +183,17 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     try {
       setReunionsLoading(true);
       let data = [];
+      let networkFailed=false;
       try {
         const res = await api.get('/reunions');
         data = Array.isArray(res.data) ? res.data : [];
       } catch (err) {
-        console.error('Erreur chargement global des réunions client:', err);
+        networkFailed=!err.response;
       }
 
       // Fallback per project so meetings remain visible if the global endpoint
       // is stale or returns an empty list while a project already has meetings.
+      if (networkFailed) return;
       if (data.length === 0) {
         try {
           const projectsResponse = await api.get('/projects');
@@ -192,13 +201,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
           const results = await Promise.allSettled(clientProjects.map((project) => api.get(`/reunions/projet/${project.id}`)));
           data = results.flatMap((result) => result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
         } catch (err) {
-          console.error('Erreur de récupération des réunions par projet client:', err);
+          if(err.response)setReunions([]);
         }
       }
       setReunions(data.map((r) => mapReunion(r, user?.id)));
     } catch (err) {
-      console.error('Erreur chargement réunions client:', err);
-      setReunions([]);
+      if(err.response)setReunions([]);
     } finally {
       setReunionsLoading(false);
     }
@@ -220,23 +228,28 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const fetchClientDocuments = useCallback(async () => {
     try {
       setDocumentsLoading(true);
-      const res = await api.get('/documents');
-      setDocuments(Array.isArray(res.data) ? res.data : []);
+      setDocumentError('');
+      const params={page:documentFilters.page,taille:20,tri:documentFilters.tri};
+      for(const key of ['q','projetId','du','au','origine','tacheId','deposePar','type','sujetId'])if(documentFilters[key])params[key]=documentFilters[key];
+      if(documentFilters.size==='LT1')params.tailleMax=1024*1024-1;
+      if(documentFilters.size==='1_5'){params.tailleMin=1024*1024;params.tailleMax=5*1024*1024;}
+      if(documentFilters.size==='GT5')params.tailleMin=5*1024*1024+1;
+      const res = await api.get('/documents',{params});
+      setDocuments(Array.isArray(res.data?.items)?res.data.items:Array.isArray(res.data)?res.data:[]);
+      setDocumentTotal(Number(res.data?.total)||0);
     } catch (err) {
-      console.error('Erreur chargement documents client:', err);
-      setDocuments([]);
+      setDocumentError(err.response?.data?.error||'Impossible de charger les documents.');
     } finally {
       setDocumentsLoading(false);
     }
-  }, []);
+  }, [documentFilters]);
 
   const fetchNotifications = useCallback(async () => {
     try {
       const res = await api.get('/notifications');
       setNotifications(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error('Erreur chargement notifications:', err);
-      setNotifications([]);
+      if(err.response)setNotifications([]);
     }
   }, []);
 
@@ -336,7 +349,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   const handleDownloadDocument = async (doc) => {
     try {
-      const res = await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
+      const res = doc.resourceType==='DEMANDE'
+        ? await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'})
+        : await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -349,6 +364,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       notify('Erreur lors du téléchargement.');
     }
   };
+
+  const setDocFilter=(key,value)=>setDocumentFilters(previous=>({...previous,[key]:value,page:0}));
+  const resetDocFilters=()=>setDocumentFilters({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0});
+  const setDocPeriod=(period)=>{const now=new Date(),asDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;let from=null,to=asDate(now);if(period==='TODAY')from=to;else if(period==='7'||period==='30'){const d=new Date(now);d.setDate(d.getDate()-Number(period));from=asDate(d)}else if(period==='MONTH'){const d=new Date(now.getFullYear(),now.getMonth(),1);from=asDate(d)}else if(period==='YEAR'){from=`${now.getFullYear()}-01-01`}setDocumentFilters(p=>({...p,du:from||'',au:to,page:0}))};
+  const openDocumentPreview=async(doc)=>{if(!/pdf|image/i.test(doc.typeMime||'')&&!/\.(pdf|png|jpe?g|gif|webp|bmp)$/i.test(doc.nom||''))return;try{const response=doc.resourceType==='DEMANDE'?await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'}):await api.get(`/documents/${doc.id}/download`,{responseType:'blob'});setDocumentPreview({url:URL.createObjectURL(response.data),type:doc.typeMime,name:doc.nom})}catch{notify('Aperçu indisponible.')}};
+  const closeDocumentPreview=()=>{if(documentPreview?.url)URL.revokeObjectURL(documentPreview.url);setDocumentPreview(null)};
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -570,7 +591,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   function getDemandeStatus(statut) {
     const s = (statut || '').toUpperCase();
     if (s === 'CONVERTIE' || s === 'CONVERTIE_EN_PROJET') return { cls: 'acceptee', label: 'Convertie en projet' };
-    if (s === 'CONVERTIE_EN_TACHE') return { cls: 'acceptee', label: 'Convertie en tâche' };
     if (s === 'ACCEPTEE') return { cls: 'acceptee', label: 'Acceptée' };
     if (s === 'REFUSEE') return { cls: 'refusee', label: 'Refusée' };
     if (s === 'REUNION_PLANIFIEE' || s === 'REUNION_FIXEE') return { cls: 'attente', label: 'Réunion planifiée' };
@@ -585,6 +605,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   return (
     <div className="client-space-layout">
+      <NetworkBanner />
       {/* ── Left Sidebar ─────────────────────────────────────── */}
       <ClientSidebar
         activeTab={activeTab}
@@ -1279,7 +1300,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           <option value="REUNION_PLANIFIEE">Réunion planifiée</option>
                           <option value="REFUSEE">Refusée</option>
                           <option value="CONVERTIE_EN_PROJET">Convertie en projet</option>
-                          <option value="CONVERTIE_EN_TACHE">Convertie en tâche</option>
                         </select>
                       </div>
 
@@ -1304,7 +1324,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                             const st = getDemandeStatus(d.statut);
                             const statut = (d.statut || '').toUpperCase();
                             const isConvertie = statut === 'CONVERTIE' || statut === 'CONVERTIE_EN_PROJET';
-                            const isConvertieTache = statut === 'CONVERTIE_EN_TACHE';
                             const expanded = expandedDemandeId === d.id;
                             return (
                               <div key={d.id} className="client-demande-card">
@@ -1333,12 +1352,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                           <strong>Projet créé :</strong> {d.projetCreeCode ? `[${d.projetCreeCode}] ` : ''}{d.projetCreeNom}
                                         </p>
                                       )}
-                                      {isConvertieTache && (
-                                        <p className="client-demande-desc">
-                                          <strong>Tâche créée :</strong> {d.tacheCreeeTitre || 'Tâche du projet'}
-                                          {d.projetNom ? ` · Projet ${d.projetCode ? `[${d.projetCode}] ` : ''}${d.projetNom}` : ''}
-                                        </p>
-                                      )}
                                     </>
                                   )}
                                 </div>
@@ -1363,19 +1376,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                       })}
                                     >
                                       Voir le projet
-                                    </button>
-                                  )}
-                                  {isConvertieTache && d.projetId && (
-                                    <button
-                                      type="button"
-                                      className="client-btn-filter"
-                                      onClick={() => openProject({
-                                        id: d.projetId,
-                                        nom: d.projetNom,
-                                        code: d.projetCode,
-                                      }, 'taches')}
-                                    >
-                                      Voir les tâches
                                     </button>
                                   )}
                                 </div>
@@ -1430,44 +1430,15 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     </div>
                   </div>
 
-                  {documentsLoading ? (
-                    <div className="client-loading-state">
-                      <div className="client-loading-spinner" />
-                      <span>Chargement des documents...</span>
-                    </div>
-                  ) : documents.length > 0 ? (
-                    <div className="client-docs-list">
-                      {documents.map((doc) => (
-                        <div key={doc.id} className="client-doc-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                            <div className="client-doc-icon" style={{ background: '#eff6ff', color: '#0284c7', width: '38px', height: '38px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <Icon name="file" size={20} />
-                            </div>
-                            <div className="client-doc-info">
-                              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: '#0f172a' }}>
-                                {doc.nom || doc.titre || 'Document'}
-                              </h3>
-                              <span style={{ fontSize: '12px', color: '#64748b' }}>
-                                {doc.projetNom ? `Projet : ${doc.projetNom}` : ''}
-                              </span>
-                            </div>
-                          </div>
-                          <button type="button" className="client-btn-filter" onClick={() => handleDownloadDocument(doc)} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                            <Icon name="download" size={14} />
-                            <span>Télécharger</span>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="client-empty-state">
-                      <div className="client-empty-icon">
-                        <Icon name="file" size={36} />
-                      </div>
-                      <h4>Aucun document</h4>
-                      <p>Les fichiers déposés sur vos projets apparaîtront ici.</p>
-                    </div>
-                  )}
+                  <DocumentFilters filters={documentFilters} onChange={setDocumentFilters} onReset={resetDocFilters} projects={projects} tasks={projects.flatMap(p=>(p.volets||[]).flatMap(v=>(v.taches||[]).map(t=>({...t,projetId:p.id}))))} steps={[...new Set(documents.map(d=>d.sujetId).filter(Boolean))].map(id=>({id,nom:`Étape ${id}`}))} />
+                  <div className="client-doc-result-count"><Badge>{documentTotal} résultat{documentTotal>1?'s':''}</Badge></div>
+                  {documentError&&<div className="client-alert error" role="alert">{documentError}<Button type="button" variant="secondary" size="sm" onClick={fetchClientDocuments}>Réessayer</Button></div>}
+                  {documentsLoading?<div className="client-doc-skeletons"><Skeleton count={4} card/></div>:documents.length>0?<>
+                    <div className="client-doc-table-wrap"><table className="client-doc-table"><thead><tr>{[['Nom','NOM_ASC'],['Projet',null],['Origine',null],['Déposé par',null],['Date',null],['Taille','TAILLE'],['Actions',null]].map(([label,sort])=><th key={label}>{sort?<button type="button" onClick={()=>setDocFilter('tri',sort)}>{label} ↕</button>:label}</th>)}</tr></thead><tbody>{documents.map(doc=><tr key={`${doc.resourceType||'DOC'}-${doc.id}`}><td><Icon name="file" size={15}/><strong>{doc.nom||'Document'}</strong></td><td>{doc.projetNom||'—'}</td><td><Badge>{doc.origine==='DEMANDE'?'Demande':doc.origine==='TACHE'?'Tâche':'Projet'}</Badge></td><td>{doc.deposeParNom||'Entreprise'}</td><td>{doc.createdAt?new Date(doc.createdAt).toLocaleDateString('fr-FR'):'—'}</td><td>{formatFileSize(doc.taille)}</td><td><Button type="button" variant="ghost" size="sm" onClick={()=>handleDownloadDocument(doc)}>Télécharger</Button><Button type="button" variant="ghost" size="sm" disabled={!/pdf|image/i.test(doc.typeMime||'')&&!/\.(pdf|png|jpe?g|gif|webp|bmp)$/i.test(doc.nom||'')} onClick={()=>openDocumentPreview(doc)}>Aperçu</Button><Button type="button" variant="ghost" size="sm" onClick={()=>navigator.clipboard?.writeText(doc.nom||'')}>Copier le nom</Button></td></tr>)}</tbody></table></div>
+                    <div className="client-doc-mobile-cards">{documents.map(doc=><article className="ui-card client-doc-mobile-card" key={`mobile-${doc.resourceType||'DOC'}-${doc.id}`}><strong>{doc.nom}</strong><span>{doc.projetNom||'Projet'}</span><span>{doc.deposeParNom||'Entreprise'} · {formatFileSize(doc.taille)}</span><div><Button variant="secondary" size="sm" type="button" onClick={()=>handleDownloadDocument(doc)}>Télécharger</Button><Button variant="ghost" size="sm" type="button" onClick={()=>openDocumentPreview(doc)}>Aperçu</Button></div></article>)}</div>
+                    <div className="client-doc-pagination"><Button variant="secondary" size="sm" type="button" disabled={documentFilters.page<=0} onClick={()=>setDocumentFilters(p=>({...p,page:p.page-1}))}>Précédent</Button><span>Page {documentFilters.page+1} · {documentTotal} résultat{documentTotal>1?'s':''}</span><Button variant="secondary" size="sm" type="button" disabled={(documentFilters.page+1)*20>=documentTotal} onClick={()=>setDocumentFilters(p=>({...p,page:p.page+1}))}>Suivant</Button></div>
+                  </>:<EmptyState title="Aucun document pour ces filtres" action={<Button type="button" variant="secondary" onClick={resetDocFilters}>Réinitialiser</Button>}>Ajustez les filtres pour afficher les documents disponibles.</EmptyState>}
+                  {documentPreview&&<Modal open title={documentPreview.name} onClose={closeDocumentPreview} footer={<Button type="button" variant="secondary" onClick={closeDocumentPreview}>Fermer</Button>}>{/image/i.test(documentPreview.type||'')?<img className="client-doc-preview-image" src={documentPreview.url} alt={documentPreview.name}/>:<iframe className="client-doc-preview-frame" src={documentPreview.url} title={documentPreview.name}/>}</Modal>}
                 </>
               )}
 

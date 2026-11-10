@@ -17,7 +17,7 @@ api.interceptors.request.use((config) => {
 // Si le token est expiré ou invalide, retour à la connexion
 // On exclut les routes d'auth pour ne pas boucler
 api.interceptors.response.use(
-    (response) => response,
+    (response) => { if(/\/projects(?:\/|$)|\/reunions(?:\/|$)|\/notifications(?:\/|$)/.test(String(response.config?.url||'')))window.dispatchEvent(new CustomEvent('cbe:network-restored')); return response; },
     (error) => {
         const url = error.config?.url || "";
         const isAuthRoute = url.includes("/auth/");
@@ -39,6 +39,15 @@ api.interceptors.response.use(
             localStorage.removeItem("token");
             localStorage.removeItem("user");
             window.location.href = "/login";
+        }
+        const config=error.config;
+        const isConnectionFailure=!error.response&&(error.code==='ERR_NETWORK'||error.code==='ECONNREFUSED'||String(error.message||'').toLowerCase().includes('network'));
+        const path=String(config?.url||'');
+        const shouldRetry=isConnectionFailure&&(/\/projects(?:\/|$)|\/reunions(?:\/|$)|\/notifications(?:\/|$)/.test(path));
+        if(shouldRetry){
+            window.dispatchEvent(new CustomEvent('cbe:network-lost'));
+            config.__retryCount=config.__retryCount||0;
+            if(config.__retryCount<3){const attempt=config.__retryCount++;const delay=[1500,4000,8000][attempt];return new Promise(resolve=>setTimeout(resolve,delay)).then(()=>api.request(config));}
         }
         return Promise.reject(error);
     }

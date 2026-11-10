@@ -28,11 +28,12 @@ export default function MessagesVoletPanel({
 }) {
   const controlled = Array.isArray(suppliedMessages);
   const [localMessages, setLocalMessages] = useState([]);
+  const localMessagesRef = useRef(localMessages);
+  useEffect(() => { localMessagesRef.current = localMessages; }, [localMessages]);
   const messages = controlled ? suppliedMessages : localMessages;
   const [localLoading, setLoading] = useState(false);
   const loading = controlled ? suppliedLoading : localLoading;
   const [content, setContent] = useState('');
-  const [file, setFile] = useState(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [editingId, setEditingId] = useState(null);
@@ -41,20 +42,30 @@ export default function MessagesVoletPanel({
   const [showLatest, setShowLatest] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const nearBottomRef = useRef(true);
+  const pollingRef = useRef(false);
 
-  const fetchMessages = useCallback(async () => {
+  const fetchMessages = useCallback(async (incremental = false) => {
     if (controlled || !voletId) return;
+    if (incremental && pollingRef.current) return;
+    if (incremental) pollingRef.current = true;
     try {
-      setLoading(true);
+      if (!incremental) setLoading(true);
       setError('');
-      const res = await api.get(isParticipant
-        ? `/messages/projet/${projetId}`
-        : `/messages/entreprise/volet/${voletId}`);
-      setLocalMessages(Array.isArray(res.data) ? res.data : []);
+      const afterId = incremental ? Math.max(0, ...localMessagesRef.current.filter((m) => Number.isFinite(Number(m.id))).map((m) => Number(m.id))) : null;
+      const res = await api.get(isParticipant ? `/messages/projet/${projetId}` : `/messages/entreprise/volet/${voletId}`, {
+        params: { ...(afterId ? { apresId: afterId } : {}), marquerLu: document.visibilityState === 'visible' },
+      });
+      const fetched = Array.isArray(res.data) ? res.data : [];
+      if (!incremental) setLocalMessages(fetched);
+      else setLocalMessages((previous) => {
+        const ids = new Set(previous.map((m) => String(m.id)));
+        return [...previous, ...fetched.filter((m) => !ids.has(String(m.id)))];
+      });
     } catch (err) {
       setError(err.response?.data?.error || 'Impossible de charger la conversation.');
-      setLocalMessages([]);
+      if (!incremental) setLocalMessages([]);
     } finally {
+      if (incremental) pollingRef.current = false;
       setLoading(false);
     }
   }, [controlled, isParticipant, projetId, voletId]);
@@ -62,6 +73,15 @@ export default function MessagesVoletPanel({
   useEffect(() => {
     fetchMessages();
   }, [fetchMessages]);
+
+  useEffect(() => {
+    if (controlled) return undefined;
+    const poll = () => { if (document.visibilityState === 'visible') fetchMessages(true); };
+    const timer = window.setInterval(poll, 5000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') fetchMessages(true); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); };
+  }, [controlled, fetchMessages]);
 
   useEffect(() => {
     if (bodyRef.current && nearBottomRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
@@ -72,39 +92,40 @@ export default function MessagesVoletPanel({
     e.preventDefault();
     if (sending) return;
       if (onSend) {
-        nearBottomRef.current = true;
-        setShowLatest(false);
-        await onSend(content.trim());
-        setContent('');
+        try {
+          setSending(true); setError('');
+          nearBottomRef.current = true; setShowLatest(false);
+          await onSend(content.trim()); setContent('');
+        } catch (err) { setError(err.response?.data?.error || "Impossible d'envoyer le message."); }
+        finally { setSending(false); }
         return;
       }
-      if (!content.trim() && !file) {
-      setError('Saisissez un message ou joignez une pièce.');
+      if (!content.trim()) {
+      setError('Saisissez un message.');
       return;
     }
+    let temporaryId = null;
     try {
       setSending(true);
       setError('');
-      let contenu = content.trim();
-      if (file) {
-        // Pièce jointe optionnelle rattachée au volet (réutilise le module documents).
-        const form = new FormData();
-        form.append('file', file);
-        if (projetId) form.append('projetId', String(projetId));
-        form.append('voletId', String(voletId));
-        await api.post('/documents/upload', form, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        contenu = `${contenu ? `${contenu}\n` : ''}Pièce jointe : ${file.name}`;
-      }
-      await api.post(isParticipant
+      const contenu = content.trim();
+      temporaryId = `pending-${Date.now()}`;
+      setLocalMessages((previous) => [...previous, {
+        id: temporaryId, contenu, auteurId: currentUserId, auteurNom: 'Vous', createdAt: new Date().toISOString(),
+      }]);
+      const response = await api.post(isParticipant
         ? `/messages/projet/${projetId}`
         : `/messages/entreprise/volet/${voletId}`, { contenu });
+      setLocalMessages((previous) => {
+        const withoutPending = previous.filter((message) => message.id !== temporaryId);
+        return withoutPending.some((message) => String(message.id) === String(response.data.id))
+          ? withoutPending : [...withoutPending, response.data];
+      });
       setContent('');
-      setFile(null);
       await fetchMessages();
       if (onChanged) onChanged();
     } catch (err) {
+      if (temporaryId) setLocalMessages((previous) => previous.filter((message) => message.id !== temporaryId));
       setError(err.response?.data?.error || "Impossible d'envoyer le message.");
     } finally {
       setSending(false);
@@ -264,48 +285,16 @@ export default function MessagesVoletPanel({
         </section>
       </div>}
 
-      {!isAdmin && <div className="msg-panel-input">
-        {closed ? (
-          <div className="msg-panel-empty msg-panel-closed">
-            Ce projet est clôturé. Le fil de messages est en lecture seule.
-          </div>
+      <div className="msg-panel-input">
+        {!isAdmin && (closed ? (
+          <div className="msg-panel-empty msg-panel-closed">Ce projet est clôturé. Le fil de messages est en lecture seule.</div>
         ) : (
           <form className="msg-composer" onSubmit={handleSubmit}>
-            <div className="msg-composer-field">
-              <textarea
-                rows={Math.max(1, Math.min(6, content.split('\n').length))}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                placeholder="Écrivez votre message..."
-              />
-              <div className="msg-composer-attach">
-                <label className="msg-attach-label">
-                  <Icon name="file" size={14} />
-                  <span>{file ? file.name : 'Joindre une pièce (optionnel)'}</span>
-                  <input
-                    type="file"
-                    hidden
-                    onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-                {file && (
-                  <button type="button" className="msg-attach-clear" onClick={() => setFile(null)}>
-                    Retirer
-                  </button>
-                )}
-              </div>
-            </div>
-            <button
-              type="submit"
-              className="msg-btn-send"
-              disabled={sending || (!content.trim() && !file)}
-            >
-              <Icon name="send" size={14} />
-              <span>{sending ? '…' : 'Envoyer'}</span>
-            </button>
+            <div className="msg-composer-field"><textarea rows={Math.max(1, Math.min(6, content.split('\n').length))} value={content} onChange={(e) => setContent(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.currentTarget.form?.requestSubmit()}}} placeholder="Écrivez votre message..." /><span className="msg-character-count">{content.length} caractères</span></div>
+            <button type="submit" className="msg-btn-send" disabled={sending || !content.trim()}><Icon name="send" size={14} /><span>{sending ? 'Envoi…' : 'Envoyer'}</span></button>
           </form>
-        )}
-      </div>}
+        ))}
+      </div>
     </div>
   );
 }

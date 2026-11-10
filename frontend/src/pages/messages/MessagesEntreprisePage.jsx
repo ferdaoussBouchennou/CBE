@@ -46,9 +46,9 @@ export default function MessagesEntreprisePage({ user }) {
     selectedVoletIdRef.current = selectedVoletId;
   }, [selectedVoletId]);
 
-  const fetchConversations = useCallback(async () => {
+  const fetchConversations = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError('');
       const res = await api.get('/messages/entreprise/conversations');
       const list = Array.isArray(res.data) ? res.data : [];
@@ -60,7 +60,7 @@ export default function MessagesEntreprisePage({ user }) {
       setError(err.response?.data?.error || 'Impossible de charger les conversations.');
       setConversations([]);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -68,6 +68,13 @@ export default function MessagesEntreprisePage({ user }) {
     fetchConversations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const poll = () => { if (document.visibilityState === 'visible') fetchConversations(true); };
+    const timer = window.setInterval(poll, 15000);
+    document.addEventListener('visibilitychange', poll);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
+  }, [fetchConversations]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

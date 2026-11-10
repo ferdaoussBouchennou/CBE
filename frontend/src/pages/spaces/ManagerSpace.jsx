@@ -11,10 +11,14 @@ import DemandesPage from '../demandes/DemandesPage';
 import MessagesEntreprisePage from '../messages/MessagesEntreprisePage';
 import api from '../../api/axios';
 import './AdminSpace.css';
+import NetworkBanner from '../../components/ui/NetworkBanner';
 
 export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }) {
   const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : defaultTab);
   const [messageNonLus, setMessageNonLus] = useState(0);
+  const [demandeReunion, setDemandeReunion] = useState(null);
+  const [projectNavigation, setProjectNavigation] = useState(null);
+  const ouvrirReunionDemande = (demande) => { setDemandeReunion(demande); setActiveTab('reunions'); };
   // 'overview' | 'projets' | 'reunions' | 'clients' | 'partenaires' | 'workflows' | 'messages'
 
   const fetchMessageNonLus = useCallback(() => {
@@ -27,8 +31,17 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
     if (activeTab !== 'messages') fetchMessageNonLus();
   }, [activeTab, fetchMessageNonLus]);
 
+  useEffect(() => {
+    const poll = () => { if (document.visibilityState === 'visible') fetchMessageNonLus(); };
+    const timer = window.setInterval(poll, 15000);
+    document.addEventListener('visibilitychange', poll);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
+  }, [fetchMessageNonLus]);
+
+
   return (
     <div className="admin-space-layout">
+      <NetworkBanner />
       {/* ── Sidebar gauche avec les axes Manager ── */}
       <AdminSidebar
         activeTab={activeTab}
@@ -45,6 +58,9 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
+            initialProjectId={projectNavigation?.projectId}
+            initialTab={projectNavigation?.tab}
+            onNavigationConsumed={() => setProjectNavigation(null)}
           />
         )}
 
@@ -61,6 +77,8 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
+            initialDemandeReunion={demandeReunion}
+            onDemandeReunionRetour={() => { setDemandeReunion(null); setActiveTab('demandes'); }}
           />
         )}
 
@@ -68,6 +86,7 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
           <DemandesPage
             user={user}
             onLogout={onLogout}
+            onPlanifierReunion={ouvrirReunionDemande}
           />
         )}
 

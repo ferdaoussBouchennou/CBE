@@ -4,6 +4,7 @@ import api from '../../../api/axios';
 import Icon from '../../../components/Icon';
 import AvancementTab from './AvancementTab';
 import TachesTab from './TachesTab';
+import { FileDropzone } from '../../../components/ui';
 import ReunionsTab from './ReunionsTab';
 import MessagesTab from './MessagesTab';
 import DocumentsTab from './DocumentsTab';
@@ -36,6 +37,7 @@ export default function ClientProjectDetail({
   const [submittingEvolution, setSubmittingEvolution] = useState(false);
   const [evolutionError, setEvolutionError] = useState('');
   const [evolutionSuccess, setEvolutionSuccess] = useState(false);
+  const [pendingEvolutionUpload, setPendingEvolutionUpload] = useState(null);
 
   // Tab Data states
   const [meetings, setMeetings] = useState([]);
@@ -45,6 +47,8 @@ export default function ClientProjectDetail({
   const [loadingDocuments, setLoadingDocuments] = useState(false);
 
   const [messages, setMessages] = useState([]);
+  const messagesRef = useRef(messages);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
 
@@ -125,13 +129,18 @@ export default function ClientProjectDetail({
   }, [effectiveProjectId]);
 
   // 4. Fetch Messages
-  const fetchMessages = useCallback(async () => {
+  const fetchMessages = useCallback(async (incremental = false) => {
     if (!effectiveProjectId) return;
     try {
-      setLoadingMessages(true);
-      const res = await api.get(`/messages/projet/${effectiveProjectId}`, { params: clientVoletId ? { voletId: clientVoletId } : {} });
+      if (!incremental) setLoadingMessages(true);
+      const lastId = incremental ? Math.max(0, ...messagesRef.current.filter((m) => Number.isFinite(Number(m.id))).map((m) => Number(m.id))) : null;
+      const res = await api.get(`/messages/projet/${effectiveProjectId}`, { params: { ...(clientVoletId ? { voletId: clientVoletId } : {}), ...(lastId ? { apresId: lastId } : {}), marquerLu: activeTab === 'messages' && document.visibilityState === 'visible' } });
       const list = Array.isArray(res.data) ? res.data : [];
-      setMessages(list);
+      if (incremental) setMessages((previous) => {
+        const ids = new Set(previous.map((m) => String(m.id)));
+        return [...previous, ...list.filter((m) => !ids.has(String(m.id)))];
+      });
+      else setMessages(list);
 
       // Calcul non-lus via localStorage
       const lastRead = localStorage.getItem(`cbe_proj_msg_read_${effectiveProjectId}`);
@@ -152,13 +161,22 @@ export default function ClientProjectDetail({
     } finally {
       setLoadingMessages(false);
     }
-  }, [effectiveProjectId, clientVoletId, currentUser?.id]);
+  }, [effectiveProjectId, clientVoletId, currentUser?.id, activeTab]);
 
   useEffect(() => {
     fetchMeetings();
     fetchDocuments();
     fetchMessages();
   }, [fetchMeetings, fetchDocuments, fetchMessages]);
+
+  useEffect(() => {
+    if (activeTab !== 'messages' || !effectiveProjectId) return undefined;
+    const poll = () => { if (document.visibilityState === 'visible') fetchMessages(true); };
+    const timer = window.setInterval(poll, 5000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') fetchMessages(true); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); };
+  }, [activeTab, effectiveProjectId, fetchMessages]);
 
   // Marquage "lu" à l'ouverture de l'onglet Messages
   useEffect(() => {
@@ -211,24 +229,28 @@ export default function ClientProjectDetail({
     setEvolutionError('');
     setSubmittingEvolution(true);
     try {
-      await api.post('/demandes', {
+      let demandeId = pendingEvolutionUpload?.demandeId;
+      if (!demandeId) {
+      const created = await api.post('/demandes', {
         titre: evolutionForm.titre.trim(),
         description: evolutionForm.description.trim() || null,
         type: 'EVOLUTION',
         projetId: effectiveProjectId,
       });
+      demandeId = created.data?.id;
+      }
 
-      // Fichier optionnel : rattaché au projet concerné (best effort)
       if (evolutionFile) {
         try {
-          const formData = new FormData();
-          formData.append('file', evolutionFile);
-          formData.append('projetId', effectiveProjectId);
-          await api.post('/documents/upload', formData, {
+          const formData = new FormData(); formData.append('file', evolutionFile);
+          await api.post(`/demandes/${demandeId}/pieces-jointes`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
+          setPendingEvolutionUpload(null);
         } catch (uploadErr) {
-          console.warn('Pièce jointe non rattachée à la demande d’évolution:', uploadErr);
+          setPendingEvolutionUpload({ demandeId });
+          setEvolutionError('Demande envoyée, mais le fichier n’a pas pu être joint. Vous pouvez réessayer.');
+          return;
         }
       }
 
@@ -276,32 +298,30 @@ export default function ClientProjectDetail({
 
   // Tâche : Commentaire / Message
   const handleAddTaskComment = async (taskId, comment) => {
-    try {
-      await api.post(`/messages/projet/${effectiveProjectId}`, {
+    const response = await api.post(`/messages/projet/${effectiveProjectId}`, {
         contenu: `[Tâche] ${comment}`,
         tacheId: taskId,
         voletId: clientVoletId,
       });
-      await fetchMessages();
-    } catch (err) {
-      console.error(err);
-    }
+    await fetchMessages();
+    return response.data;
   };
 
   // Tâche : Attacher fichier
-  const handleAttachTaskFile = async (taskId, file) => {
+  const handleAttachTaskFile = async (taskId, file, commentId) => {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('projetId', effectiveProjectId);
-      formData.append('tacheId', taskId);
-      await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      if (commentId) formData.append('commentaireId', commentId);
+      await api.post(`/taches/${taskId}/pieces-jointes`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       await fetchDocuments();
+      await fetchProjectDetails();
       showToast('Fichier attaché avec succès à la tâche.', 'success');
+      return true;
     } catch (err) {
-      showToast('Erreur lors du dépôt du fichier sur la tâche.');
+      const message = err.response?.data?.error || "Le fichier n'a pas pu être joint. Vous pouvez réessayer.";
+      showToast(message);
+      throw err;
     }
   };
 
@@ -319,11 +339,20 @@ export default function ClientProjectDetail({
 
   // Messages : Envoi
   const handleSendMessage = async (text) => {
-    const res = await api.post(`/messages/projet/${effectiveProjectId}`, {
-      contenu: text,
-      voletId: clientVoletId,
-    });
-    setMessages((prev) => [...prev, res.data]);
+    const temporaryId = `pending-${Date.now()}`;
+    const optimistic = { id: temporaryId, contenu: text, auteurId: currentUser?.id, auteurNom: 'Vous', createdAt: new Date().toISOString() };
+    setMessages((prev) => [...prev, optimistic]);
+    try {
+      const res = await api.post(`/messages/projet/${effectiveProjectId}`, { contenu: text, voletId: clientVoletId });
+      setMessages((prev) => {
+        const withoutPending = prev.filter((m) => m.id !== temporaryId);
+        return withoutPending.some((m) => String(m.id) === String(res.data.id)) ? withoutPending : [...withoutPending, res.data];
+      });
+      return res.data;
+    } catch (error) {
+      setMessages((prev) => prev.filter((m) => m.id !== temporaryId));
+      throw error;
+    }
   };
 
   const handleEditMessage = async (messageId, contenu) => {
@@ -731,26 +760,7 @@ export default function ClientProjectDetail({
 
                     <div className="client-form-field">
                       <label className="client-form-label">Fichier (optionnel)</label>
-                      <div className="client-file-wrap">
-                        <label className="client-file-label">
-                          <Icon name="upload" size={14} />
-                          <span>{evolutionFile ? evolutionFile.name : 'Joindre un fichier (optionnel)'}</span>
-                          <input
-                            type="file"
-                            className="client-hidden-input"
-                            onChange={(e) => setEvolutionFile(e.target.files?.[0] || null)}
-                          />
-                        </label>
-                        {evolutionFile && (
-                          <button
-                            type="button"
-                            className="client-file-remove"
-                            onClick={() => setEvolutionFile(null)}
-                          >
-                            ✕ Retirer
-                          </button>
-                        )}
-                      </div>
+                      <FileDropzone file={evolutionFile} onChange={setEvolutionFile} />
                     </div>
                   </div>
 
@@ -765,9 +775,9 @@ export default function ClientProjectDetail({
                     <button
                       type="submit"
                       className="client-btn-primary"
-                      disabled={submittingEvolution}
+                      disabled={submittingEvolution || (pendingEvolutionUpload && !evolutionFile)}
                     >
-                      {submittingEvolution ? 'Envoi...' : 'Envoyer'}
+                      {submittingEvolution ? 'Envoi...' : pendingEvolutionUpload ? 'Réessayer le fichier' : 'Envoyer'}
                     </button>
                   </div>
                 </form>

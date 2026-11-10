@@ -1,6 +1,8 @@
 // src/pages/projects/client/TachesTab.jsx
 import React, { useState } from 'react';
 import Icon from '../../../components/Icon';
+import TaskAttachments from '../../../components/ui/TaskAttachments';
+import { FileDropzone } from '../../../components/ui';
 
 const STATUT_LABELS = {
   A_FAIRE: 'À faire',
@@ -23,6 +25,7 @@ export default function TachesTab({
   const [commentText, setCommentText] = useState('');
   const [commentFile, setCommentFile] = useState(null);
   const [submittingComment, setSubmittingComment] = useState(false);
+  const [commentIdsByTask, setCommentIdsByTask] = useState({});
 
   const reportError = (message) => {
     if (onError) onError(message);
@@ -49,11 +52,15 @@ export default function TachesTab({
     if (!commentText.trim() && !commentFile) return;
     try {
       setSubmittingComment(true);
-      if (commentText.trim() && onAddComment) {
-        await onAddComment(taskId, commentText.trim());
+      let commentId = commentIdsByTask[taskId];
+      if (commentText.trim() && onAddComment && !commentId) {
+        const saved = await onAddComment(taskId, commentText.trim());
+        commentId = saved?.id;
+        if (commentId) setCommentIdsByTask((previous) => ({ ...previous, [taskId]: commentId }));
       }
       if (commentFile && onAttachFile) {
-        await onAttachFile(taskId, commentFile);
+        await onAttachFile(taskId, commentFile, commentId);
+        setCommentIdsByTask((previous) => { const next={...previous};delete next[taskId];return next; });
       }
       setCommentText('');
       setCommentFile(null);
@@ -153,6 +160,8 @@ export default function TachesTab({
                     </div>
                   </div>
 
+                  <TaskAttachments taskId={task.id} userId={currentUserId} canUpload={false} taskStatus={task.statut} projectClosed={isClosed} />
+
                   {/* Actions client : Modifier Statut (select si la tâche m'est assignée) & Commenter */}
                   <div className="client-task-actions">
                     {isMine && !isClosed ? (
@@ -211,26 +220,7 @@ export default function TachesTab({
                       className="client-form-textarea client-comment-textarea"
                     />
                     <div className="client-comment-actions">
-                      <div className="client-file-wrap">
-                        <label className="client-file-label">
-                          <Icon name="upload" size={12} />
-                          <span>{commentFile ? commentFile.name : 'Joindre un fichier'}</span>
-                          <input
-                            type="file"
-                            className="client-hidden-input"
-                            onChange={(e) => setCommentFile(e.target.files?.[0] || null)}
-                          />
-                        </label>
-                        {commentFile && (
-                          <button
-                            type="button"
-                            onClick={() => setCommentFile(null)}
-                            className="client-file-remove"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
+                      {!isDone&&!isClosed&&<FileDropzone file={commentFile} onChange={setCommentFile} />}
 
                       <div className="client-step-actions">
                         <button
