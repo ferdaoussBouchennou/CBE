@@ -3,6 +3,7 @@ package com.spring.backend.service;
 import com.spring.backend.dto.project.ProjectCreateRequest;
 import com.spring.backend.entity.*;
 import com.spring.backend.repository.*;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,6 +30,9 @@ class ProjectRelationsTest {
     @Mock UtilisateurRepository utilisateurRepository;
     @Mock TacheRepository tacheRepository;
     @Mock EchangeEvenementRepository echangeEvenementRepository;
+    @Mock WorkflowInstanceRepository workflowInstanceRepository;
+    @Mock WorkflowModeleRepository workflowModeleRepository;
+    @Mock ObjectMapper objectMapper;
     @Mock org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock JournalAuditService journalAuditService;
     @InjectMocks ProjectService projectService;
@@ -73,10 +77,15 @@ class ProjectRelationsTest {
         Utilisateur other = user(5, "PARTENAIRE", null, company);
         Projet first = project(company, partner, other);
         Projet second = project(company, partner);
+        second.setId(31L);
 
         assertEquals(2, first.getVolets().size());
         assertEquals(1, second.getVolets().size());
         assertDoesNotThrow(() -> projectService.verifyAccess(first, partner));
+        assertDoesNotThrow(() -> projectService.verifyAccess(second, partner));
+        Projet unrelated = project(company, other);
+        unrelated.setId(32L);
+        assertThrows(SecurityException.class, () -> projectService.verifyAccess(unrelated, partner));
         assertThrows(SecurityException.class, () -> projectService.verifyAccess(first, user(7, "PARTENAIRE", null, company)));
         first.getVolets().get(0).setStatut("FERME");
         assertThrows(SecurityException.class, () -> projectService.verifyAccess(first, partner));

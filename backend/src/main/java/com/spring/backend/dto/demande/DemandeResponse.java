@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -33,9 +34,6 @@ public class DemandeResponse {
     private String projetNom;
     private String projetCode;
 
-    /** Tâche issue de la conversion d'une évolution en tâche (statut CONVERTIE_EN_TACHE). */
-    private Long tacheCreeeId;
-    private String tacheCreeeTitre;
 
     private Long reunionId;
     private String reunionTitre;
@@ -51,4 +49,5 @@ public class DemandeResponse {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private List<DemandePieceJointeResponse> piecesJointes;
 }

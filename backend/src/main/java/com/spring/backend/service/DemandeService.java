@@ -1,6 +1,5 @@
 package com.spring.backend.service;
 
-import com.spring.backend.dto.demande.ConvertirTacheRequest;
 import com.spring.backend.dto.demande.CreateDemandeRequest;
 import com.spring.backend.dto.demande.DemandeConversionRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
@@ -8,9 +7,8 @@ import com.spring.backend.dto.demande.PlanifierReunionDemandeRequest;
 import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
 import com.spring.backend.dto.project.ProjectCreateRequest;
 import com.spring.backend.dto.project.ProjectResponseDto;
-import com.spring.backend.dto.project.TaskCreateRequest;
-import com.spring.backend.dto.project.TaskResponseDto;
 import com.spring.backend.entity.DemandeProjet;
+import com.spring.backend.entity.DemandePieceJointe;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Reunion;
 import com.spring.backend.entity.ReunionParticipant;
@@ -19,10 +17,10 @@ import com.spring.backend.entity.Tache;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
 import com.spring.backend.repository.DemandeProjetRepository;
+import com.spring.backend.repository.DemandePieceJointeRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.ReunionParticipantRepository;
 import com.spring.backend.repository.ReunionRepository;
-import com.spring.backend.repository.TacheRepository;
 import com.spring.backend.repository.VoletRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,11 +31,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.net.URI;
 
 @Service
 @RequiredArgsConstructor
@@ -48,17 +50,17 @@ public class DemandeService {
     private String appTimeZone;
 
     private static final Set<String> STATUTS = Set.of(
-            "EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE", "CONVERTIE_EN_PROJET",
-            "CONVERTIE_EN_TACHE");
+            "EN_ATTENTE", "ACCEPTEE", "REFUSEE", "REUNION_PLANIFIEE", "CONVERTIE_EN_PROJET");
 
     private final DemandeProjetRepository demandeProjetRepository;
+    private final DemandePieceJointeRepository demandePieceJointeRepository;
     private final ReunionRepository reunionRepository;
     private final ReunionParticipantRepository reunionParticipantRepository;
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
-    private final TacheRepository tacheRepository;
     private final ProjectService projectService;
     private final JournalAuditService journalAuditService;
+    private final DocumentService documentService;
 
     @Transactional
     public DemandeResponse create(Utilisateur currentUser, CreateDemandeRequest request) {
@@ -106,7 +108,7 @@ public class DemandeService {
 
     @Transactional(readOnly = true)
     public List<DemandeResponse> list(Utilisateur currentUser) {
-        return list(currentUser, null);
+        return list(currentUser, null, null);
     }
 
     /**
@@ -119,6 +121,11 @@ public class DemandeService {
      */
     @Transactional(readOnly = true)
     public List<DemandeResponse> list(Utilisateur currentUser, Long projectId) {
+        return list(currentUser, projectId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DemandeResponse> list(Utilisateur currentUser, Long projectId, String requestedType) {
         if (currentUser == null || currentUser.getEntreprise() == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
@@ -165,32 +172,23 @@ public class DemandeService {
                 demandes = demandeProjetRepository
                         .findByProjetIdAndEntrepriseIdOrderByCreatedAtDesc(projectId, entrepriseId);
             } else {
-                // Par défaut : l'admin ne voit que les demandes qui le concernent directement.
-                demandes = demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId).stream()
-                        .filter(d -> concerneDirectementAdmin(d, currentUser))
-                        .collect(Collectors.toList());
+                demandes = demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(entrepriseId);
+                if (requestedType == null || requestedType.isBlank()) {
+                    demandes = demandes.stream().filter(this::concerneDirectementAdmin).collect(Collectors.toList());
+                }
             }
         }
 
-        return demandes.stream().map(this::toResponse).collect(Collectors.toList());
+        String typeFilter = requestedType == null ? "" : requestedType.trim().toUpperCase();
+        return demandes.stream()
+                .filter(d -> typeFilter.isEmpty() || "TOUS".equals(typeFilter)
+                        || (d.getType() != null ? d.getType().toUpperCase() : "NOUVEAU_PROJET").equals(typeFilter))
+                .map(this::toResponse).collect(Collectors.toList());
     }
 
-    /**
-     * Détermine si une demande « concerne directement » l'admin.
-     *
-     * Hypothèse (à confirmer côté métier) : il n'existe pas de champ
-     * « assigné à » sur la demande. On considère donc qu'une demande concerne
-     * directement l'admin si :
-     *  - c'est une demande de type NOUVEAU_PROJET (dont le traitement et la
-     *    conversion en projet sont réservés à l'admin), OU
-     * Les évolutions sont accessibles via le filtre par projet.
-     */
-    private boolean concerneDirectementAdmin(DemandeProjet d, Utilisateur admin) {
-        String type = d.getType() != null ? d.getType().toUpperCase() : "NOUVEAU_PROJET";
-        if ("NOUVEAU_PROJET".equals(type)) {
-            return true;
-        }
-        return false;
+    private boolean concerneDirectementAdmin(DemandeProjet demande) {
+        return "NOUVEAU_PROJET".equalsIgnoreCase(
+                demande.getType() == null ? "NOUVEAU_PROJET" : demande.getType());
     }
 
     @Transactional
@@ -251,12 +249,39 @@ public class DemandeService {
             throw new IllegalArgumentException("L'heure de début est déjà passée.");
         }
 
-        LocalDateTime dateFin = request.getDateFin() != null
-                ? request.getDateFin()
-                : request.getDateDebut().plusMinutes(60);
+        LocalDateTime dateFin = request.getDateFin() != null ? request.getDateFin() : request.getDateDebut().plusMinutes(60);
+        if (!dateFin.isAfter(request.getDateDebut())) throw new IllegalArgumentException("La fin doit être postérieure au début.");
+        String meetingType = request.getType() == null ? "EN_LIGNE" : request.getType().trim().toUpperCase();
+        if ("CONFERENCE".equals(meetingType)) meetingType = "EN_LIGNE";
+        if ("PRESENTIELLE".equals(meetingType)) meetingType = "PRESENTIEL";
+        if (!Set.of("EN_LIGNE", "PRESENTIEL").contains(meetingType)) throw new IllegalArgumentException("Format de réunion invalide.");
+        String meetingLink = request.getLienVisio() == null ? null : request.getLienVisio().trim();
+        if ("EN_LIGNE".equals(meetingType)) {
+            try { URI uri = URI.create(meetingLink == null ? "" : meetingLink); if (!Set.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null) throw new IllegalArgumentException(); }
+            catch (Exception ex) { throw new IllegalArgumentException("Saisissez une URL http ou https valide pour la visioconférence."); }
+        } else if (request.getLieuNom() == null || request.getLieuNom().isBlank() || request.getLieuAdresse() == null || request.getLieuAdresse().isBlank() || request.getLieuVille() == null || request.getLieuVille().isBlank()) {
+            throw new IllegalArgumentException("Le lieu, l'adresse et la ville sont obligatoires pour une réunion présentielle.");
+        }
+
+        Projet projet = demande.getProjet();
+        if (demande.getType() != null && "EVOLUTION".equalsIgnoreCase(demande.getType())) {
+            if (projet == null || (request.getProjetId() != null && !request.getProjetId().equals(projet.getId()))) throw new IllegalArgumentException("Le projet de la demande est introuvable.");
+            if (Set.of("CLOTURE", "TERMINE", "ARCHIVE").contains(Optional.ofNullable(projet.getStatut()).orElse("").toUpperCase())) throw new IllegalArgumentException("Le projet est clôturé.");
+        } else if (request.getProjetId() != null || request.getVoletId() != null) {
+            throw new IllegalArgumentException("Une demande de nouveau projet ne peut pas sélectionner de projet ou de volet.");
+        }
+        Volet volet = null;
+        if (projet != null) {
+            volet = request.getVoletId() != null
+                    ? voletRepository.findById(request.getVoletId()).orElseThrow(() -> new IllegalArgumentException("Volet introuvable."))
+                    : voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT").orElseThrow(() -> new IllegalArgumentException("Volet client introuvable."));
+            if (volet.getProjet() == null || !projet.getId().equals(volet.getProjet().getId()) || !"CLIENT".equalsIgnoreCase(volet.getType()) || !"ACTIF".equalsIgnoreCase(volet.getStatut())) throw new IllegalArgumentException("Le volet client sélectionné n'est pas disponible pour cette demande.");
+        }
 
         Reunion reunion = Reunion.builder()
                 .demande(demande)
+                .projet(projet)
+                .volet(volet)
                 .entreprise(demande.getEntreprise())
                 .titre(request.getTitre().trim())
                 .description(request.getDescription() != null ? request.getDescription().trim() : ("Cadrage suite à la demande: " + demande.getTitre()))
@@ -264,7 +289,11 @@ public class DemandeService {
                 .dateFin(dateFin)
                 .timeZone(resolveRequestTimeZone(request.getTimeZone(), null).getId())
                 .lienVisio(request.getLienVisio() != null ? request.getLienVisio().trim() : null)
-                .type(request.getType() != null ? request.getType() : "CONFERENCE")
+                .type(meetingType)
+                .lieuNom("PRESENTIEL".equals(meetingType) ? request.getLieuNom().trim() : null)
+                .lieuAdresse("PRESENTIEL".equals(meetingType) ? request.getLieuAdresse().trim() : null)
+                .lieuVille("PRESENTIEL".equals(meetingType) ? request.getLieuVille().trim() : null)
+                .lieuComplement("PRESENTIEL".equals(meetingType) ? request.getLieuComplement() : null)
                 .statut("PLANIFIEE")
                 .auteur(currentUser)
                 .participants(new ArrayList<>())
@@ -272,23 +301,24 @@ public class DemandeService {
 
         Reunion saved = reunionRepository.save(reunion);
 
-        // Client participant
-        if (demande.getClient() != null) {
-            reunionParticipantRepository.save(ReunionParticipant.builder()
-                    .id(new ReunionParticipantId(saved.getId(), demande.getClient().getId()))
-                    .reunion(saved)
-                    .utilisateur(demande.getClient())
-                    .reponse("EN_ATTENTE")
-                    .build());
+        Set<Long> attendeeIds = new java.util.LinkedHashSet<>();
+        if (demande.getClient() != null) attendeeIds.add(demande.getClient().getId());
+        Utilisateur projectManager = projet == null ? null : (projet.getManager() != null ? projet.getManager() : (projet.getManagers().isEmpty() ? null : projet.getManagers().get(0)));
+        if (projectManager != null) attendeeIds.add(projectManager.getId());
+        if (projet == null) attendeeIds.add(currentUser.getId());
+        if (request.getParticipantIds() != null) {
+            Set<Long> allowedIds = new java.util.HashSet<>(attendeeIds);
+            if (!allowedIds.containsAll(request.getParticipantIds())) throw new IllegalArgumentException("Un participant n'est pas rattaché à cette demande.");
+            attendeeIds.clear(); attendeeIds.addAll(request.getParticipantIds());
         }
-
-        // Admin participant
-        reunionParticipantRepository.save(ReunionParticipant.builder()
-                .id(new ReunionParticipantId(saved.getId(), currentUser.getId()))
-                .reunion(saved)
-                .utilisateur(currentUser)
-                .reponse("ACCEPTE")
-                .build());
+        for (Long attendeeId : attendeeIds) {
+            Utilisateur attendee = demande.getClient() != null && attendeeId.equals(demande.getClient().getId()) ? demande.getClient()
+                    : projectManager != null && attendeeId.equals(projectManager.getId()) ? projectManager
+                    : currentUser.getId().equals(attendeeId) ? currentUser : null;
+            if (attendee == null) continue;
+            reunionParticipantRepository.save(ReunionParticipant.builder().id(new ReunionParticipantId(saved.getId(), attendeeId))
+                    .reunion(saved).utilisateur(attendee).reponse(attendeeId.equals(currentUser.getId()) ? "ACCEPTE" : "EN_ATTENTE").build());
+        }
 
         demande.setStatut("REUNION_PLANIFIEE");
         if (request.getDescription() != null && !request.getDescription().trim().isBlank()) {
@@ -345,6 +375,17 @@ public class DemandeService {
             throw new IllegalStateException("Cette demande a déjà été convertie en projet.");
         }
 
+        if (request == null || request.getManagerId() == null) {
+            throw new IllegalArgumentException("Un manager responsable est obligatoire pour créer le projet.");
+        }
+
+        LocalDate dateDebut = request.getDateDebut() != null
+                ? request.getDateDebut()
+                : LocalDate.now(ZoneId.of(appTimeZone == null || appTimeZone.isBlank() ? "Africa/Casablanca" : appTimeZone));
+        if (request.getDateEcheance() != null && request.getDateEcheance().isBefore(dateDebut)) {
+            throw new IllegalArgumentException("L'échéance doit être supérieure ou égale à la date de début.");
+        }
+
         String nom = request != null && request.getTitre() != null && !request.getTitre().trim().isBlank()
                 ? request.getTitre().trim()
                 : demande.getTitre();
@@ -356,15 +397,18 @@ public class DemandeService {
                 .nom(nom)
                 .description(description)
                 .statut("ACTIF")
-                .dateDebut(request != null ? request.getDateDebut() : null)
+                .dateDebut(dateDebut)
                 .dateEcheance(request != null ? request.getDateEcheance() : null)
                 .clientId(demande.getClient().getId())
                 .managerId(request != null ? request.getManagerId() : null)
+                .partnerIds(request != null ? request.getPartenaireIds() : null)
                 .build();
 
         ProjectResponseDto created = projectService.createProject(projectRequest, currentUser);
         Projet projet = projetRepository.findById(created.getId())
                 .orElseThrow(() -> new IllegalStateException("Projet créé introuvable."));
+
+        copyDemandAttachments(projet, null, id);
 
         demande.setStatut("CONVERTIE_EN_PROJET");
         demande.setProjetCree(projet);
@@ -372,70 +416,6 @@ public class DemandeService {
 
         journalAuditService.logUserAction(currentUser, projet.getId(), null, "DEMANDE_CONVERTIE",
                 "DEMANDE", saved.getId(), demande.getTitre());
-
-        return toResponse(saved);
-    }
-
-    /**
-     * Convertit une demande d'évolution acceptée en tâche dans le volet client du
-     * projet concerné. Une seule transaction : la tâche est créée via le service
-     * de tâches standard, puis la demande passe au statut CONVERTIE_EN_TACHE.
-     */
-    @Transactional
-    public DemandeResponse convertirTache(Utilisateur currentUser, Long id, ConvertirTacheRequest request) {
-        if (currentUser == null || currentUser.getEntreprise() == null) {
-            throw new IllegalArgumentException("Authentification requise.");
-        }
-
-        DemandeProjet demande = demandeProjetRepository
-                .findByIdAndEntrepriseId(id, currentUser.getEntreprise().getId())
-                .orElseThrow(() -> new DemandeNotFoundException("Demande introuvable."));
-        verifyDemandeActionRight(currentUser, demande);
-
-        String type = demande.getType() != null ? demande.getType().toUpperCase() : "NOUVEAU_PROJET";
-        if (!"EVOLUTION".equals(type)) {
-            throw new IllegalArgumentException(
-                    "Seules les demandes d'évolution peuvent être converties en tâche.");
-        }
-        if (demande.getTacheCreee() != null) {
-            throw new IllegalStateException("Cette demande a déjà été convertie en tâche.");
-        }
-        if (!"ACCEPTEE".equalsIgnoreCase(demande.getStatut())) {
-            throw new IllegalArgumentException("Seule une demande acceptée peut être convertie en tâche.");
-        }
-
-        Projet projet = demande.getProjet();
-        if (projet == null) {
-            throw new IllegalArgumentException("Aucun projet n'est rattaché à cette demande d'évolution.");
-        }
-        Volet voletClient = voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
-                .orElseThrow(() -> new IllegalStateException("Le volet client du projet est introuvable."));
-
-        String titre = request != null && request.getTitre() != null && !request.getTitre().trim().isBlank()
-                ? request.getTitre().trim()
-                : demande.getTitre();
-
-        TaskCreateRequest taskRequest = TaskCreateRequest.builder()
-                .titre(titre)
-                .description(request != null && request.getDescription() != null
-                        ? request.getDescription()
-                        : demande.getDescription())
-                .priorite(request != null ? request.getPriorite() : null)
-                .dateEcheance(request != null ? request.getDateEcheance() : null)
-                .build();
-
-        TaskResponseDto created = projectService.createTask(projet.getId(), voletClient.getId(), taskRequest,
-                currentUser);
-
-        Tache tache = tacheRepository.findById(created.getId())
-                .orElseThrow(() -> new IllegalStateException("Tâche créée introuvable."));
-
-        demande.setStatut("CONVERTIE_EN_TACHE");
-        demande.setTacheCreee(tache);
-        DemandeProjet saved = demandeProjetRepository.save(demande);
-
-        journalAuditService.logUserAction(currentUser, projet.getId(), voletClient.getId(),
-                "DEMANDE_CONVERTIE_EN_TACHE", "DEMANDE", saved.getId(), demande.getTitre());
 
         return toResponse(saved);
     }
@@ -478,7 +458,7 @@ public class DemandeService {
                 .description(d.getDescription())
                 .besoin(d.getBesoin())
                 .echeanceSouhaitee(d.getEcheanceSouhaitee())
-                .statut(d.getStatut())
+                .statut(d.getTacheCreee() != null ? "ACCEPTEE" : d.getStatut())
                 .type(d.getType() != null ? d.getType() : "NOUVEAU_PROJET")
                 .commentaire(d.getCommentaire())
                 .clientId(client != null ? client.getId() : null)
@@ -487,6 +467,11 @@ public class DemandeService {
                 .clientEntreprise(client != null ? client.getRaisonSociale() : null)
                 .createdAt(d.getCreatedAt())
                 .updatedAt(d.getUpdatedAt());
+
+        builder.piecesJointes(demandePieceJointeRepository.findByDemandeIdOrderByCreatedAtDesc(d.getId()).stream()
+                .map(piece -> com.spring.backend.dto.demande.DemandePieceJointeResponse.builder()
+                        .id(piece.getId()).nom(piece.getNomOriginal()).taille(piece.getTaille()).build())
+                .toList());
 
         if (d.getProjetCree() != null) {
             builder.projetCreeId(d.getProjetCree().getId())
@@ -501,12 +486,6 @@ public class DemandeService {
                     .projetCode(d.getProjet().getCode());
         }
 
-        // Tâche créée suite à la conversion d'une évolution
-        if (d.getTacheCreee() != null) {
-            builder.tacheCreeeId(d.getTacheCreee().getId())
-                    .tacheCreeeTitre(d.getTacheCreee().getTitre());
-        }
-
         List<Reunion> reunions = reunionRepository.findByDemandeIdOrderByDateDebutDesc(d.getId());
         if (!reunions.isEmpty()) {
             Reunion r = reunions.get(0);
@@ -519,5 +498,14 @@ public class DemandeService {
         }
 
         return builder.build();
+    }
+
+    private void copyDemandAttachments(Projet projet, Tache tache, Long demandeId) {
+        List<DemandePieceJointe> pieces = demandePieceJointeRepository.findByDemandeIdOrderByCreatedAtDesc(demandeId);
+        try {
+            documentService.copyDemandFilesToProject(pieces, projet, tache);
+        } catch (IOException e) {
+            throw new IllegalStateException("Impossible de rattacher les pièces jointes au projet ou à la tâche.", e);
+        }
     }
 }

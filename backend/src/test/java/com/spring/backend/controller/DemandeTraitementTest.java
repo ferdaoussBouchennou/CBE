@@ -1,12 +1,12 @@
 package com.spring.backend.controller;
 
-import com.spring.backend.dto.demande.ConvertirTacheRequest;
 import com.spring.backend.dto.demande.DemandeResponse;
 import com.spring.backend.dto.demande.UpdateDemandeStatusRequest;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.service.DemandeService;
 import com.spring.backend.service.JwtService;
+import com.spring.backend.service.DemandePieceJointeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,12 +24,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Traitement des demandes par type (BLOC B) : droits par rôle/type et conversion
- * d'une évolution en tâche. Aucune base : service mocké via standaloneSetup.
+ * Traitement des demandes par type : droits par rôle/type. Aucune base : service
+ * mocké via standaloneSetup.
  */
 @ExtendWith(MockitoExtension.class)
 class DemandeTraitementTest {
@@ -40,6 +39,8 @@ class DemandeTraitementTest {
     private UtilisateurRepository utilisateurRepository;
     @Mock
     private JwtService jwtService;
+    @Mock
+    private DemandePieceJointeService demandePieceJointeService;
 
     private MockMvc mockMvc;
 
@@ -57,7 +58,7 @@ class DemandeTraitementTest {
         lenient().when(utilisateurRepository.findByEmail("manager@cbe.ma")).thenReturn(Optional.of(user));
 
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new DemandeController(demandeService, utilisateurRepository, jwtService))
+                        new DemandeController(demandeService, utilisateurRepository, jwtService, demandePieceJointeService))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
     }
@@ -103,62 +104,4 @@ class DemandeTraitementTest {
                 .andExpect(status().isBadRequest());
     }
 
-    @Test
-    void une_demande_deja_convertie_en_tache_renvoie_409() throws Exception {
-        when(demandeService.convertirTache(any(Utilisateur.class), eq(30L), any()))
-                .thenThrow(new IllegalStateException("Cette demande a déjà été convertie en tâche."));
-
-        mockMvc.perform(post("/api/demandes/30/convertir-tache")
-                        .header("Authorization", "Bearer token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isConflict());
-    }
-
-    @Test
-    void convertir_un_nouveau_projet_en_tache_renvoie_400() throws Exception {
-        when(demandeService.convertirTache(any(Utilisateur.class), eq(31L), any()))
-                .thenThrow(new IllegalArgumentException(
-                        "Seules les demandes d'évolution peuvent être converties en tâche."));
-
-        mockMvc.perform(post("/api/demandes/31/convertir-tache")
-                        .header("Authorization", "Bearer token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void une_demande_non_acceptee_convertie_en_tache_renvoie_400() throws Exception {
-        when(demandeService.convertirTache(any(Utilisateur.class), eq(32L), any()))
-                .thenThrow(new IllegalArgumentException(
-                        "Seule une demande acceptée peut être convertie en tâche."));
-
-        mockMvc.perform(post("/api/demandes/32/convertir-tache")
-                        .header("Authorization", "Bearer token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void un_manager_convertit_une_evolution_acceptee_en_tache() throws Exception {
-        DemandeResponse converted = DemandeResponse.builder()
-                .id(33L)
-                .titre("Ajout d'un module de reporting")
-                .statut("CONVERTIE_EN_TACHE")
-                .type("EVOLUTION")
-                .projetId(5L)
-                .tacheCreeeId(88L)
-                .tacheCreeeTitre("Ajout d'un module de reporting")
-                .build();
-        when(demandeService.convertirTache(any(Utilisateur.class), eq(33L), any(ConvertirTacheRequest.class)))
-                .thenReturn(converted);
-
-        mockMvc.perform(post("/api/demandes/33/convertir-tache")
-                        .header("Authorization", "Bearer token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"titre\":\"Ajout d'un module de reporting\",\"priorite\":\"HAUTE\"}"))
-                .andExpect(status().isOk());
-    }
 }

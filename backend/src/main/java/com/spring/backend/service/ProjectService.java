@@ -165,11 +165,14 @@ public class ProjectService {
             Set<Long> partnerIds = new HashSet<>();
             for (Long partnerId : request.getPartnerIds()) {
                 if (partnerId == null || !partnerIds.add(partnerId)) {
-                    throw new IllegalArgumentException("Un partenaire ne peut être associé qu'une seule fois au projet.");
+                    throw new DuplicatePartnerAssociationException("Un partenaire ne peut être associé qu'une seule fois au projet.");
                 }
                 Utilisateur partner = utilisateurRepository.findByIdAndEntrepriseIdAndRole(
                         partnerId, entreprise.getId(), "PARTENAIRE")
                         .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable ou rattaché à une autre entreprise."));
+                if (!Boolean.TRUE.equals(partner.getActif())) {
+                    throw new IllegalArgumentException("Un partenaire désactivé ne peut pas être associé à un nouveau projet.");
+                }
 
                     Volet voletPartenaire = Volet.builder()
                             .type("PARTENAIRE")
@@ -386,7 +389,7 @@ public class ProjectService {
         LinkedHashSet<Long> result = new LinkedHashSet<>();
         if (ids == null) return result;
         for (Long id : ids) {
-            if (id == null || !result.add(id)) throw new IllegalArgumentException(duplicateMessage);
+            if (id == null || !result.add(id)) throw new DuplicatePartnerAssociationException(duplicateMessage);
         }
         return result;
     }
@@ -981,9 +984,9 @@ public class ProjectService {
         verifyTaskOpen(task);
         String old = task.getStatut();
         if ("ANNULEE".equals(targetStatus)) {
-            if ("TERMINEE".equalsIgnoreCase(old)) throw new IllegalArgumentException("Une tâche terminée ne peut pas être annulée.");
+            if (Set.of("TERMINEE", "ANNULEE").contains(String.valueOf(old).toUpperCase(Locale.ROOT))) throw new IllegalArgumentException("Une tâche terminée ou annulée ne peut pas être annulée.");
         } else if ("EN_COURS".equals(targetStatus)) {
-            if (!"TERMINEE".equalsIgnoreCase(old)) throw new IllegalArgumentException("Seule une tâche terminée peut être rouverte.");
+            if (!Set.of("TERMINEE", "ANNULEE").contains(String.valueOf(old).toUpperCase(Locale.ROOT))) throw new IllegalArgumentException("Seule une tâche terminée ou annulée peut être rouverte.");
             if (motif == null || motif.isBlank()) throw new IllegalArgumentException("Le motif de réouverture est obligatoire.");
         } else throw new IllegalArgumentException("Transition de tâche invalide.");
         task.setStatut(targetStatus);

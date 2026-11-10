@@ -41,8 +41,6 @@ public class NotificationService {
                     message = "Votre demande a été acceptée par l'équipe CBE.";
                 } else if ("CONVERTIE_EN_PROJET".equals(statut)) {
                     message = "Votre demande a été convertie en projet.";
-                } else if ("CONVERTIE_EN_TACHE".equals(statut)) {
-                    message = "Votre demande a été convertie en tâche.";
                 } else if ("REUNION_PLANIFIEE".equals(statut)) {
                     message = "Une réunion de cadrage a été fixée pour votre demande.";
                 } else if ("REFUSEE".equals(statut)) {
