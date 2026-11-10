@@ -137,8 +137,7 @@ public class ProjectService {
                         .roleAutorise(role)
                         .actionsPossibles(stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles()
                                 : "APPROUVER,REJETER")
-                        .statut(i == 0 ? "EN_COURS" : "A_VENIR")
-                        .conditionsPassage(stepDto.getConditionsPassage())
+                        .statut(i == 0 ? activeStatusForRole(role) : "A_VENIR")
                         .build();
                 voletClient.addEtape(etape);
             }
@@ -153,7 +152,7 @@ public class ProjectService {
                         .nom(defaultClientSujets[i])
                         .roleAutorise(defaultClientRoles[i])
                         .actionsPossibles("APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
-                        .statut(i == 0 ? "EN_COURS" : "A_VENIR")
+                        .statut(i == 0 ? activeStatusForRole(defaultClientRoles[i]) : "A_VENIR")
                         .build();
                 voletClient.addEtape(etape);
             }
@@ -202,8 +201,7 @@ public class ProjectService {
                                     .actionsPossibles(
                                             stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles()
                                                     : "APPROUVER,REJETER")
-                                    .statut(i == 0 ? "EN_COURS" : "A_VENIR")
-                                    .conditionsPassage(stepDto.getConditionsPassage())
+                                    .statut(i == 0 ? activeStatusForRole(role) : "A_VENIR")
                                     .build();
                             voletPartenaire.addEtape(etape);
                         }
@@ -217,7 +215,7 @@ public class ProjectService {
                                     .nom(defaultPartnerSujets[i])
                                     .roleAutorise(defaultPartnerRoles[i])
                                     .actionsPossibles("APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
-                                    .statut(i == 0 ? "EN_COURS" : "A_VENIR")
+                                    .statut(i == 0 ? activeStatusForRole(defaultPartnerRoles[i]) : "A_VENIR")
                                     .build();
                             voletPartenaire.addEtape(etape);
                         }
@@ -269,7 +267,7 @@ public class ProjectService {
                 else if ("CLIENT".equals(voletType) && "PARTENAIRE".equals(role)) role = "CLIENT";
                 result.add(StepDto.builder().nom(source.getNom()).description(source.getDescription())
                         .validateur(role).roleAutorise(role).actionsPossibles(source.getActionsPossibles())
-                        .conditionsPassage(source.getConditionsPassage()).build());
+                        .build());
             }
             return result;
         } catch (Exception ex) {
@@ -438,11 +436,14 @@ public class ProjectService {
 
         String current = normalizeSujetStatut(etape.getStatut());
 
-        if ("APPROUVER".equals(action) && !stepAllows(etape, "APPROUVER")) throw new IllegalStateException("L'approbation n'est pas autorisée pour cette étape.");
-        if (List.of("REFUSER", "REJETER", "RENVOYER", "DEMANDER_MODIFICATION").contains(action)
-                && !stepAllows(etape, "REJETER") && !stepAllows(etape, "DEMANDER_MODIFICATION") && !stepAllows(etape, "ROUVRIR")) {
-            throw new IllegalStateException("Le rejet ou la demande de modification n'est pas autorisé pour cette étape.");
-        }
+        if ("APPROUVER".equals(action) && !stepAllows(etape, "APPROUVER"))
+            throw new IllegalStateException("L'approbation n'est pas autorisée pour cette étape.");
+        if (List.of("REFUSER", "REJETER").contains(action) && !stepAllows(etape, "REJETER"))
+            throw new IllegalStateException("Le rejet n'est pas autorisé pour cette étape.");
+        if ("DEMANDER_MODIFICATION".equals(action) && !stepAllows(etape, "DEMANDER_MODIFICATION"))
+            throw new IllegalStateException("La demande de modification n'est pas autorisée pour cette étape.");
+        if ("RENVOYER".equals(action) && !stepAllows(etape, "REJETER"))
+            throw new IllegalStateException("Le renvoi à une étape antérieure n'est pas autorisé pour cette étape.");
 
         String eventType;
         String statutApres = current;
@@ -660,6 +661,7 @@ public class ProjectService {
                 }
                 statutApres = "EN_COURS";
                 eventType = "MESSAGE";
+                etape.setDecisionAction("CORRECTION_EN_COURS");
             }
             default -> throw new IllegalArgumentException("Action inconnue: " + action);
         }
@@ -715,9 +717,9 @@ public class ProjectService {
                 .nom(request.getNom().trim())
                 .description(request.getDescription())
                 .roleAutorise(role)
-                .conditionsPassage(request.getConditionsPassage() != null ? request.getConditionsPassage() : request.getDescription())
                 .actionsPossibles(request.getActionsPossibles() != null ? request.getActionsPossibles() : "APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
-                .statut(activeSteps.stream().noneMatch(e -> List.of("EN_COURS", "EN_ATTENTE_VALIDATION", "EN_REVISION").contains(normalizeSujetStatut(e.getStatut()))) ? "EN_COURS" : "A_VENIR")
+                .statut(activeSteps.stream().noneMatch(e -> List.of("EN_COURS", "EN_ATTENTE_VALIDATION", "EN_REVISION").contains(normalizeSujetStatut(e.getStatut())))
+                        ? activeStatusForRole(role) : "A_VENIR")
                 .build();
         WorkflowEtape saved = workflowEtapeRepository.save(sujet);
         appendEvenement(saved, volet, projet, currentUser, "SUJET_CREE",
@@ -1375,7 +1377,9 @@ public class ProjectService {
         String configured = step.getActionsPossibles();
         if (configured == null || configured.isBlank()) return true;
         return Arrays.stream(configured.toUpperCase().split(","))
-                .map(String::trim).anyMatch(value -> value.equals(action));
+                .map(String::trim)
+                .map(value -> "MODIFIER".equals(value) ? "DEMANDER_MODIFICATION" : "REFUSER".equals(value) ? "REJETER" : value)
+                .anyMatch(value -> value.equals(action));
     }
 
     private void verifyEnterpriseOnly(Utilisateur currentUser) {
@@ -1392,7 +1396,7 @@ public class ProjectService {
             if (nextCandidate.getOrdre() > etape.getOrdre() && !"VALIDEE".equalsIgnoreCase(nextCandidate.getStatut())) {
                 if ("EN_ATTENTE".equalsIgnoreCase(nextCandidate.getStatut())
                         || "A_VENIR".equalsIgnoreCase(nextCandidate.getStatut())) {
-                    nextCandidate.setStatut("EN_COURS");
+                    nextCandidate.setStatut(activeStatusForRole(nextCandidate.getRoleAutorise()));
                     workflowEtapeRepository.save(nextCandidate);
                 }
                 break;
@@ -1519,6 +1523,12 @@ public class ProjectService {
         if (combined.contains("ENTREPRISE"))
             return "ENTREPRISE";
         return defaultRole;
+    }
+
+    private String activeStatusForRole(String role) {
+        String normalized = role == null ? "" : role.toUpperCase();
+        return normalized.contains("CLIENT") || normalized.contains("PARTENAIRE") || normalized.contains("DOUBLE")
+                ? "EN_ATTENTE_VALIDATION" : "EN_COURS";
     }
 
     public void verifyAccess(Projet projet, Utilisateur currentUser) {

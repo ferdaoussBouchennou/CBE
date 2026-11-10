@@ -1195,6 +1195,87 @@
   gap: 16px;
 }
 
+.client-meeting-modal {
+  max-width: 680px;
+  max-height: min(90vh, 900px);
+  overflow-y: auto;
+}
+
+.client-meeting-intro {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e40af;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.client-meeting-date-grid,
+.client-meeting-location-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.client-meeting-date-card,
+.client-meeting-location {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.client-meeting-date-card small,
+.client-modal-body small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.client-meeting-format {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.client-meeting-format legend {
+  margin-bottom: 8px;
+}
+
+.client-meeting-format label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.client-meeting-location > strong {
+  color: #334155;
+  font-size: 12px;
+}
+
+@media (max-width: 620px) {
+  .client-meeting-date-grid,
+  .client-meeting-location-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .client-meeting-modal .client-modal-body {
+    padding: 16px;
+  }
+}
+
 .client-form-group {
   display: flex;
   flex-direction: column;

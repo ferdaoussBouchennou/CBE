@@ -3,6 +3,7 @@ import Navbar from '../../components/Navbar';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import { getAllowedWorkflowActions } from '../../utils/workflowActions';
 import '../projects/projects.css';
 import './WorkflowsPage.css';
 
@@ -129,10 +130,12 @@ export default function WorkflowsPage({ user, onLogout }) {
       nom: '',
       description: '',
       etapes: [
-        { nom: 'Cadrage', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-        { nom: 'Production', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
-        { nom: 'Recette', description: '', conditionsPassage: '', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
-        { nom: 'Validation', description: '', conditionsPassage: '', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER' }
+        { nom: 'Cadrage', description: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Production', description: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' },
+        { nom: 'Recette', description: '', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER' },
+        // Le validateur externe doit pouvoir accepter ou retourner l'étape
+        // avec un motif. La demande de correction reste distincte du rejet.
+        { nom: 'Validation', description: '', roleAutorise: 'CLIENT', actionsPossibles: 'APPROUVER,REJETER,DEMANDER_MODIFICATION' }
       ]
     });
     setFormError('');
@@ -147,12 +150,18 @@ export default function WorkflowsPage({ user, onLogout }) {
       ? modele.etapes.map(e => ({
         nom: e.nom || '',
         description: e.description || '',
-        conditionsPassage: e.conditionsPassage || '',
         roleAutorise: e.roleAutorise || 'ENTREPRISE',
-        actionsPossibles: e.actionsPossibles || 'APPROUVER,REJETER',
-        conditionsPassage: e.conditionsPassage || ''
+        actionsPossibles: (() => {
+          const actions = getAllowedWorkflowActions(e);
+          if (['CLIENT', 'PARTENAIRE'].includes((e.roleAutorise || '').toUpperCase())
+            && actions.size === 1 && actions.has('APPROUVER')) {
+            return 'APPROUVER,REJETER,DEMANDER_MODIFICATION';
+          }
+          return ['APPROUVER', 'REJETER', 'DEMANDER_MODIFICATION']
+            .filter((action) => actions.has(action)).join(',') || 'APPROUVER';
+        })()
       }))
-      : [{ nom: '', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }];
+      : [{ nom: '', description: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }];
 
     setFormData({
       nom: modele.nom || '',
@@ -167,7 +176,7 @@ export default function WorkflowsPage({ user, onLogout }) {
   const handleAddEtape = () => {
     setFormData(prev => ({
       ...prev,
-      etapes: [...prev.etapes, { nom: '', description: '', conditionsPassage: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }]
+      etapes: [...prev.etapes, { nom: '', description: '', roleAutorise: 'ENTREPRISE', actionsPossibles: 'APPROUVER,REJETER' }]
     }));
   };
 
@@ -182,6 +191,12 @@ export default function WorkflowsPage({ user, onLogout }) {
     setFormData(prev => {
       const updated = [...prev.etapes];
       updated[index] = { ...updated[index], [field]: val };
+      if (field === 'roleAutorise' && ['CLIENT', 'PARTENAIRE'].includes(val)) {
+        const currentActions = getAllowedWorkflowActions(updated[index]);
+        if (currentActions.size <= 1 && currentActions.has('APPROUVER')) {
+          updated[index].actionsPossibles = 'APPROUVER,REJETER,DEMANDER_MODIFICATION';
+        }
+      }
       return { ...prev, etapes: updated };
     });
   };
@@ -199,10 +214,8 @@ export default function WorkflowsPage({ user, onLogout }) {
         ordre: idx + 1,
         nom: et.nom.trim(),
         description: et.description || '',
-        conditionsPassage: et.conditionsPassage || '',
         roleAutorise: et.roleAutorise || 'ENTREPRISE',
-        actionsPossibles: et.actionsPossibles || 'APPROUVER,REJETER',
-        conditionsPassage: et.conditionsPassage || ''
+        actionsPossibles: et.actionsPossibles || 'APPROUVER,REJETER'
       }));
 
     if (cleanEtapes.length === 0) {
@@ -263,7 +276,19 @@ export default function WorkflowsPage({ user, onLogout }) {
       return;
     }
     const selectedVolet = applyModal.projects.flatMap((p) => p.volets || []).find((v) => String(v.id) === String(applyModal.selectedVoletId));
-    const hasExistingWorkflow = (selectedVolet?.etapes || []).length > 0;
+    const existingSteps = selectedVolet?.etapes || [];
+    const hasExistingWorkflow = Boolean(selectedVolet?.workflowActif) || existingSteps.length > 0;
+    const hasCrossedStep = existingSteps.some((step) =>
+      ['VALIDEE', 'REFUSEE', 'EN_REVISION'].includes((step.statut || '').toUpperCase())
+      || ['REFUSER', 'REJETER', 'DEMANDER_MODIFICATION'].includes((step.decisionAction || '').toUpperCase())
+    );
+    if (hasCrossedStep) {
+      setApplyModal((prev) => ({
+        ...prev,
+        error: 'Ce volet a déjà franchi une étape. Le modèle ne peut pas remplacer le workflow actuel. Modifiez les étapes à venir ou clôturez le workflow depuis le volet avant d’en démarrer un nouveau.'
+      }));
+      return;
+    }
     const confirmReplacement = hasExistingWorkflow
       ? window.confirm('Le workflow actuel sera remplacé et conservé dans l’historique du volet. Continuer ?')
       : false;
@@ -513,7 +538,7 @@ export default function WorkflowsPage({ user, onLogout }) {
       {/* ── MODALE CRÉATION / ÉDITION ── */}
       {isModalOpen && (
         <div className="workflows-modal-backdrop" onClick={() => setIsModalOpen(false)}>
-          <div className="workflows-modal-content" onClick={(e) => e.stopPropagation()}>
+          <div className="workflows-modal-content workflows-editor-modal" onClick={(e) => e.stopPropagation()}>
             <div className="workflows-modal-header">
               <h2>{modalMode === 'create' ? 'Nouveau workflow' : 'Modifier le modèle'}</h2>
               <button className="modal-close-btn" onClick={() => setIsModalOpen(false)}>
@@ -554,9 +579,17 @@ export default function WorkflowsPage({ user, onLogout }) {
                   />
                 </div>
 
+                <div className="workflow-editor-help">
+                  <strong>Ce formulaire crée un modèle réutilisable.</strong>
+                  <span>Chaque étape précise son contenu, la personne qui valide et les décisions autorisées. L’étape suivante devient accessible après la validation de l’étape courante ; le dépôt d’un document ne déclenche pas de contrôle automatique. Quand vous appliquez le modèle à un volet, ses étapes y sont copiées ; modifier ce modèle plus tard ne change pas les volets déjà configurés.</span>
+                </div>
+
                 <div className="steps-editor-section">
                   <div className="steps-editor-header">
-                    <label>Étapes du workflow</label>
+                    <div>
+                      <label>Étapes du workflow</label>
+                      <p className="steps-editor-caption">Ajoutez au moins une étape, puis définissez qui doit intervenir.</p>
+                    </div>
                     <button type="button" className="btn-add-step-inline" onClick={handleAddEtape}>
                       + Ajouter une étape
                     </button>
@@ -564,60 +597,52 @@ export default function WorkflowsPage({ user, onLogout }) {
 
                   <div className="steps-list-builder">
                     {formData.etapes.map((etape, idx) => (
-                      <div key={idx} className="step-builder-row">
-                        <span className="step-number-tag">{idx + 1}</span>
-                        <input
-                          type="text"
-                          placeholder="Nom de l'étape"
-                          value={etape.nom}
-                          onChange={(e) => handleEtapeChange(idx, 'nom', e.target.value)}
-                          className="input-step-name"
-                          required
-                        />
-                        <input
-                          type="text"
-                          placeholder="Description facultative"
-                          value={etape.description || ''}
-                          onChange={(e) => handleEtapeChange(idx, 'description', e.target.value)}
-                          className="input-step-name"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Condition de passage (facultative)"
-                          value={etape.conditionsPassage || ''}
-                          onChange={(e) => handleEtapeChange(idx, 'conditionsPassage', e.target.value)}
-                          className="input-step-name"
-                        />
-                        <select
-                          value={etape.roleAutorise}
-                          onChange={(e) => handleEtapeChange(idx, 'roleAutorise', e.target.value)}
-                          className="select-step-role"
-                        >
-                          <option value="ENTREPRISE">Entreprise</option>
-                          <option value="CLIENT">Client</option>
-                          <option value="PARTENAIRE">Partenaire</option>
-                        </select>
-                        <select
-                          value={etape.actionsPossibles || 'APPROUVER,REJETER'}
-                          onChange={(e) => handleEtapeChange(idx, 'actionsPossibles', e.target.value)}
-                          className="select-step-role"
-                          aria-label={`Actions possibles pour l’étape ${idx + 1}`}
-                        >
-                          <option value="APPROUVER">Approuver</option>
-                          <option value="APPROUVER,REJETER">Approuver / Rejeter</option>
-                          <option value="APPROUVER,REJETER,MODIFIER">Approuver / Rejeter / Demander une modification</option>
-                        </select>
-                        {formData.etapes.length > 1 && (
+                      <section key={idx} className="step-builder-card" aria-labelledby={`wf-step-title-${idx}`}>
+                        <div className="step-builder-card-header">
+                          <div className="step-builder-card-title" id={`wf-step-title-${idx}`}>
+                            <span className="step-number-tag">{idx + 1}</span>
+                            <strong>Étape {idx + 1}</strong>
+                          </div>
+                          {formData.etapes.length > 1 && (
                           <button
                             type="button"
                             className="btn-remove-step-row"
                             onClick={() => handleRemoveEtape(idx)}
+                            aria-label={`Supprimer l’étape ${idx + 1}`}
                             title="Supprimer cette étape"
                           >
                             <Icon name="close" size={14} />
                           </button>
-                        )}
-                      </div>
+                          )}
+                        </div>
+
+                        <div className="step-builder-fields">
+                          <div className="step-builder-field">
+                            <label htmlFor={`wf-step-name-${idx}`}>Nom de l’étape *</label>
+                            <input id={`wf-step-name-${idx}`} type="text" placeholder="Ex. Vérification du dossier" value={etape.nom} onChange={(e) => handleEtapeChange(idx, 'nom', e.target.value)} required />
+                          </div>
+                          <div className="step-builder-field">
+                            <label htmlFor={`wf-step-description-${idx}`}>Description <span>(facultative)</span></label>
+                            <input id={`wf-step-description-${idx}`} type="text" placeholder="Que faut-il réaliser ?" value={etape.description || ''} onChange={(e) => handleEtapeChange(idx, 'description', e.target.value)} />
+                          </div>
+                          <div className="step-builder-field">
+                            <label htmlFor={`wf-step-validator-${idx}`}>Qui valide cette étape ?</label>
+                            <select id={`wf-step-validator-${idx}`} value={etape.roleAutorise} onChange={(e) => handleEtapeChange(idx, 'roleAutorise', e.target.value)}>
+                              <option value="ENTREPRISE">Entreprise (Admin ou Manager)</option>
+                              <option value="CLIENT">Client du volet</option>
+                              <option value="PARTENAIRE">Partenaire du volet</option>
+                            </select>
+                          </div>
+                          <div className="step-builder-field">
+                            <label htmlFor={`wf-step-actions-${idx}`}>Décisions autorisées</label>
+                            <select id={`wf-step-actions-${idx}`} value={etape.actionsPossibles || 'APPROUVER,REJETER'} onChange={(e) => handleEtapeChange(idx, 'actionsPossibles', e.target.value)}>
+                              <option value="APPROUVER">Approuver uniquement</option>
+                              <option value="APPROUVER,REJETER">Approuver ou rejeter</option>
+                              <option value="APPROUVER,REJETER,DEMANDER_MODIFICATION">Approuver, rejeter ou demander une modification</option>
+                            </select>
+                          </div>
+                        </div>
+                      </section>
                     ))}
                   </div>
                 </div>

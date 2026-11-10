@@ -382,6 +382,19 @@
   max-width: 440px;
 }
 
+.workflows-modal-content.workflows-editor-modal {
+  max-width: 900px;
+  max-height: 92vh;
+}
+
+.workflows-editor-modal > form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 @keyframes wfModalShow {
   from { opacity: 0; transform: scale(0.97); }
   to { opacity: 1; transform: scale(1); }
@@ -423,6 +436,11 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-height: 0;
+}
+
+.workflows-editor-modal .workflows-modal-body {
+  flex: 1 1 auto;
 }
 
 .workflows-modal-footer {
@@ -497,6 +515,28 @@
   color: #334155;
 }
 
+.steps-editor-caption {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.workflow-editor-help {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  background: #f0f9ff;
+  color: #0c4a6e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.workflow-editor-help strong {
+  font-weight: 700;
+}
+
 .btn-add-step-inline {
   background: transparent;
   border: none;
@@ -515,17 +555,79 @@
 .steps-list-builder {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 240px;
-  overflow-y: auto;
-  padding-right: 4px;
+  gap: 12px;
 }
 
-.step-builder-row {
-  display: flex;
-  flex-wrap: wrap;
+.step-builder-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #dbe4ef;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.step-builder-card-header {
   align-items: center;
-  gap: 8px;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.step-builder-card-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #1e293b;
+  font-size: 14px;
+}
+
+.step-builder-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.step-builder-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.step-builder-field:first-child {
+  grid-column: 1 / -1;
+}
+
+.step-builder-field label {
+  color: #334155;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.step-builder-field label span {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.step-builder-field input,
+.step-builder-field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.step-builder-field input:focus,
+.step-builder-field select:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
 }
 
 .step-number-tag {
@@ -542,23 +644,6 @@
   flex-shrink: 0;
 }
 
-.input-step-name {
-  flex: 1 1 180px;
-  min-width: 140px;
-  padding: 7px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
-}
-
-.select-step-role {
-  width: 130px;
-  padding: 7px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 13px;
-}
-
 .btn-remove-step-row {
   background: transparent;
   border: none;
@@ -571,6 +656,47 @@
 
 .btn-remove-step-row:hover {
   background-color: #fef2f2;
+}
+
+@media (max-width: 640px) {
+  .workflows-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .workflows-modal-content.workflows-editor-modal {
+    width: 100%;
+    max-width: none;
+    max-height: 94dvh;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .workflows-modal-header,
+  .workflows-modal-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .workflows-modal-body {
+    padding: 16px;
+  }
+
+  .steps-editor-header {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .step-builder-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .step-builder-field:first-child {
+    grid-column: auto;
+  }
+
+  .workflows-modal-footer button {
+    flex: 1;
+  }
 }
 
 /* Boutons Modales */

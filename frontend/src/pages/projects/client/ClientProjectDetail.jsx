@@ -8,6 +8,7 @@ import { FileDropzone } from '../../../components/ui';
 import ReunionsTab from './ReunionsTab';
 import MessagesTab from './MessagesTab';
 import DocumentsTab from './DocumentsTab';
+import { getAllowedWorkflowActions } from '../../../utils/workflowActions';
 
 export default function ClientProjectDetail({
   project: initialProject,
@@ -79,10 +80,10 @@ export default function ClientProjectDetail({
   }, [onProjectUpdated]);
 
   // 1. Fetch full project
-  const fetchProjectDetails = useCallback(async () => {
+  const fetchProjectDetails = useCallback(async (silent = false) => {
     if (!effectiveProjectId) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get(`/projects/${effectiveProjectId}`);
       if (res.data) {
         setProject(res.data);
@@ -92,12 +93,19 @@ export default function ClientProjectDetail({
       console.error('Erreur chargement projet client:', err);
       setError(err.response?.data?.error || 'Impossible de charger le projet.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [effectiveProjectId]);
 
   useEffect(() => {
     fetchProjectDetails();
+  }, [fetchProjectDetails]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchProjectDetails(true);
+    }, 15000);
+    return () => window.clearInterval(intervalId);
   }, [fetchProjectDetails]);
 
   // 2. Fetch Réunions
@@ -199,8 +207,8 @@ export default function ClientProjectDetail({
 
   const handleSubmitDecision = async () => {
     if (!selectedStepForDecision) return;
-    if ((decisionAction === 'REFUSER' || decisionAction === 'REJETER') && !decisionComment.trim()) {
-      showToast('Un motif est obligatoire pour refuser une étape.');
+    if (['REFUSER', 'REJETER', 'DEMANDER_MODIFICATION'].includes(decisionAction) && !decisionComment.trim()) {
+      showToast('Un motif est obligatoire pour cette décision.');
       return;
     }
     try {
@@ -452,11 +460,14 @@ export default function ClientProjectDetail({
   const pendingValidationsCount = (() => {
     if (currentStepIndex < 0 || isClosed) return 0;
     const current = allSteps[currentStepIndex];
+    if ((current.statut || '').toUpperCase() !== 'EN_ATTENTE_VALIDATION') return 0;
     const r = (current.roleAutorise || '').toUpperCase();
     const v = (current.validateur || '').toUpperCase();
     const isDouble = r.includes('DOUBLE') || v.includes('DOUBLE');
     const isClientTarget = r.includes('CLIENT') || v.includes('CLIENT') || isDouble;
     if (!isClientTarget) return 0;
+    const allowed = getAllowedWorkflowActions(current);
+    if (!allowed.has('APPROUVER') && !allowed.has('REJETER') && !allowed.has('DEMANDER_MODIFICATION')) return 0;
     if (isDouble && current.valideParTiers) return 0;
     return 1;
   })();
@@ -592,6 +603,7 @@ export default function ClientProjectDetail({
             dDay={dDay}
             dMonth={dMonth}
             steps={allSteps}
+            workflowHistory={clientVolet?.workflowHistorique || []}
             pendingValidationsCount={pendingValidationsCount}
             pendingTasksCount={pendingTasksCount}
             isClosed={isClosed}
@@ -656,7 +668,7 @@ export default function ClientProjectDetail({
           <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="client-modal-header">
               <h3 className="client-modal-title">
-                {decisionAction === 'APPROUVER' ? 'Valider cette étape' : 'Refuser cette étape'}
+                {decisionAction === 'APPROUVER' ? 'Valider cette étape' : decisionAction === 'DEMANDER_MODIFICATION' ? 'Demander une modification' : 'Refuser cette étape'}
               </h3>
               <button
                 type="button"
@@ -675,7 +687,7 @@ export default function ClientProjectDetail({
 
               <div className="space-y-3">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Commentaire / Justification {decisionAction === 'REJETER' && '*'}
+                  Commentaire / Justification {['REFUSER', 'REJETER', 'DEMANDER_MODIFICATION'].includes(decisionAction) && '*'}
                 </label>
                 <textarea
                   rows={3}
@@ -684,7 +696,9 @@ export default function ClientProjectDetail({
                   placeholder={
                     decisionAction === 'APPROUVER'
                       ? 'Commentaire optionnel de validation...'
-                      : 'Indiquez la raison du refus pour votre interlocuteur...'
+                      : decisionAction === 'DEMANDER_MODIFICATION'
+                        ? 'Indiquez les corrections attendues...'
+                        : 'Indiquez la raison du refus pour votre interlocuteur...'
                   }
                   className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
