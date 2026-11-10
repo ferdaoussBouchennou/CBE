@@ -1,5 +1,42 @@
 /* Réunions – calendrier fidèle à la maquette, données backend */
 
+.reu-demand-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 11000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, .52);
+}
+
+.reu-demand-modal {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 24px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, .28);
+}
+
+.reu-demand-modal h2 { margin: 0 0 16px; color: #0f172a; font-size: 20px; }
+.reu-demand-modal form { display: flex; flex-direction: column; gap: 14px; }
+.reu-demand-modal form p { margin: 0; color: #475569; font-size: 13px; }
+.reu-demand-modal label { display: flex; flex-direction: column; gap: 6px; color: #334155; font-size: 13px; font-weight: 600; }
+.reu-demand-modal input, .reu-demand-modal textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; font: inherit; }
+.reu-demand-modal footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.reu-demand-modal button { border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 650; cursor: pointer; }
+.reu-demand-modal button:disabled { opacity: .6; cursor: not-allowed; }
+.reu-demand-modal .projects-btn-primary { color: white; background: #2563eb; }
+.reu-demand-modal .projects-btn-secondary { color: #475569; background: #f1f5f9; }
+.reu-demand-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+@media (max-width: 560px) {
+  .reu-demand-row { grid-template-columns: 1fr; }
+  .reu-demand-modal { padding: 18px; }
+}
+
 .reu-eyebrow {
   font-size: 11px;
   font-weight: 700;
