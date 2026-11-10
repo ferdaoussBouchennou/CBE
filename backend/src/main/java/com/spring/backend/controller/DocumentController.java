@@ -53,9 +53,19 @@ public class DocumentController {
     @GetMapping
     public ResponseEntity<?> listMine(
             @AuthenticationPrincipal Utilisateur principal,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(value="q",required=false) String q,@RequestParam(value="projetId",required=false) Long projetId,
+            @RequestParam(value="du",required=false) java.time.LocalDate du,@RequestParam(value="au",required=false) java.time.LocalDate au,
+            @RequestParam(value="origine",required=false) String origine,@RequestParam(value="tacheId",required=false) Long tacheId,
+            @RequestParam(value="sujetId",required=false) Long sujetId,@RequestParam(value="deposePar",required=false) String deposePar,
+            @RequestParam(value="clientId",required=false) Long clientId,
+            @RequestParam(value="type",required=false) String type,@RequestParam(value="tailleMin",required=false) Long tailleMin,
+            @RequestParam(value="tailleMax",required=false) Long tailleMax,@RequestParam(value="tri",required=false) String tri,
+            @RequestParam(value="page",required=false) Integer page,@RequestParam(value="taille",required=false) Integer taille) {
         try {
             Utilisateur user = resolveUser(principal, authHeader);
+            boolean filtering=q!=null||projetId!=null||du!=null||au!=null||origine!=null||tacheId!=null||sujetId!=null||deposePar!=null||clientId!=null||type!=null||tailleMin!=null||tailleMax!=null||tri!=null||page!=null||taille!=null;
+            if(filtering)return ResponseEntity.ok(documentService.search(user,q,projetId,du,au,origine,tacheId,sujetId,clientId,deposePar,type,tailleMin,tailleMax,tri,page==null?0:page,taille==null?20:taille));
             return ResponseEntity.ok(documentService.listMine(user));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -82,6 +92,8 @@ public class DocumentController {
             return ResponseEntity.ok(list);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (com.spring.backend.service.TaskFilesLockedException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -122,6 +134,8 @@ public class DocumentController {
             return ResponseEntity.ok(Map.of("message", "Document supprimé."));
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (com.spring.backend.service.TaskFilesLockedException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
         } catch (Exception e) {

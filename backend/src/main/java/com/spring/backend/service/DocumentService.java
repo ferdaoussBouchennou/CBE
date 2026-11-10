@@ -1,7 +1,9 @@
 package com.spring.backend.service;
 
 import com.spring.backend.dto.document.DocumentResponse;
+import com.spring.backend.dto.document.DocumentSearchResponse;
 import com.spring.backend.entity.Document;
+import com.spring.backend.entity.DemandePieceJointe;
 import com.spring.backend.entity.EchangeEvenement;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Tache;
@@ -9,6 +11,7 @@ import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
 import com.spring.backend.entity.WorkflowEtape;
 import com.spring.backend.repository.DocumentRepository;
+import com.spring.backend.repository.DemandePieceJointeRepository;
 import com.spring.backend.repository.EchangeEvenementRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.TacheRepository;
@@ -31,6 +34,9 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -39,6 +45,7 @@ import java.util.stream.Collectors;
 public class DocumentService {
 
     private final DocumentRepository documentRepository;
+    private final DemandePieceJointeRepository demandePieceJointeRepository;
     private final ProjetRepository projetRepository;
     private final TacheRepository tacheRepository;
     private final VoletRepository voletRepository;
@@ -49,6 +56,69 @@ public class DocumentService {
 
     @Value("${app.upload.dir:uploads/documents}")
     private String uploadDir;
+
+    /** Stores an attachment in the same private upload root used by project documents. */
+    public String storeDemandeFile(MultipartFile file) throws IOException {
+        String original = file.getOriginalFilename();
+        String safeName = original == null || original.isBlank() ? "piece-jointe" : Paths.get(original).getFileName().toString();
+        Path directory = Paths.get(uploadDir, "demandes");
+        Files.createDirectories(directory);
+        Path destination = directory.resolve(UUID.randomUUID() + "_" + safeName);
+        Files.copy(file.getInputStream(), destination, StandardCopyOption.REPLACE_EXISTING);
+        return destination.toString();
+    }
+
+    public Resource downloadStoredDemandFile(String storedPath) throws MalformedURLException {
+        Resource resource = new UrlResource(Paths.get(storedPath).toUri());
+        if (!resource.exists()) throw new IllegalArgumentException("Fichier introuvable sur le serveur.");
+        return resource;
+    }
+
+    public String storeTaskFile(Long projetId, MultipartFile file) throws IOException {
+        String original = file.getOriginalFilename();
+        String safeName = original == null || original.isBlank() ? "piece-jointe" : Paths.get(original).getFileName().toString();
+        Path directory = Paths.get(uploadDir, String.valueOf(projetId), "taches");
+        Files.createDirectories(directory);
+        Path destination = directory.resolve(UUID.randomUUID() + "_" + safeName);
+        Files.copy(file.getInputStream(), destination, StandardCopyOption.REPLACE_EXISTING);
+        return destination.toString();
+    }
+
+    @Transactional
+    public void registerTaskAttachmentDocument(Tache task, Utilisateur uploader, String name, String path, String mime, long size) {
+        documentRepository.save(Document.builder().projet(task.getProjet()).volet(task.getVolet()).tache(task)
+                .nom(name).cheminStockage(path).typeMime(mime).taille(size).deposePar(uploader).build());
+    }
+
+    @Transactional
+    public void softDeleteTaskAttachmentDocument(Long taskId, String path) {
+        documentRepository.findFirstByTacheIdAndCheminStockage(taskId, path).ifPresent(document -> {
+            document.setSupprime(true); documentRepository.save(document);
+        });
+    }
+
+    /** Copies demand attachments into the project's normal document collection. */
+    @Transactional
+    public void copyDemandFilesToProject(List<DemandePieceJointe> pieces, Projet projet, Tache tache) throws IOException {
+        if (pieces == null || pieces.isEmpty()) return;
+        Volet volet = tache != null ? tache.getVolet()
+                : voletRepository.findByProjetIdAndType(projet.getId(), "CLIENT")
+                    .orElseThrow(() -> new IllegalStateException("Le volet client du projet est introuvable."));
+        Path directory = Paths.get(uploadDir, String.valueOf(projet.getId()));
+        Files.createDirectories(directory);
+        List<Document> copies = new ArrayList<>();
+        for (DemandePieceJointe piece : pieces) {
+            Path source = Paths.get(piece.getCheminStockage());
+            if (!Files.exists(source)) throw new IllegalStateException("La pièce jointe « " + piece.getNomOriginal() + " » est introuvable.");
+            Path copy = directory.resolve(UUID.randomUUID() + "_" + Paths.get(piece.getNomOriginal()).getFileName());
+            Files.copy(source, copy, StandardCopyOption.REPLACE_EXISTING);
+            copies.add(Document.builder().projet(projet).volet(volet).tache(tache)
+                    .nom(piece.getNomOriginal()).cheminStockage(copy.toString())
+                    .typeMime(piece.getTypeMime()).taille(piece.getTaille())
+                    .deposePar(piece.getUploadedBy()).build());
+        }
+        documentRepository.saveAll(copies);
+    }
 
     @Transactional
     public DocumentResponse upload(Utilisateur currentUser, Long projetId, Long voletId, Long tacheId,
@@ -90,9 +160,17 @@ public class DocumentService {
                     || tache.getVolet() == null || volet == null || !tache.getVolet().getId().equals(volet.getId())) {
                 throw new SecurityException("Cette tâche n'appartient pas au volet sélectionné.");
             }
+            String taskStatus = tache.getStatut() == null ? "" : tache.getStatut().toUpperCase(Locale.ROOT);
+            if (Set.of("TERMINEE", "ANNULEE").contains(taskStatus)) {
+                throw new TaskFilesLockedException("Tâche terminée : rouvrez-la pour modifier ses fichiers.");
+            }
         }
 
-        if (isProjetCloture(projet) || (volet != null && !"ACTIF".equalsIgnoreCase(volet.getStatut()))) {
+        if (isProjetCloture(projet)) {
+            if (tache != null) throw new TaskFilesLockedException("Projet clôturé : les fichiers de tâche sont verrouillés.");
+            throw new SecurityException("Le projet ou le volet est fermé, dépôt impossible.");
+        }
+        if (volet != null && !"ACTIF".equalsIgnoreCase(volet.getStatut())) {
             throw new SecurityException("Le projet ou le volet est fermé, dépôt impossible.");
         }
 
@@ -159,8 +237,9 @@ public class DocumentService {
         } else {
             documents = documentRepository.findByProjetIdAndSupprimeOrderByCreatedAtDesc(projetId, false);
         }
-        return documents
-                .stream().map(this::toResponse).collect(Collectors.toList());
+        List<DocumentResponse> result = documents.stream().map(this::toResponse).collect(Collectors.toList());
+        result.addAll(demandAttachments(currentUser, projetId));
+        return result;
     }
 
     @Transactional(readOnly = true)
@@ -174,8 +253,65 @@ public class DocumentService {
         projectService.verifyVoletAccess(volet, currentUser);
         if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) throw new SecurityException("Ce volet est fermé.");
 
-        return documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, voletId, false)
+        List<DocumentResponse> result = documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, voletId, false)
                 .stream().map(this::toResponse).collect(Collectors.toList());
+        result.addAll(demandAttachments(currentUser, projetId));
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public DocumentSearchResponse search(Utilisateur user, String q, Long projetId, java.time.LocalDate du, java.time.LocalDate au,
+            String origine, Long tacheId, Long sujetId, Long clientId, String deposePar, String type, Long tailleMin, Long tailleMax, String tri, int page, int taille) {
+        List<DocumentResponse> docs=new ArrayList<>();
+        if(projetId!=null) docs.addAll(getByProjet(user,projetId));
+        else if("CLIENT".equalsIgnoreCase(user.getRole())) { docs.addAll(listMine(user)); docs.addAll(demandAttachments(user,null)); }
+        else {
+            for(var project:projectService.getAllProjects(user)) {
+                try { docs.addAll(getByProjet(user,project.getId())); } catch (SecurityException ignored) { }
+            }
+            docs.addAll(demandAttachments(user,null));
+        }
+        String query=q==null?"":q.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.stream.Stream<DocumentResponse> stream=docs.stream().filter(d->query.isBlank()||(d.getNom()!=null&&d.getNom().toLowerCase(java.util.Locale.ROOT).contains(query)))
+                .filter(d->origine==null||origine.isBlank()||origine.equalsIgnoreCase(d.getOrigine()))
+                .filter(d->tacheId==null||tacheId.equals(d.getTacheId()))
+                .filter(d->sujetId==null||sujetId.equals(d.getSujetId()))
+                .filter(d->clientId==null||clientId.equals(d.getClientId()))
+                .filter(d->deposePar==null||deposePar.isBlank()||("MOI".equalsIgnoreCase(deposePar)?java.util.Objects.equals(user.getId(),d.getDeposePar()):!java.util.Objects.equals(user.getId(),d.getDeposePar())))
+                .filter(d->tailleMin==null||d.getTaille()!=null&&d.getTaille()>=tailleMin)
+                .filter(d->tailleMax==null||d.getTaille()!=null&&d.getTaille()<=tailleMax)
+                .filter(d->type==null||type.isBlank()||matchesFileType(d,type))
+                .filter(d->du==null||d.getCreatedAt()!=null&&!d.getCreatedAt().toLocalDate().isBefore(du))
+                .filter(d->au==null||d.getCreatedAt()!=null&&!d.getCreatedAt().toLocalDate().isAfter(au));
+        java.util.Comparator<DocumentResponse> comparator=switch(java.util.Optional.ofNullable(tri).orElse("RECENT").toUpperCase(java.util.Locale.ROOT)) {
+            case "ANCIEN"->java.util.Comparator.comparing(DocumentResponse::getCreatedAt,java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder()));
+            case "NOM_ASC"->java.util.Comparator.comparing(DocumentResponse::getNom,java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            case "NOM_DESC"->java.util.Comparator.comparing(DocumentResponse::getNom,java.util.Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)).reversed();
+            case "TAILLE"->java.util.Comparator.comparing(DocumentResponse::getTaille,java.util.Comparator.nullsLast(Long::compareTo));
+            default->java.util.Comparator.comparing(DocumentResponse::getCreatedAt,java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()));
+        };
+        List<DocumentResponse> filtered=stream.sorted(comparator).toList();int safePage=Math.max(0,page),safeSize=Math.min(100,Math.max(1,taille));int from=Math.min(filtered.size(),safePage*safeSize),to=Math.min(filtered.size(),from+safeSize);
+        return DocumentSearchResponse.builder().items(filtered.subList(from,to)).page(safePage).taille(safeSize).total(filtered.size()).totalPages((int)Math.ceil((double)filtered.size()/safeSize)).build();
+    }
+
+    private boolean matchesFileType(DocumentResponse doc,String type){String mime=java.util.Optional.ofNullable(doc.getTypeMime()).orElse("").toLowerCase(java.util.Locale.ROOT);String name=java.util.Optional.ofNullable(doc.getNom()).orElse("").toLowerCase(java.util.Locale.ROOT);return switch(type.toUpperCase(java.util.Locale.ROOT)){case "PDF"->mime.contains("pdf")||name.endsWith(".pdf");case "IMAGE"->mime.startsWith("image/")||java.util.List.of(".png",".jpg",".jpeg",".gif",".webp",".bmp").stream().anyMatch(name::endsWith);case "OFFICE"->java.util.List.of(".doc",".docx",".xls",".xlsx",".ppt",".pptx").stream().anyMatch(name::endsWith);case "AUTRE"->!matchesFileType(doc,"PDF")&&!matchesFileType(doc,"IMAGE")&&!matchesFileType(doc,"OFFICE");default->true;};}
+
+    private List<DocumentResponse> demandAttachments(Utilisateur user,Long projectId){
+        List<DocumentResponse> out=new ArrayList<>();String role=java.util.Optional.ofNullable(user.getRole()).orElse("").toUpperCase(java.util.Locale.ROOT);
+        for(var piece:demandePieceJointeRepository.findAll()){
+            var demand=piece.getDemande();if(demand==null)continue;Long related=demand.getProjet()!=null?demand.getProjet().getId():demand.getProjetCree()!=null?demand.getProjetCree().getId():null;
+            if(projectId!=null&&!java.util.Objects.equals(projectId,related))continue;
+            if("CLIENT".equals(role)){if(demand.getClient()==null||!java.util.Objects.equals(user.getId(),demand.getClient().getId()))continue;}
+            else if("ENTREPRISE".equals(role)){
+                if(user.getEntreprise()==null||demand.getEntreprise()==null||!java.util.Objects.equals(user.getEntreprise().getId(),demand.getEntreprise().getId()))continue;
+                if("MANAGER".equalsIgnoreCase(user.getProfil())&&(!"EVOLUTION".equalsIgnoreCase(demand.getType())||demand.getProjet()==null||!demand.getProjet().hasManager(user.getId())))continue;
+                if(!"ADMIN".equalsIgnoreCase(user.getProfil())&&!"MANAGER".equalsIgnoreCase(user.getProfil()))continue;
+            }else continue;
+            String projectName=demand.getProjet()!=null?demand.getProjet().getNom():demand.getProjetCree()!=null?demand.getProjetCree().getNom():null;
+            Utilisateur author=piece.getUploadedBy();String authorName=((author.getPrenom()==null?"":author.getPrenom())+" "+(author.getNom()==null?"":author.getNom())).trim();
+            out.add(DocumentResponse.builder().id(-piece.getId()).projetId(related).projetNom(projectName).clientId(demand.getClient()!=null?demand.getClient().getId():null).nom(piece.getNomOriginal()).typeMime(piece.getTypeMime()).taille(piece.getTaille()).deposePar(author.getId()).deposeParNom(authorName).createdAt(piece.getCreatedAt()).origine("DEMANDE").resourceType("DEMANDE").demandeId(demand.getId()).pieceJointeId(piece.getId()).build());
+        }
+        return out;
     }
 
     @Transactional(readOnly = true)
@@ -197,6 +333,16 @@ public class DocumentService {
         Document doc = documentRepository.findById(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("Document introuvable."));
         requireDocumentAccess(currentUser, doc);
+
+        if (doc.getTache() != null) {
+            String taskStatus = doc.getTache().getStatut() == null ? "" : doc.getTache().getStatut().toUpperCase(Locale.ROOT);
+            if (Set.of("TERMINEE", "ANNULEE").contains(taskStatus)) {
+                throw new TaskFilesLockedException("Tâche terminée : rouvrez-la pour modifier ses fichiers");
+            }
+            if (isProjetCloture(doc.getProjet())) {
+                throw new TaskFilesLockedException("Projet clôturé : les fichiers de tâche sont verrouillés.");
+            }
+        }
 
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
             if (doc.getDeposePar() == null || !doc.getDeposePar().getId().equals(currentUser.getId())) {
@@ -259,6 +405,7 @@ public class DocumentService {
                 .id(d.getId())
                 .projetId(d.getProjet().getId())
                 .projetNom(d.getProjet().getNom())
+                .clientId(d.getProjet().getClient()!=null?d.getProjet().getClient().getId():null)
                 .voletId(d.getVolet() != null ? d.getVolet().getId() : null)
                 .tacheId(d.getTache() != null ? d.getTache().getId() : null)
                 .nom(d.getNom())
@@ -267,6 +414,9 @@ public class DocumentService {
                 .deposePar(d.getDeposePar().getId())
                 .deposeParNom(d.getDeposePar().getPrenom() + " " + d.getDeposePar().getNom())
                 .createdAt(d.getCreatedAt())
+                .sujetId(d.getSujetId())
+                .origine(d.getTache()!=null?"TACHE":"PROJET")
+                .resourceType("DOCUMENT")
                 .build();
     }
 }
