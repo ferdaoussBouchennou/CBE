@@ -14,6 +14,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     List<Document> findByProjetIdAndSupprimeOrderByCreatedAtDesc(Long projetId, Boolean supprime);
 
     List<Document> findByProjetIdAndVoletIdAndSupprime(Long projetId, Long voletId, Boolean supprime);
+    java.util.Optional<Document> findFirstByTacheIdAndCheminStockage(Long tacheId, String cheminStockage);
 
     @Query("""
             SELECT d FROM Document d

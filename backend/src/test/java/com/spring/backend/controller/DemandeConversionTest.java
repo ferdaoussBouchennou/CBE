@@ -7,6 +7,7 @@ import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.service.DemandeService;
 import com.spring.backend.service.JwtService;
+import com.spring.backend.service.DemandePieceJointeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,8 +24,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import org.mockito.ArgumentCaptor;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
  * Conversion d'une demande « nouveau projet » en projet (section 6) et
@@ -40,6 +44,8 @@ class DemandeConversionTest {
     private UtilisateurRepository utilisateurRepository;
     @Mock
     private JwtService jwtService;
+    @Mock
+    private DemandePieceJointeService demandePieceJointeService;
 
     private MockMvc mockMvc;
 
@@ -56,7 +62,7 @@ class DemandeConversionTest {
         lenient().when(utilisateurRepository.findByEmail("admin@cbe.ma")).thenReturn(Optional.of(admin));
 
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new DemandeController(demandeService, utilisateurRepository, jwtService))
+                        new DemandeController(demandeService, utilisateurRepository, jwtService, demandePieceJointeService))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
     }
@@ -116,6 +122,52 @@ class DemandeConversionTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"titre\":\"Refonte du portail client\"}"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void conversion_sans_partenaire_transmet_une_liste_vide() throws Exception {
+        when(demandeService.convertir(any(Utilisateur.class), eq(20L), any(DemandeConversionRequest.class)))
+                .thenReturn(DemandeResponse.builder().id(20L).build());
+        mockMvc.perform(post("/api/demandes/20/convertir").header("Authorization", "Bearer token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"managerId\":5,\"partenaireIds\":[]}"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<DemandeConversionRequest> request = ArgumentCaptor.forClass(DemandeConversionRequest.class);
+        verify(demandeService).convertir(any(Utilisateur.class), eq(20L), request.capture());
+        org.junit.jupiter.api.Assertions.assertTrue(request.getValue().getPartenaireIds().isEmpty());
+    }
+
+    @Test
+    void conversion_transmet_deux_partenaires() throws Exception {
+        when(demandeService.convertir(any(Utilisateur.class), eq(21L), any(DemandeConversionRequest.class)))
+                .thenReturn(DemandeResponse.builder().id(21L).build());
+        mockMvc.perform(post("/api/demandes/21/convertir").header("Authorization", "Bearer token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"managerId\":5,\"partenaireIds\":[8,9]}"))
+                .andExpect(status().isOk());
+        ArgumentCaptor<DemandeConversionRequest> request = ArgumentCaptor.forClass(DemandeConversionRequest.class);
+        verify(demandeService).convertir(any(Utilisateur.class), eq(21L), request.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(8L, 9L), request.getValue().getPartenaireIds());
+    }
+
+    @Test
+    void partenaire_d_une_autre_entreprise_renvoie_400() throws Exception {
+        when(demandeService.convertir(any(Utilisateur.class), eq(22L), any(DemandeConversionRequest.class)))
+                .thenThrow(new IllegalArgumentException("Partenaire introuvable ou rattaché à une autre entreprise."));
+        mockMvc.perform(post("/api/demandes/22/convertir").header("Authorization", "Bearer token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"managerId\":5,\"partenaireIds\":[99]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void une_erreur_inattendue_de_conversion_remonte_un_detail_exploitable() throws Exception {
+        when(demandeService.convertir(any(Utilisateur.class), eq(14L), any(DemandeConversionRequest.class)))
+                .thenThrow(new RuntimeException("Échec de contrainte FK projet_manager"));
+
+        mockMvc.perform(post("/api/demandes/14/convertir")
+                        .header("Authorization", "Bearer token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"managerId\":5}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("projet_manager")));
     }
 
     @Test

@@ -22,4 +22,10 @@ public class DocumentResponse {
     private Long deposePar;
     private String deposeParNom;
     private LocalDateTime createdAt;
+    private Long sujetId;
+    private String origine;
+    private String resourceType;
+    private Long demandeId;
+    private Long pieceJointeId;
+    private Long clientId;
 }

@@ -2,9 +2,14 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import TaskAttachments from '../../components/ui/TaskAttachments';
+import MeetingForm from '../../components/MeetingForm';
+import DocumentFilters from '../../components/ui/DocumentFilters';
+import { FileDropzone } from '../../components/ui';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
 import { getMeetingEndDate, isMeetingPlanned, parseMeetingDate } from '../../utils/meetings';
+import { getAllowedWorkflowActions } from '../../utils/workflowActions';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import './ProjectDetail.css';
@@ -141,7 +146,10 @@ export default function ProjectDetailPage({
     }
     return isEntreprise; // défaut
   }
-  const defaultTab = isClient ? 'volet-client' : (isPartenaire ? 'volet-partenaire' : 'overview');
+  const initialPartnerVoletId = initialProject?.volets?.find((volet) => volet.type === 'PARTENAIRE')?.id;
+  const defaultTab = isClient ? 'volet-client' : (isPartenaire
+    ? (initialPartnerVoletId ? `volet-partenaire-${initialPartnerVoletId}` : 'volet-partenaire')
+    : 'overview');
 
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
@@ -161,7 +169,6 @@ export default function ProjectDetailPage({
   const [isSujetModalOpen, setIsSujetModalOpen] = useState(false);
   const [newSujetNom, setNewSujetNom] = useState('');
   const [newSujetDescription, setNewSujetDescription] = useState('');
-  const [newSujetConditions, setNewSujetConditions] = useState('');
   const [newSujetRole, setNewSujetRole] = useState('CLIENT');
   const [isSubmittingSujet, setIsSubmittingSujet] = useState(false);
   const [isUpdatingProjectStatus, setIsUpdatingProjectStatus] = useState(false);
@@ -221,6 +228,10 @@ export default function ProjectDetailPage({
   // Documents state
   const [documents, setDocuments] = useState([]);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [documentTotal,setDocumentTotal]=useState(0);
+  const [documentError,setDocumentError]=useState('');
+  const [documentPreview,setDocumentPreview]=useState(null);
+  const [documentFilters,setDocumentFilters]=useState({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0});
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
   const [selectedDocFile, setSelectedDocFile] = useState(null);
   const [docVoletId, setDocVoletId] = useState('');
@@ -236,6 +247,8 @@ export default function ProjectDetailPage({
   const [taskFilter, setTaskFilter] = useState('TOUTES');
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
+  const [taskAttachmentError, setTaskAttachmentError] = useState('');
+  const [pendingTaskAttachment, setPendingTaskAttachment] = useState(null);
   const [taskTransition, setTaskTransition] = useState(null);
   const [taskTransitionReason, setTaskTransitionReason] = useState('');
   const [taskTransitionError, setTaskTransitionError] = useState('');
@@ -289,14 +302,20 @@ export default function ProjectDetailPage({
     if (!effectiveProjectId) return;
     try {
       setLoadingDocuments(true);
-      const res = await api.get(`/documents/projet/${effectiveProjectId}`);
-      setDocuments(res.data || []);
+      setDocumentError('');
+      const params={...documentFilters,projetId:effectiveProjectId,page:documentFilters.page,taille:20};delete params.size;
+      if(documentFilters.size==='LT1')params.tailleMax=1024*1024-1;
+      if(documentFilters.size==='1_5'){params.tailleMin=1024*1024;params.tailleMax=5*1024*1024;}
+      if(documentFilters.size==='GT5')params.tailleMin=5*1024*1024+1;
+      Object.keys(params).forEach(key=>{if(params[key]===''||params[key]==null)delete params[key]});
+      const res = await api.get('/documents',{params});
+      setDocuments(Array.isArray(res.data?.items)?res.data.items:[]);setDocumentTotal(Number(res.data?.total)||0);
     } catch (err) {
-      console.error('Erreur chargement documents:', err);
+      setDocumentError(err.response?.data?.error||'Impossible de charger les documents.');
     } finally {
       setLoadingDocuments(false);
     }
-  }, [effectiveProjectId]);
+  }, [effectiveProjectId,documentFilters]);
 
   const fetchHistory = useCallback(async () => {
     if (!effectiveProjectId) return;
@@ -373,22 +392,28 @@ export default function ProjectDetailPage({
     if (!voletId || !taskForm.titre.trim()) return;
     try {
       setIsSubmittingTask(true);
-      await api.post(`/projects/${effectiveProjectId}/volets/${voletId}/tasks`, {
+      setTaskAttachmentError('');
+      if (pendingTaskAttachment) {
+        const retry = new FormData(); retry.append('file', pendingTaskAttachment.file);
+        await api.post(`/taches/${pendingTaskAttachment.taskId}/pieces-jointes`, retry, { headers: { 'Content-Type': 'multipart/form-data' } });
+        setPendingTaskAttachment(null); setIsTaskModalOpen(false); resetTaskForm(); fetchTasks(); fetchDocuments(); return;
+      }
+      const created = await api.post(`/projects/${effectiveProjectId}/volets/${voletId}/tasks`, {
         titre: taskForm.titre.trim(),
         description: taskForm.description ? taskForm.description.trim() : null,
         dateEcheance: taskForm.dateEcheance || null,
         priorite: taskForm.priorite,
         statut: 'A_FAIRE'
       });
-      // Pièce jointe optionnelle rattachée au volet sélectionné
       if (taskForm.file) {
         const form = new FormData();
         form.append('file', taskForm.file);
-        form.append('projetId', effectiveProjectId);
-        form.append('voletId', voletId);
-        await api.post('/documents/upload', form, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
+        try { await api.post(`/taches/${created.data.id}/pieces-jointes`, form, { headers: { 'Content-Type': 'multipart/form-data' } }); }
+        catch (uploadError) {
+          setPendingTaskAttachment({ taskId: created.data.id, file: taskForm.file });
+          setTaskAttachmentError(uploadError.response?.data?.error || "La tâche a été créée, mais le fichier n'a pas pu être joint. Vous pouvez réessayer.");
+          fetchTasks(); return;
+        }
       }
       setIsTaskModalOpen(false);
       resetTaskForm();
@@ -631,7 +656,9 @@ export default function ProjectDetailPage({
 
   const handleDownloadDoc = async (doc) => {
     try {
-      const res = await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
+      const res = doc.resourceType==='DEMANDE'
+        ? await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'})
+        : await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
@@ -643,6 +670,9 @@ export default function ProjectDetailPage({
       alert('Erreur lors du téléchargement.');
     }
   };
+
+  const previewDocument=async(doc)=>{try{const response=doc.resourceType==='DEMANDE'?await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'}):await api.get(`/documents/${doc.id}/download`,{responseType:'blob'});setDocumentPreview({url:URL.createObjectURL(response.data),type:doc.typeMime,name:doc.nom})}catch{setDocumentError('Aperçu indisponible.')}};
+  const closePreview=()=>{if(documentPreview?.url)URL.revokeObjectURL(documentPreview.url);setDocumentPreview(null)};
 
   const handleDeleteDoc = async (docId) => {
     if (!window.confirm('Voulez-vous supprimer ce document ?')) return;
@@ -799,8 +829,7 @@ export default function ProjectDetailPage({
       setIsSubmittingSujet(true);
       const payload = { nom: newSujetNom.trim(), description: newSujetDescription.trim(), roleAutorise: newSujetRole,
         ordre: Number(newSujetOrder) || selectedSujet?.ordre || voletSteps.length + 1,
-        actionsPossibles: selectedSujet?.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR',
-        conditionsPassage: newSujetConditions };
+        actionsPossibles: selectedSujet?.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR' };
       const created = editingWorkflowStepId
         ? await api.put(`/workflow-modeles/volets/${activeVolet.id}/steps/${editingWorkflowStepId}`, payload)
         : await api.post(`/projects/${project.id}/volets/${activeVolet.id}/sujets`, payload);
@@ -821,7 +850,6 @@ export default function ProjectDetailPage({
     setEditingWorkflowStepId(step.id);
     setNewSujetNom(step.nom || '');
     setNewSujetDescription(step.description || '');
-    setNewSujetConditions(step.conditionsPassage || '');
     setNewSujetRole(step.roleAutorise || 'ENTREPRISE');
     setNewSujetOrder(String(step.ordre || 1));
     setIsSujetModalOpen(true);
@@ -900,6 +928,8 @@ export default function ProjectDetailPage({
     if (!isEntreprise && selectedStepStatus !== 'EN_ATTENTE_VALIDATION') return false;
     const r = (selectedSujet.roleAutorise || '').toUpperCase();
     const v = (selectedSujet.validateur || '').toUpperCase();
+    const actions = getAllowedWorkflowActions(selectedSujet);
+    if (!actions.has('APPROUVER') && !actions.has('REJETER') && !actions.has('DEMANDER_MODIFICATION')) return false;
     const isDouble = r.includes('DOUBLE') || v.includes('DOUBLE');
 
     if (isDouble) {
@@ -918,6 +948,12 @@ export default function ProjectDetailPage({
     }
     return false;
   }, [selectedSujet, selectedIsClosed, isProjectLocked, isEntreprise, isClient, isPartenaire, activeVolet]);
+
+  const selectedAllowedActions = getAllowedWorkflowActions(selectedSujet);
+  const validationRecipient = (selectedSujet?.roleAutorise || '').toUpperCase().includes('PARTENAIRE')
+    || activeVolet?.type === 'PARTENAIRE'
+    ? 'partenaire'
+    : 'client';
 
   useEffect(() => {
     if (!isAdminUser || !project?.id) return;
@@ -1239,7 +1275,6 @@ export default function ProjectDetailPage({
                       setEditingWorkflowStepId(null);
                       setNewSujetOrder(String(voletSteps.length + 1));
                       setNewSujetDescription('');
-                      setNewSujetConditions('');
                       setNewSujetRole(activeVolet.type === 'PARTENAIRE' ? 'PARTENAIRE' : 'CLIENT');
                       setIsSujetModalOpen(true);
                     }}
@@ -1478,7 +1513,7 @@ export default function ProjectDetailPage({
                         <div className="prj-readonly-item" style={{ gridColumn: 'span 2' }}>
                           <label>Motif formel du refus / renvoi</label>
                           <div className="prj-readonly-val prj-motif-box">
-                            {selectedSujet.decisionCommentaire || selectedSujet.conditionsPassage || 'Aucun motif renseigné.'}
+                            {selectedSujet.decisionCommentaire || 'Aucun motif renseigné.'}
                           </div>
                         </div>
                       </div>
@@ -1505,12 +1540,12 @@ export default function ProjectDetailPage({
                         </div>
                       </div>
 
-                      {/* Motif de réouverture précédente s'il y a lieu */}
+                      {/* Contexte généré automatiquement lors d'une réouverture */}
                       {selectedSujet.conditionsPassage && (
                         <div className="prj-state-context-box">
                           <div className="prj-state-context-header">
                             <Icon name="file" size={13} />
-                            <strong>Contexte et motif de réouverture</strong>
+                            <strong>Contexte enregistré (informatif)</strong>
                           </div>
                           <span>{selectedSujet.conditionsPassage}</span>
                         </div>
@@ -1594,7 +1629,12 @@ export default function ProjectDetailPage({
                       {isEntreprise && selectedStatut === 'EN_COURS' && !isProjectLocked
                         && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) && (
                         <div style={{ marginTop: 16 }}>
-                          <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', 'Étape soumise à validation.')}>Soumettre à validation</button>
+                          <p style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b' }}>
+                            L’étape sera transmise au {validationRecipient}. Il pourra l’approuver ou demander une correction selon les décisions autorisées.
+                          </p>
+                          <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', `Étape envoyée au ${validationRecipient} pour validation.`)}>
+                            Envoyer au {validationRecipient} pour validation
+                          </button>
                         </div>
                       )}
                       {isProjectLocked ? (
@@ -1603,7 +1643,7 @@ export default function ProjectDetailPage({
                         </div>
                       ) : canUserValidateSelectedStep ? (
                         <div className="prj-dual-action-buttons-container">
-                          <button
+                          {selectedAllowedActions.has('APPROUVER') && <button
                             type="button"
                             className="prj-big-btn-validate"
                             onClick={() => handleOpenDecision(selectedSujet, 'APPROUVER')}
@@ -1623,15 +1663,21 @@ export default function ProjectDetailPage({
                                   : 'Approuver formellement et débloquer l’étape suivante'}
                               </span>
                             </div>
-                          </button>
+                          </button>}
 
-                          {(selectedSujet.actionsPossibles || '').toUpperCase().includes('REJETER') && (
-                            <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, (selectedSujet.actionsPossibles || '').toUpperCase().includes('DEMANDER_MODIFICATION') ? 'DEMANDER_MODIFICATION' : 'REFUSER')}>
+                          {selectedAllowedActions.has('REJETER') && (
+                            <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, 'REFUSER')}>
                               <div className="prj-big-btn-icon-wrap return"><Icon name="xCircle" size={20} /></div>
-                              <div className="prj-big-btn-text"><strong>Rejeter / demander une modification</strong><span>Un motif sera demandé et l’étape reviendra à l’entreprise.</span></div>
+                              <div className="prj-big-btn-text"><strong>Rejeter</strong><span>Un motif sera demandé et l’étape reviendra à l’entreprise.</span></div>
                             </button>
                           )}
-                          {(selectedSujet.actionsPossibles || '').toUpperCase().includes('REJETER') && (
+                          {selectedAllowedActions.has('DEMANDER_MODIFICATION') && (
+                            <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, 'DEMANDER_MODIFICATION')}>
+                              <div className="prj-big-btn-icon-wrap return"><Icon name="refresh" size={20} /></div>
+                              <div className="prj-big-btn-text"><strong>Demander une modification</strong><span>Précisez les corrections attendues pour l’entreprise.</span></div>
+                            </button>
+                          )}
+                          {selectedAllowedActions.has('REJETER') && (
                             <button type="button" className="prj-big-btn-return" onClick={() => handleOpenDecision(selectedSujet, 'RENVOYER')}>
                               <div className="prj-big-btn-icon-wrap return"><Icon name="cornerUpLeft" size={20} /></div>
                               <div className="prj-big-btn-text"><strong>Renvoyer à une étape antérieure</strong><span>Créer une nouvelle occurrence de correction dans la chronologie.</span></div>
@@ -1665,11 +1711,18 @@ export default function ProjectDetailPage({
                                 </span>
                               )
                             ) : (
-                              <span>
-                                Cette étape est en attente d'approbation par : <strong>{
-                                  (selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise')
-                                }</strong>. Vous serez notifié dès la prise de décision.
-                              </span>
+                              isEntreprise && selectedStatut === 'EN_COURS'
+                                && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) ? (
+                                  <span>
+                                    Cette étape est attribuée au <strong>{(selectedSujet.validateur || selectedSujet.roleAutorise || 'Client').toLowerCase()}</strong>, mais ne lui a pas encore été envoyée. Cliquez sur « Soumettre à validation » ; les boutons apparaîtront ensuite dans son espace.
+                                  </span>
+                                ) : (
+                                  <span>
+                                    Cette étape est en attente d'approbation par : <strong>{
+                                      (selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise')
+                                    }</strong>. Vous serez notifié dès la prise de décision.
+                                  </span>
+                                )
                             )}
                           </div>
                         </div>
@@ -1997,6 +2050,7 @@ export default function ProjectDetailPage({
                               {t.description}
                             </div>
                           )}
+                          <TaskAttachments taskId={t.id} userId={currentUser?.id} canUpload={!isProjectFrozen} taskStatus={t.statut} projectClosed={isProjectFrozen} onChange={fetchDocuments} />
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2007,12 +2061,12 @@ export default function ProjectDetailPage({
                             <option value="A_FAIRE">À faire</option><option value="EN_COURS">En cours</option><option value="TERMINEE">Terminée</option>
                           </select>
                         ) : <span className="prj-task-updated-note">Statut mis à jour par le responsable · {t.updatedAt ? formatFilDate(t.updatedAt) : 'date inconnue'}</span>}
-                        {userProfil === 'MANAGER' && t.statut !== 'ANNULEE' && (
+                        {userProfil === 'MANAGER' && !isProjectFrozen && (
                           <button type="button" className="prj-task-transition-btn" onClick={() => {
-                            setTaskTransition({ id: t.id, statut: t.statut === 'TERMINEE' ? 'EN_COURS' : 'ANNULEE' });
+                            setTaskTransition({ id: t.id, statut: t.statut === 'TERMINEE' || t.statut === 'ANNULEE' ? 'EN_COURS' : 'ANNULEE' });
                             setTaskTransitionReason('');
                             setTaskTransitionError('');
-                          }}>{t.statut === 'TERMINEE' ? 'Rouvrir' : 'Annuler la tâche'}</button>
+                          }}>{t.statut === 'TERMINEE' || t.statut === 'ANNULEE' ? 'Rouvrir' : 'Annuler la tâche'}</button>
                         )}
                       </div>
                     </div>
@@ -2062,6 +2116,7 @@ export default function ProjectDetailPage({
               isParticipant={isPartenaire}
               title={messagesVolet.type === 'PARTENAIRE' ? 'Fil du volet partenaire' : 'Fil du volet client'}
               subtitle="Communication asynchrone"
+              onOpenDocuments={() => setActiveTab('documents')}
             />
           ) : (
             <div className="prj-empty-list">Aucun volet disponible pour ce projet.</div>
@@ -2418,64 +2473,16 @@ export default function ProjectDetailPage({
               <span>Déposer un document</span>
             </button>
           </div>
-          {loadingDocuments ? (
-            <div className="prj-empty-list">Chargement des documents...</div>
-          ) : documents.length > 0 ? (
-            <table className="prj-table">
-              <thead>
-                <tr>
-                  <th>Nom du fichier</th>
-                  <th>Volet</th>
-                  <th>Déposé par</th>
-                  <th>Date d'ajout</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {documents.map((doc) => {
-                  const dateStr = doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : 'N/D';
-                  return (
-                    <tr key={doc.id}>
-                      <td style={{ fontWeight: 600 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          <Icon name="file" size={15} />
-                          {doc.nom}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ fontSize: '12px', color: '#64748b' }}>
-                          {doc.voletId ? `Volet #${doc.voletId}` : 'Global projet'}
-                        </span>
-                      </td>
-                      <td>{doc.deposeParNom || 'Utilisateur'}</td>
-                      <td>{dateStr}</td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="prj-btn-outline"
-                          style={{ fontSize: '12px', padding: '4px 10px', marginRight: '6px' }}
-                          onClick={() => handleDownloadDoc(doc)}
-                        >
-                          Télécharger
-                        </button>
-                        <button
-                          type="button"
-                          className="prj-btn-outline"
-                          style={{ fontSize: '12px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
-                          onClick={() => handleDeleteDoc(doc.id)}
-                          title="Supprimer le document"
-                        ><Icon name="close" size={13} /></button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          ) : (
-            <div className="prj-empty-list">
-              Zone de dépôt sécurisée. Aucun document n'a été déposé pour ce projet pour le moment.
-            </div>
-          )}
+          <DocumentFilters filters={documentFilters} onChange={setDocumentFilters} onReset={()=>setDocumentFilters({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0})} projects={[project]} tasks={tasks} steps={[...new Set(documents.map(d=>d.sujetId).filter(Boolean))].map(id=>({id,nom:`Étape ${id}`}))} clients={project?.clientId?[{id:project.clientId,nom:project.clientNom||'Client'}]:[]} showClient showTask={false} />
+          <div className="prj-doc-result-count">{documentTotal} résultat{documentTotal>1?'s':''}</div>
+          {documentError&&<div className="prj-task-status-error" role="alert">{documentError}<button type="button" onClick={fetchDocuments}>Réessayer</button></div>}
+          {loadingDocuments?<div className="ui-skeleton prj-doc-skeleton"/>:documents.length>0?<>
+            <div className="prj-doc-table-wrap"><table className="prj-table"><thead><tr>{['Nom','Projet','Origine','Déposé par','Date','Taille','Actions'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{documents.map(doc=><tr key={`${doc.resourceType||'DOC'}-${doc.id}`}>
+              <td><span className="prj-doc-table-name"><Icon name="file" size={15}/>{doc.nom}</span></td><td>{doc.projetNom||project?.nom}</td><td><span className="ui-badge">{doc.origine==='DEMANDE'?'Demande':doc.origine==='TACHE'?'Tâche':'Projet'}</span></td><td>{doc.deposeParNom||'Utilisateur'}</td><td>{doc.createdAt?new Date(doc.createdAt).toLocaleDateString('fr-FR'):'—'}</td><td>{doc.taille?`${Math.max(1,Math.round(doc.taille/1024))} Ko`:'—'}</td><td><div className="prj-doc-actions"><button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={()=>handleDownloadDoc(doc)}>Télécharger</button><button type="button" className="ui-button ui-button--ghost ui-button--sm" disabled={!/pdf|image/i.test(doc.typeMime||'')} onClick={()=>previewDocument(doc)}>Aperçu</button>{doc.resourceType!=='DEMANDE'&&!(doc.tacheId&&tasks.some(t=>String(t.id)===String(doc.tacheId)&&['TERMINEE','ANNULEE'].includes(String(t.statut).toUpperCase())))&&!isProjectFrozen&&<button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={()=>handleDeleteDoc(doc.id)}>Supprimer</button>}</div></td>
+            </tr>)}</tbody></table></div>
+            <div className="prj-doc-pagination"><button type="button" className="ui-button ui-button--secondary ui-button--sm" disabled={documentFilters.page<=0} onClick={()=>setDocumentFilters(p=>({...p,page:p.page-1}))}>Précédent</button><span>Page {documentFilters.page+1} · {documentTotal} résultats</span><button type="button" className="ui-button ui-button--secondary ui-button--sm" disabled={(documentFilters.page+1)*20>=documentTotal} onClick={()=>setDocumentFilters(p=>({...p,page:p.page+1}))}>Suivant</button></div>
+          </>:<div className="ui-empty"><h3>Aucun document pour ces filtres</h3><p>Réinitialisez ou ajustez les critères pour afficher les documents.</p></div>}
+          {documentPreview&&<div className="ui-modal-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closePreview()}}><section className="ui-modal" role="dialog" aria-modal="true"><header className="ui-modal-head"><h2>{documentPreview.name}</h2></header><div className="ui-modal-body">{/image/i.test(documentPreview.type||'')?<img className="client-doc-preview-image" src={documentPreview.url} alt={documentPreview.name}/>:<iframe className="client-doc-preview-frame" src={documentPreview.url} title={documentPreview.name}/>}</div><footer className="ui-modal-foot"><button type="button" className="ui-button ui-button--secondary" onClick={closePreview}>Fermer</button></footer></section></div>}
         </div>
       )}
 
@@ -2517,402 +2524,14 @@ export default function ProjectDetailPage({
         </div>
       )}
 
-      {/* ── Modal: Planifier / Modifier une réunion ─────────────────────── */}
-      {isMeetingModalOpen && (
-        <div className="prj-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
-          <div className="prj-detail-modal-card prj-meeting-modal" style={{ maxWidth: '620px' }} onClick={(e) => e.stopPropagation()}>
-            <div className="prj-detail-modal-header">
-              <h3>{editingMeetingId ? 'Modifier la réunion' : 'Planifier une réunion sur ce projet'}</h3>
-              <button
-                type="button"
-                className="prj-detail-modal-close-btn"
-                onClick={() => setIsMeetingModalOpen(false)}
-              ><Icon name="close" size={13} /></button>
-            </div>
-            <form onSubmit={handleSaveMeeting}>
-              <div className="prj-detail-modal-body-pad">
-                {/* 1. Choix du volet (Client ou Partenaire concerné) */}
-                <div>
-                  <label>Volet concerné *</label>
-                  <select
-                    value={newMeetingData.voletId}
-                    onChange={(e) => {
-                      const vId = e.target.value;
-                      setNewMeetingData({
-                        ...newMeetingData,
-                        voletId: vId,
-                        participantIds: [] // Réinitialiser les participants pour respecter la règle de non-mélange
-                      });
-                    }}
-                    required
-                  >
-                    <option value="">-- Sélectionner le volet concerné --</option>
-                    {project.volets?.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.type === 'CLIENT' ? 'Volet Client' : `Volet Partenaire : ${v.partenaireNom || v.partenaireId}`}
-                      </option>
-                    ))}
-                  </select>
-                  <span style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', display: 'block' }}>
-                    Une réunion est planifiée dans un seul volet précis (soit le client, soit un seul partenaire).
-                  </span>
-                </div>
+            {isMeetingModalOpen && <MeetingForm
+        mode="project" project={project} data={newMeetingData}
+        onChange={setNewMeetingData} onSubmit={handleSaveMeeting}
+        onCancel={() => { setIsMeetingModalOpen(false); setEditingMeetingId(null); }}
+        loading={isSubmittingMeeting} editing={Boolean(editingMeetingId)}
+        ongoing={isMeetingOngoing} warning={dateTimeWarning}
+      />}
 
-                {/* 2. Titre */}
-                <div>
-                  <label>Intitulé de la réunion *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ex: Cadrage technique initial"
-                    value={newMeetingData.titre}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, titre: e.target.value })}
-                  />
-                </div>
-
-                {/* 3. Dates et Heures avec interdiction du passé */}
-                <div>
-                  {isMeetingOngoing && (
-                    <div style={{
-                      marginBottom: '12px',
-                      padding: '8px 12px',
-                      background: '#fffbeb',
-                      border: '1px solid #fef3c7',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      color: '#b45309',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}>
-                      <Icon name="alertCircle" size={14} />
-                      <span>
-                        <strong>Réunion en cours :</strong> la date et l'heure de début ne sont plus modifiables. Vous pouvez toutefois ajuster l'horaire de fin.
-                      </span>
-                    </div>
-                  )}
-
-                  {dateTimeWarning && (
-                    <div style={{
-                      marginBottom: '12px',
-                      padding: '8px 12px',
-                      background: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      color: '#1d4ed8'
-                    }}>
-                      {dateTimeWarning}
-                    </div>
-                  )}
-
-                  <div className="prj-meeting-date-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
-                    {/* Début */}
-                    <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                      <label style={{ fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                        Début de la réunion *
-                      </label>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div>
-                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Date *</span>
-                          <input
-                            type="date"
-                            required
-                            disabled={isMeetingOngoing}
-                            min={getLocalTodayYmd()}
-                            value={newMeetingData.startDate}
-                            onChange={(e) => {
-                              const newDate = e.target.value;
-                              let nextTime = newMeetingData.startTime;
-                              let warning = '';
-
-                              if (newDate && isSlotPast(nextTime, newDate)) {
-                                nextTime = '';
-                                warning = "L'heure sélectionnée étant déjà passée pour aujourd'hui, elle a été réinitialisée. Veuillez en choisir une autre.";
-                              }
-
-                              let nextEndDate = newMeetingData.endDate;
-                              let nextEndTime = newMeetingData.endTime;
-                              if (nextEndDate && nextEndDate < newDate) {
-                                nextEndDate = newDate;
-                                if (nextEndTime && isEndSlotDisabled(nextEndTime, newDate, nextEndDate, nextTime)) {
-                                  nextEndTime = '';
-                                  warning = "L'horaire de fin a été réinitialisé car il était antérieur au nouveau début.";
-                                }
-                              }
-
-                              setDateTimeWarning(warning);
-                              setNewMeetingData({
-                                ...newMeetingData,
-                                startDate: newDate,
-                                startTime: nextTime,
-                                endDate: nextEndDate,
-                                endTime: nextEndTime
-                              });
-                            }}
-                          />
-                        </div>
-
-                        <div>
-                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Heure *</span>
-                          <select
-                            required
-                            disabled={isMeetingOngoing}
-                            value={newMeetingData.startTime}
-                            onChange={(e) => {
-                              const newTime = e.target.value;
-                              let warning = '';
-                              let nextEndDate = newMeetingData.endDate;
-                              let nextEndTime = newMeetingData.endTime;
-
-                              if (nextEndDate === newMeetingData.startDate && nextEndTime && nextEndTime <= newTime) {
-                                nextEndTime = '';
-                                warning = "L'heure de fin a été réinitialisée car elle était antérieure ou égale à la nouvelle heure de début.";
-                              }
-
-                              setDateTimeWarning(warning);
-                              setNewMeetingData({
-                                ...newMeetingData,
-                                startTime: newTime,
-                                endTime: nextEndTime
-                              });
-                            }}
-                          >
-                            <option value="">-- Choisir une heure --</option>
-                            {TIME_SLOTS.map((slot) => {
-                              const isPast = isSlotPast(slot, newMeetingData.startDate);
-                              return (
-                                <option key={slot} value={slot} disabled={isPast}>
-                                  {slot} {isPast ? '(passé)' : ''}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Fin (optionnelle) */}
-                    <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                      <label style={{ fontWeight: 700, color: '#0f172a', marginBottom: '8px' }}>
-                        Fin de la réunion (optionnelle)
-                      </label>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div>
-                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Date de fin</span>
-                          <input
-                            type="date"
-                            min={newMeetingData.startDate || getLocalTodayYmd()}
-                            value={newMeetingData.endDate}
-                            onChange={(e) => {
-                              const newEndDate = e.target.value;
-                              let nextEndTime = newMeetingData.endTime;
-                              let warning = '';
-
-                              if (newEndDate === newMeetingData.startDate && nextEndTime && nextEndTime <= newMeetingData.startTime) {
-                                nextEndTime = '';
-                                warning = "L'heure de fin a été réinitialisée car elle doit être postérieure à l'heure de début.";
-                              }
-
-                              setDateTimeWarning(warning);
-                              setNewMeetingData({
-                                ...newMeetingData,
-                                endDate: newEndDate,
-                                endTime: nextEndTime
-                              });
-                            }}
-                          />
-                        </div>
-
-                        <div>
-                          <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Heure de fin</span>
-                          <select
-                            value={newMeetingData.endTime}
-                            onChange={(e) => {
-                              setDateTimeWarning('');
-                              setNewMeetingData({ ...newMeetingData, endTime: e.target.value });
-                            }}
-                          >
-                            <option value="">-- Par défaut (+1 heure) --</option>
-                            {TIME_SLOTS.map((slot) => {
-                              const isBefore = isEndSlotDisabled(
-                                slot,
-                                newMeetingData.startDate,
-                                newMeetingData.endDate,
-                                newMeetingData.startTime
-                              );
-                              return (
-                                <option key={slot} value={slot} disabled={isBefore}>
-                                  {slot} {isBefore ? '(non disponible)' : ''}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </div>
-                      </div>
-                      <span style={{ fontSize: '11px', color: '#64748b', marginTop: '6px', display: 'block' }}>
-                        Si non renseignée, la durée par défaut est d'1 heure.
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4. Type : EN LIGNE ou PRÉSENTIEL */}
-                <div>
-                  <label>Format de la réunion *</label>
-                  <div style={{ display: 'flex', gap: '16px', marginTop: '4px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
-                      <input
-                        type="radio"
-                        name="meetingType"
-                        value="EN_LIGNE"
-                        checked={newMeetingData.type === 'EN_LIGNE'}
-                        onChange={() => {
-                          setNewMeetingData({
-                            ...newMeetingData,
-                            type: 'EN_LIGNE',
-                            // Vider les champs présentiels au changement de type
-                            lieuNom: '',
-                            lieuAdresse: '',
-                            lieuVille: '',
-                            lieuComplement: ''
-                          });
-                        }}
-                      />
-                      <span>En ligne (Visio)</span>
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: 600 }}>
-                      <input
-                        type="radio"
-                        name="meetingType"
-                        value="PRESENTIEL"
-                        checked={newMeetingData.type === 'PRESENTIEL'}
-                        onChange={() => {
-                          setNewMeetingData({
-                            ...newMeetingData,
-                            type: 'PRESENTIEL',
-                            // Vider le lien visio au changement de type
-                            lienVisio: ''
-                          });
-                        }}
-                      />
-                      <span>Présentiel</span>
-                    </label>
-                  </div>
-                </div>
-
-                {/* 5. Champs conditionnels selon le type */}
-                {newMeetingData.type === 'EN_LIGNE' ? (
-                  <div>
-                    <label>Lien de visioconférence (Meet, Teams, Zoom...) *</label>
-                    <input
-                      type="url"
-                      required
-                      placeholder="https://meet.google.com/... ou https://teams.microsoft.com/..."
-                      value={newMeetingData.lienVisio}
-                      onChange={(e) => setNewMeetingData({ ...newMeetingData, lienVisio: e.target.value })}
-                    />
-                  </div>
-                ) : (
-                  <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>Informations du lieu (Présentiel)</span>
-                    <div>
-                      <label>Nom du lieu ou de la salle *</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Ex: Siège CBE - Salle Horizon (2e étage)"
-                        value={newMeetingData.lieuNom}
-                        onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuNom: e.target.value })}
-                      />
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '10px' }}>
-                      <div>
-                        <label>Adresse *</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: 12 Boulevard de la Liberté"
-                          value={newMeetingData.lieuAdresse}
-                          onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuAdresse: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label>Ville *</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Casablanca"
-                          value={newMeetingData.lieuVille}
-                          onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuVille: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label>Complément d'accès (optionnel)</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: Bâtiment B, interphone CBE, parking visiteur disponible"
-                        value={newMeetingData.lieuComplement}
-                        onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuComplement: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* 6. Délai du rappel automatique */}
-                <div>
-                  <label>Rappel automatique</label>
-                  <select
-                    value={newMeetingData.rappelMinutes}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, rappelMinutes: Number(e.target.value) })}
-                  >
-                    <option value={15}>15 minutes avant le début</option>
-                    <option value={30}>30 minutes avant le début</option>
-                    <option value={60}>1 heure avant le début (recommandé)</option>
-                    <option value={120}>2 heures avant le début</option>
-                    <option value={1440}>24 heures avant le début</option>
-                  </select>
-                  <span style={{ fontSize: '11px', color: '#64748b' }}>
-                    Chaque participant (sauf ceux ayant refusé) recevra un rappel unique par email et par notification.
-                  </span>
-                </div>
-
-                {/* 7. Ordre du jour */}
-                <div>
-                  <label>Ordre du jour / Précisions (optionnel)</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Points abordés et ordre du jour..."
-                    value={newMeetingData.description}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, description: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="prj-detail-modal-footer">
-                <button
-                  type="button"
-                  className="prj-btn-outline"
-                  onClick={() => {
-                    setIsMeetingModalOpen(false);
-                    setEditingMeetingId(null);
-                  }}
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="prj-btn-primary-action"
-                  disabled={isSubmittingMeeting}
-                >
-                  {isSubmittingMeeting ? 'Enregistrement...' : (editingMeetingId ? 'Mettre à jour la réunion' : 'Planifier la réunion')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {cancellingMeetingId && (
         <div className="prj-modal-backdrop" onClick={() => setCancellingMeetingId(null)}>
@@ -2951,6 +2570,7 @@ export default function ProjectDetailPage({
             </div>
             <form onSubmit={handleCreateTask}>
               <div className="prj-detail-modal-body-pad">
+                {taskAttachmentError && <div className="prj-task-status-error" role="alert">{taskAttachmentError}</div>}
                 <div>
                   <label>Destinataire *</label>
                   <select
@@ -3026,13 +2646,7 @@ export default function ProjectDetailPage({
                   />
                 </div>
 
-                <div>
-                  <label>Pièce jointe (optionnelle, rattachée au volet)</label>
-                  <input
-                    type="file"
-                    onChange={(e) => setTaskForm({ ...taskForm, file: e.target.files?.[0] || null })}
-                  />
-                </div>
+                <FileDropzone file={taskForm.file} onChange={(file)=>setTaskForm({...taskForm,file})} />
               </div>
               <div className="prj-detail-modal-footer">
                 <button
@@ -3047,7 +2661,7 @@ export default function ProjectDetailPage({
                   className="prj-btn-primary-action"
                   disabled={isSubmittingTask || !taskForm.voletId}
                 >
-                  {isSubmittingTask ? 'Création...' : 'Créer la tâche'}
+                  {isSubmittingTask ? 'Envoi…' : pendingTaskAttachment ? 'Réessayer le fichier' : 'Créer la tâche'}
                 </button>
               </div>
             </form>
@@ -3071,11 +2685,7 @@ export default function ProjectDetailPage({
               <div className="prj-detail-modal-body-pad">
                 <div>
                   <label>Fichier à téléverser *</label>
-                  <input
-                    type="file"
-                    required
-                    onChange={(e) => setSelectedDocFile(e.target.files[0])}
-                  />
+                  <FileDropzone file={selectedDocFile} onChange={setSelectedDocFile} />
                 </div>
                 <div>
                   <label>Rattacher à un volet spécifique (optionnel)</label>
@@ -3103,7 +2713,7 @@ export default function ProjectDetailPage({
                 <button
                   type="submit"
                   className="prj-btn-primary-action"
-                  disabled={isUploadingDoc}
+                  disabled={isUploadingDoc || !selectedDocFile}
                 >
                   {isUploadingDoc ? 'Téléversement...' : 'Téléverser le document'}
                 </button>
@@ -3242,10 +2852,6 @@ export default function ProjectDetailPage({
                 <div>
                   <label>Description (facultative)</label>
                   <textarea rows="2" value={newSujetDescription} onChange={(e) => setNewSujetDescription(e.target.value)} />
-                </div>
-                <div>
-                  <label>Condition de passage (facultative)</label>
-                  <input type="text" value={newSujetConditions} onChange={(e) => setNewSujetConditions(e.target.value)} placeholder="Document requis, validation obligatoire…" />
                 </div>
                 {editingWorkflowStepId && (
                   <div>

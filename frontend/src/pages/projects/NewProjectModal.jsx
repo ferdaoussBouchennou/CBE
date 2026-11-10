@@ -115,7 +115,7 @@ export default function NewProjectModal({
       const validateur = role.includes('DOUBLE') ? 'Double validation'
         : role === 'CLIENT' ? 'Client' : role === 'PARTENAIRE' ? 'Partenaire' : 'Entreprise';
       return { id: `model-${model.id}-${index}`, nom: etape.nom || `Étape ${index + 1}`,
-        description: etape.description || '', conditionsPassage: etape.conditionsPassage || '',
+        description: etape.description || '',
         roleAutorise: role, validateur, actionsPossibles: etape.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION' };
     });
   };
@@ -325,7 +325,7 @@ export default function NewProjectModal({
             nom: s.nom,
             validateur: s.validateur,
             roleAutorise: role,
-            actionsPossibles: 'APPROUVER,REJETER'
+            actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
           };
         });
 
@@ -343,7 +343,7 @@ export default function NewProjectModal({
               nom: s.nom,
               validateur: s.validateur,
               roleAutorise: role,
-              actionsPossibles: 'APPROUVER,REJETER'
+              actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
             };
           });
         });

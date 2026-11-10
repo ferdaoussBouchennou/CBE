@@ -6,6 +6,7 @@ import com.spring.backend.entity.Entreprise;
 import com.spring.backend.entity.Projet;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.DemandeProjetRepository;
+import com.spring.backend.repository.DemandePieceJointeRepository;
 import com.spring.backend.repository.ProjetRepository;
 import com.spring.backend.repository.ReunionParticipantRepository;
 import com.spring.backend.repository.ReunionRepository;
@@ -40,6 +41,7 @@ import static org.mockito.Mockito.when;
 class DemandeFiltrageTest {
 
     @Mock private DemandeProjetRepository demandeProjetRepository;
+    @Mock private DemandePieceJointeRepository demandePieceJointeRepository;
     @Mock private ReunionRepository reunionRepository;
     @Mock private ReunionParticipantRepository reunionParticipantRepository;
     @Mock private ProjetRepository projetRepository;
@@ -47,6 +49,7 @@ class DemandeFiltrageTest {
     @Mock private TacheRepository tacheRepository;
     @Mock private ProjectService projectService;
     @Mock private JournalAuditService journalAuditService;
+    @Mock private DocumentService documentService;
 
     @InjectMocks
     private DemandeService demandeService;
@@ -150,6 +153,16 @@ class DemandeFiltrageTest {
 
         assertEquals(1, result.size());
         assertEquals(List.of(12L), result.stream().map(DemandeResponse::getId).sorted().toList());
+    }
+
+    @Test
+    void admin_filtre_explicitement_les_evolutions() {
+        when(demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(1L))
+                .thenReturn(List.of(evoMine, evoAutre, nouveau, evoAdmin));
+
+        List<DemandeResponse> result = demandeService.list(admin, null, "EVOLUTION");
+
+        assertEquals(List.of(10L, 11L, 13L), result.stream().map(DemandeResponse::getId).sorted().toList());
     }
 
     @Test

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import {Button,Badge,Toolbar,FormField,Select,EmptyState,Skeleton} from '../../components/ui';
 import './DemandesPage.css';
 
 const BESOIN_LABELS = {
@@ -17,7 +18,6 @@ function statusMeta(statut) {
   if (s === 'REUNION_FIXEE') return { cls: 'reunion', label: 'Réunion fixée' };
   if (s === 'REUNION_PLANIFIEE') return { cls: 'reunion', label: 'Réunion planifiée' };
   if (s === 'CONVERTIE_EN_PROJET') return { cls: 'convertie', label: 'Convertie en projet' };
-  if (s === 'CONVERTIE_EN_TACHE') return { cls: 'convertie', label: 'Convertie en tâche' };
   return { cls: 'attente', label: 'En attente' };
 }
 
@@ -35,104 +35,11 @@ function fmtDt(dt) {
   });
 }
 
-/* ── Modale Réunion ─────────────────────────────────────────────── */
-function ReunionModal({ demandeId, demandeTitle, onClose, onSuccess }) {
-  const [form, setForm] = useState({
-    titre: `Réunion – ${demandeTitle}`,
-    dateDebut: '',
-    dateFin: '',
-    lienVisio: '',
-    type: 'CONFERENCE',
-    description: '',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.titre.trim()) return setError('Le titre est obligatoire.');
-    if (!form.dateDebut) return setError('La date et heure de début sont obligatoires.');
-    setError('');
-    setSubmitting(true);
-    try {
-      const payload = {
-        titre: form.titre.trim(),
-        dateDebut: form.dateDebut,
-        dateFin: form.dateFin || null,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
-        timeZoneOffsetMinutes: new Date().getTimezoneOffset(),
-        lienVisio: form.lienVisio.trim() || null,
-        type: form.type,
-        description: form.description.trim() || null,
-      };
-      const res = await api.post(`/demandes/${demandeId}/reunion`, payload);
-      onSuccess(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Impossible de planifier la réunion.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="dem-modal-overlay" onClick={onClose}>
-      <div className="dem-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="dem-modal-header">
-          <h2>Fixer une réunion</h2>
-          <button type="button" className="dem-modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <form className="dem-modal-form" onSubmit={handleSubmit}>
-          {error && <div className="dem-modal-error">{error}</div>}
-
-          <label>
-            Titre de la réunion <span className="req">*</span>
-            <input name="titre" value={form.titre} onChange={handleChange} placeholder="Ex : Réunion de cadrage" />
-          </label>
-
-          <div className="dem-modal-row">
-            <label>
-              Date et heure de début <span className="req">*</span>
-              <input type="datetime-local" name="dateDebut" value={form.dateDebut} onChange={handleChange} />
-            </label>
-            <label>
-              Date et heure de fin
-              <input type="datetime-local" name="dateFin" value={form.dateFin} onChange={handleChange} />
-            </label>
-          </div>
-
-          <label>
-            Lien visioconférence
-            <input name="lienVisio" value={form.lienVisio} onChange={handleChange} placeholder="https://meet.google.com/..." />
-          </label>
-
-          <label>
-            Type
-            <select name="type" value={form.type} onChange={handleChange}>
-              <option value="CONFERENCE">Visioconférence</option>
-              <option value="PRESENTIELLE">Présentielle</option>
-            </select>
-          </label>
-
-          <label>
-            Description / ordre du jour
-            <textarea name="description" value={form.description} onChange={handleChange} rows={3} placeholder="Points à aborder…" />
-          </label>
-
-          <div className="dem-modal-footer">
-            <button type="button" className="dem-btn-secondary" onClick={onClose} disabled={submitting}>
-              Annuler
-            </button>
-            <button type="submit" className="dem-btn-confirm" disabled={submitting}>
-              {submitting ? 'Envoi…' : 'Confirmer la réunion'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
+function localDateInputValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 /* ── Modale Refus ──────────────────────────────────────────────── */
@@ -171,7 +78,7 @@ function RefusModal({ demandeId, onClose, onSuccess }) {
           {error && <div className="dem-modal-error">{error}</div>}
 
           <label>
-            Motif de refus <span className="req">*</span>
+            <span className="dem-label-title">Motif de refus <span className="req">*</span></span>
             <textarea
               value={motif}
               onChange={(e) => setMotif(e.target.value)}
@@ -196,11 +103,12 @@ function RefusModal({ demandeId, onClose, onSuccess }) {
 }
 
 /* ── Modale Conversion en projet ───────────────────────────────── */
-function ConversionModal({ demande, managers, onClose, onSuccess }) {
+function ConversionModal({ demande, managers, managersLoaded, partenaires, onClose, onSuccess }) {
   const [form, setForm] = useState({
     titre: demande?.titre || '',
     managerId: '',
-    dateDebut: '',
+    partenaireIds: [],
+    dateDebut: localDateInputValue(),
     dateEcheance: demande?.echeanceSouhaitee || '',
     description: demande?.description || '',
   });
@@ -209,16 +117,21 @@ function ConversionModal({ demande, managers, onClose, onSuccess }) {
 
   const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
+  const dateError = form.dateEcheance && form.dateDebut && form.dateEcheance < form.dateDebut;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.titre.trim()) return setError('Le nom du projet est obligatoire.');
+    if (!form.managerId) return setError('Un manager responsable est obligatoire.');
+    if (dateError) return setError("L'échéance doit être supérieure ou égale à la date de début.");
     setError('');
     setSubmitting(true);
     try {
       const payload = {
         titre: form.titre.trim(),
-        managerId: form.managerId ? Number(form.managerId) : null,
-        dateDebut: form.dateDebut || null,
+        managerId: Number(form.managerId),
+        partenaireIds: form.partenaireIds.map(Number),
+        dateDebut: form.dateDebut,
         dateEcheance: form.dateEcheance || null,
         description: form.description.trim() || null,
       };
@@ -243,28 +156,64 @@ function ConversionModal({ demande, managers, onClose, onSuccess }) {
           {error && <div className="dem-modal-error">{error}</div>}
 
           <label>
-            Nom du projet <span className="req">*</span>
+            <span className="dem-label-title">Nom du projet <span className="req">*</span></span>
             <input name="titre" value={form.titre} onChange={handleChange} placeholder="Ex : Refonte du portail client" />
           </label>
 
           <label>
-            Manager responsable
-            <select name="managerId" value={form.managerId} onChange={handleChange}>
-              <option value="">Affectation automatique</option>
+            <span className="dem-label-title">Partenaires (optionnel)</span>
+            <Select
+              value=""
+              disabled={partenaires.length === 0}
+              onChange={(event) => {
+                const id = event.target.value;
+                if (id) setForm((previous) => ({
+                  ...previous,
+                  partenaireIds: [...previous.partenaireIds, id],
+                }));
+              }}
+            >
+              <option value="">Ajouter un partenaire</option>
+              {partenaires.filter((partner) => !form.partenaireIds.includes(String(partner.id))).map((partner) => (
+                <option key={partner.id} value={partner.id}>
+                  {`${partner.prenom || ''} ${partner.nom || ''}`.trim()} — {partner.email}
+                </option>
+              ))}
+            </Select>
+            {partenaires.length === 0
+              ? <span className="dem-modal-help">Aucun partenaire disponible</span>
+              : <div className="dem-partner-chips">
+                  {form.partenaireIds.map((id) => {
+                    const partner = partenaires.find((item) => String(item.id) === String(id));
+                    if (!partner) return null;
+                    const name = `${partner.prenom || ''} ${partner.nom || ''}`.trim();
+                    return <span className="dem-partner-chip" key={id} title={`${name} — ${partner.email}`}>
+                      <span className="dem-partner-chip-text"><strong>{name}</strong><span>{partner.email}</span></span>
+                      <button type="button" aria-label={`Retirer ${name}`} onClick={() => setForm((previous) => ({ ...previous, partenaireIds: previous.partenaireIds.filter((value) => String(value) !== String(id)) }))}>×</button>
+                    </span>;
+                  })}
+                </div>}
+          </label>
+
+          <label>
+            <span className="dem-label-title">Manager responsable <span className="req">*</span></span>
+            <Select name="managerId" value={form.managerId} onChange={handleChange} required disabled={!managersLoaded || managers.length === 0}>
+              <option value="" disabled>Sélectionner un manager</option>
               {managers.map((m) => (
                 <option key={m.id} value={m.id}>{m.nom}{m.email ? ` — ${m.email}` : ''}</option>
               ))}
-            </select>
+            </Select>
+            {managersLoaded && managers.length === 0 && <span className="dem-modal-help">Aucun manager disponible</span>}
           </label>
 
           <div className="dem-modal-row">
             <label>
               Date de début
-              <input type="date" name="dateDebut" value={form.dateDebut} onChange={handleChange} />
+              <input type="date" name="dateDebut" value={form.dateDebut} onChange={handleChange} required />
             </label>
             <label>
               Échéance
-              <input type="date" name="dateEcheance" value={form.dateEcheance} onChange={handleChange} />
+              <input type="date" name="dateEcheance" value={form.dateEcheance} min={form.dateDebut} onChange={handleChange} />
             </label>
           </div>
 
@@ -277,7 +226,7 @@ function ConversionModal({ demande, managers, onClose, onSuccess }) {
             <button type="button" className="dem-btn-secondary" onClick={onClose} disabled={submitting}>
               Annuler
             </button>
-            <button type="submit" className="dem-btn-confirm" disabled={submitting}>
+            <button type="submit" className="dem-btn-confirm" disabled={submitting || !managersLoaded || managers.length === 0 || dateError}>
               {submitting ? 'Conversion…' : 'Créer le projet'}
             </button>
           </div>
@@ -287,98 +236,8 @@ function ConversionModal({ demande, managers, onClose, onSuccess }) {
   );
 }
 
-/* ── Modale Conversion en tâche (évolution acceptée) ───────────── */
-function ConversionTacheModal({ demande, onClose, onSuccess }) {
-  const [form, setForm] = useState({
-    titre: demande?.titre || '',
-    description: demande?.description || '',
-    dateEcheance: demande?.echeanceSouhaitee || '',
-    priorite: 'NORMALE',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.titre.trim()) return setError('Le titre de la tâche est obligatoire.');
-    setError('');
-    setSubmitting(true);
-    try {
-      const payload = {
-        titre: form.titre.trim(),
-        description: form.description.trim() || null,
-        dateEcheance: form.dateEcheance || null,
-        priorite: form.priorite,
-      };
-      const res = await api.post(`/demandes/${demande.id}/convertir-tache`, payload);
-      onSuccess(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Impossible de convertir la demande en tâche.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="dem-modal-overlay" onClick={onClose}>
-      <div className="dem-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="dem-modal-header">
-          <h2>Convertir en tâche</h2>
-          <button type="button" className="dem-modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <form className="dem-modal-form" onSubmit={handleSubmit}>
-          {error && <div className="dem-modal-error">{error}</div>}
-
-          {demande?.projetNom && (
-            <p className="dem-desc">
-              Projet concerné : <strong>{demande.projetCode ? `${demande.projetCode} — ` : ''}{demande.projetNom}</strong>
-            </p>
-          )}
-
-          <label>
-            Titre de la tâche <span className="req">*</span>
-            <input name="titre" value={form.titre} onChange={handleChange} placeholder="Ex : Ajouter un module de facturation" />
-          </label>
-
-          <div className="dem-modal-row">
-            <label>
-              Échéance
-              <input type="date" name="dateEcheance" value={form.dateEcheance} onChange={handleChange} />
-            </label>
-            <label>
-              Priorité
-              <select name="priorite" value={form.priorite} onChange={handleChange}>
-                <option value="BASSE">Basse</option>
-                <option value="NORMALE">Normale</option>
-                <option value="HAUTE">Haute</option>
-              </select>
-            </label>
-          </div>
-
-          <label>
-            Description
-            <textarea name="description" value={form.description} onChange={handleChange} rows={3} placeholder="Détail de la demande d'évolution…" />
-          </label>
-
-          <div className="dem-modal-footer">
-            <button type="button" className="dem-btn-secondary" onClick={onClose} disabled={submitting}>
-              Annuler
-            </button>
-            <button type="submit" className="dem-btn-confirm" disabled={submitting}>
-              {submitting ? 'Conversion…' : 'Créer la tâche'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 /* ── Page principale ──────────────────────────────────────────── */
-export default function DemandesPage({ user }) {
+export default function DemandesPage({ user, onPlanifierReunion }) {
   const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   const isAdmin = (user?.profil || '').toUpperCase() === 'ADMIN';
   const [demandes, setDemandes] = useState([]);
@@ -386,20 +245,25 @@ export default function DemandesPage({ user }) {
   const [filter, setFilter] = useState('toutes');
   const [updatingId, setUpdatingId] = useState(null);
   const [managers, setManagers] = useState([]);
+  const [partenaires, setPartenaires] = useState([]);
+  const [managersLoaded, setManagersLoaded] = useState(false);
   const [projects, setProjects] = useState([]);
+  const [typeFilter, setTypeFilter] = useState(isManager ? 'EVOLUTION' : 'NOUVEAU_PROJET');
   const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [search,setSearch]=useState('');
+  const [clientFilter,setClientFilter]=useState('');
+  const [dateFrom,setDateFrom]=useState('');
+  const [dateTo,setDateTo]=useState('');
+  const [sort,setSort]=useState('RECENT');
 
   // Modals
-  const [reunionModal, setReunionModal] = useState(null); // { id, titre }
   const [refusModal, setRefusModal] = useState(null);     // { id }
   const [conversionModal, setConversionModal] = useState(null); // { demande }
-  const [conversionTacheModal, setConversionTacheModal] = useState(null); // { demande }
 
   const fetchDemandes = useCallback(async () => {
     try {
       setLoading(true);
-      const params = selectedProjectId ? { projectId: selectedProjectId } : undefined;
-      const res = await api.get('/demandes', { params });
+      const res = await api.get('/demandes/filtrer', { params: { type: typeFilter } });
       setDemandes(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erreur chargement demandes:', err);
@@ -407,7 +271,7 @@ export default function DemandesPage({ user }) {
     } finally {
       setLoading(false);
     }
-  }, [selectedProjectId]);
+  }, [typeFilter]);
 
   useEffect(() => {
     fetchDemandes();
@@ -416,31 +280,34 @@ export default function DemandesPage({ user }) {
   useEffect(() => {
     api.get('/projects/managers')
       .then((res) => setManagers(Array.isArray(res.data) ? res.data : []))
-      .catch(() => setManagers([]));
+      .catch(() => setManagers([]))
+      .finally(() => setManagersLoaded(true));
   }, []);
 
-  // Liste des projets pour le filtre « Sélectionner un projet » (admin uniquement).
   useEffect(() => {
-    if (!isAdmin) return;
+    api.get('/partners', { params: { actif: true } })
+      .then((res) => setPartenaires(Array.isArray(res.data) ? res.data.filter((partner) => partner.actif) : []))
+      .catch(() => setPartenaires([]));
+  }, []);
+
+  // L'API limite déjà les projets à ceux accessibles à l'utilisateur.
+  useEffect(() => {
     api.get('/projects')
       .then((res) => setProjects(Array.isArray(res.data) ? res.data : []))
       .catch(() => setProjects([]));
-  }, [isAdmin]);
+  }, []);
 
+  const typeFilteredDemandes = useMemo(() => demandes.filter((d) => {
+    const type = (d.type || 'NOUVEAU_PROJET').toUpperCase();
+    if (typeFilter !== 'TOUS' && type !== typeFilter) return false;
+    if (typeFilter === 'EVOLUTION' && selectedProjectId && String(d.projetId) !== String(selectedProjectId)) return false;
+    return true;
+  }), [demandes, typeFilter, selectedProjectId]);
   const filtered = useMemo(() => {
-    if (filter === 'toutes') return demandes;
-    return demandes.filter((d) => (d.statut || '').toUpperCase() === filter);
-  }, [demandes, filter]);
-
-  const pendingCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'EN_ATTENTE').length;
-  const acceptedCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'ACCEPTEE').length;
-  const reunionCount = demandes.filter((d) => {
-    const s = (d.statut || '').toUpperCase();
-    return s === 'REUNION_FIXEE' || s === 'REUNION_PLANIFIEE';
-  }).length;
-  const convertedCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'CONVERTIE_EN_PROJET').length;
-  const convertedTacheCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'CONVERTIE_EN_TACHE').length;
-  const refusedCount = demandes.filter((d) => (d.statut || '').toUpperCase() === 'REFUSEE').length;
+    const q=search.trim().toLowerCase();
+    const rows=typeFilteredDemandes.filter(d=>(!q||[d.titre,d.description,d.clientNom,d.clientEmail,d.clientEntreprise].some(v=>(v||'').toLowerCase().includes(q)))&&(!clientFilter||String(d.clientId)===clientFilter)&&(!dateFrom||String(d.createdAt||'').slice(0,10)>=dateFrom)&&(!dateTo||String(d.createdAt||'').slice(0,10)<=dateTo)&& (filter==='toutes'||(d.statut||'').toUpperCase()===filter));
+    return rows.sort((a,b)=>sort==='NOM'?String(a.titre||'').localeCompare(String(b.titre||''),'fr'):sort==='ANCIEN'?new Date(a.createdAt||0)-new Date(b.createdAt||0):new Date(b.createdAt||0)-new Date(a.createdAt||0));
+  }, [typeFilteredDemandes, filter, search, clientFilter, dateFrom, dateTo, sort]);
 
   const handleAccepter = async (id) => {
     try {
@@ -454,9 +321,13 @@ export default function DemandesPage({ user }) {
     }
   };
 
-  const handleReunionSuccess = (updated) => {
-    setDemandes((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-    setReunionModal(null);
+  const downloadPiece = async (demande, piece) => {
+    try {
+      const response = await api.get(`/demandes/${demande.id}/pieces-jointes/${piece.id}/telechargement`, { responseType: 'blob' });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement('a'); link.href = url; link.download = piece.nom || 'piece-jointe'; link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) { alert(error.response?.data?.error || 'Téléchargement impossible.'); }
   };
 
   const handleRefusSuccess = (updated) => {
@@ -469,10 +340,6 @@ export default function DemandesPage({ user }) {
     setConversionModal(null);
   };
 
-  const handleConversionTacheSuccess = (updated) => {
-    setDemandes((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-    setConversionTacheModal(null);
-  };
 
   return (
     <div className="dem-page">
@@ -488,58 +355,56 @@ export default function DemandesPage({ user }) {
         </div>
       </div>
 
-      {isAdmin && (
-        <div className="dem-project-filter">
-          <label htmlFor="dem-project-select">Sélectionner un projet</label>
-          <select
-            id="dem-project-select"
-            value={selectedProjectId}
-            onChange={(e) => setSelectedProjectId(e.target.value)}
-          >
-            <option value="">Demandes de nouveau projet</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code ? `${p.code} — ` : ''}{p.nom}
-              </option>
-            ))}
-          </select>
+      <div className="dem-project-filter ui-toolbar">
+        <div className="dem-type-segment" role="group" aria-label="Filtrer par type">
+          {[['TOUS','Tous'],['NOUVEAU_PROJET','Nouveaux projets'],['EVOLUTION','Évolutions']].map(([id,label])=><Button key={id} type="button" size="sm" variant={typeFilter===id?'primary':'secondary'} aria-pressed={typeFilter===id} onClick={()=>{setTypeFilter(id);setSelectedProjectId('')}}>{label}</Button>)}
         </div>
-      )}
+        {typeFilter === 'EVOLUTION' && (
+          <>
+            <label htmlFor="dem-project-select">Projet</label>
+            <Select id="dem-project-select" value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)}>
+              <option value="">Tous les projets</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.code ? `${p.code} — ` : ''}{p.nom}</option>)}
+            </Select>
+          </>
+        )}
+      </div>
+
+      <Toolbar className="dem-advanced-filters">
+        <FormField label="Recherche"><input className="ui-field-control" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Titre, description, client"/></FormField>
+        <FormField label="Client"><Select value={clientFilter} onChange={e=>setClientFilter(e.target.value)}><option value="">Tous les clients</option>{[...new Map(demandes.map(d=>[String(d.clientId),{id:d.clientId,nom:d.clientNom||d.clientEmail||'Client'}])).values()].map(c=><option key={c.id} value={c.id}>{c.nom}</option>)}</Select></FormField>
+        <FormField label="Du"><input className="ui-field-control" type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></FormField>
+        <FormField label="Au"><input className="ui-field-control" type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}/></FormField>
+        <FormField label="Tri"><Select value={sort} onChange={e=>setSort(e.target.value)}><option value="RECENT">Plus récent</option><option value="ANCIEN">Plus ancien</option><option value="NOM">Nom A–Z</option></Select></FormField>
+      </Toolbar>
 
       <div className="dem-filters">
         <button type="button" className={filter === 'toutes' ? 'active' : ''} onClick={() => setFilter('toutes')}>
-          Toutes ({demandes.length})
+          Toutes ({typeFilteredDemandes.length})
         </button>
         <button type="button" className={filter === 'EN_ATTENTE' ? 'active' : ''} onClick={() => setFilter('EN_ATTENTE')}>
-          En attente ({pendingCount})
+          En attente ({typeFilteredDemandes.filter((d) => (d.statut || '').toUpperCase() === 'EN_ATTENTE').length})
         </button>
         <button type="button" className={filter === 'ACCEPTEE' ? 'active' : ''} onClick={() => setFilter('ACCEPTEE')}>
-          Acceptées ({acceptedCount})
+          Acceptées ({typeFilteredDemandes.filter((d) => (d.statut || '').toUpperCase() === 'ACCEPTEE').length})
         </button>
         <button type="button" className={filter === 'REUNION_PLANIFIEE' ? 'active' : ''} onClick={() => setFilter('REUNION_PLANIFIEE')}>
-          Réunion fixée ({reunionCount})
+          Réunion fixée ({typeFilteredDemandes.filter((d) => ['REUNION_FIXEE', 'REUNION_PLANIFIEE'].includes((d.statut || '').toUpperCase())).length})
         </button>
         <button type="button" className={filter === 'REFUSEE' ? 'active' : ''} onClick={() => setFilter('REFUSEE')}>
-          Refusées ({refusedCount})
+          Refusées ({typeFilteredDemandes.filter((d) => (d.statut || '').toUpperCase() === 'REFUSEE').length})
         </button>
         {!isManager && (
           <button type="button" className={filter === 'CONVERTIE_EN_PROJET' ? 'active' : ''} onClick={() => setFilter('CONVERTIE_EN_PROJET')}>
-            Converties en projet ({convertedCount})
+            Converties en projet ({typeFilteredDemandes.filter((d) => (d.statut || '').toUpperCase() === 'CONVERTIE_EN_PROJET').length})
           </button>
         )}
-        <button type="button" className={filter === 'CONVERTIE_EN_TACHE' ? 'active' : ''} onClick={() => setFilter('CONVERTIE_EN_TACHE')}>
-          Converties en tâche ({convertedTacheCount})
-        </button>
       </div>
 
       {loading ? (
-        <div className="dem-empty">Chargement des demandes...</div>
+        <div className="dem-loading"><Skeleton count={4} card/></div>
       ) : filtered.length === 0 ? (
-        <div className="dem-empty">
-          <Icon name="send" size={28} />
-          <h3>Aucune demande</h3>
-          <p>Dès qu'un client transmet une demande, elle sera listée ici.</p>
-        </div>
+        <EmptyState title="Aucune demande" action={<Button type="button" variant="secondary" onClick={()=>{setSearch('');setClientFilter('');setDateFrom('');setDateTo('');setFilter('toutes')}}>Réinitialiser les filtres</Button>}>Les demandes correspondant aux filtres apparaîtront ici.</EmptyState>
       ) : (
         <div className="dem-list">
           {filtered.map((d) => {
@@ -550,23 +415,26 @@ export default function DemandesPage({ user }) {
             const hasReunion = d.reunionId != null;
             const isRefused = statutUp === 'REFUSEE';
             const isConverted = d.projetCreeId != null;
-            const isConvertedTache = statutUp === 'CONVERTIE_EN_TACHE';
             // Le manager ne traite que les demandes d'évolution ; le nouveau projet est réservé à l'admin.
             const canAct = !isManager || type === 'EVOLUTION';
             const canConvert = !isManager && type === 'NOUVEAU_PROJET' && statutUp === 'ACCEPTEE' && !isConverted;
-            const canConvertTache = type === 'EVOLUTION' && statutUp === 'ACCEPTEE' && !isConvertedTache;
             return (
-              <article key={d.id} className="dem-card">
+              <article key={d.id} className="dem-card ui-card">
                 <div className="dem-card-main">
                   <div className="dem-card-top">
                     <h3>{d.titre}</h3>
-                    <span className={`dem-type ${type === 'EVOLUTION' ? 'evolution' : 'nouveau'}`}>{typeMeta(type)}</span>
-                    <span className={`dem-status ${st.cls}`}>{st.label}</span>
+                    <Badge className={`dem-type ${type === 'EVOLUTION' ? 'evolution' : 'nouveau'}`}>{typeMeta(type)}</Badge>
+                    <Badge className={`dem-status ${st.cls}`}>{st.label}</Badge>
                   </div>
                   {type === 'NOUVEAU_PROJET' && (
                     <p className="dem-besoin">{BESOIN_LABELS[d.besoin] || d.besoin || 'Accompagnement'}</p>
                   )}
-                  {d.description && <p className="dem-desc">{d.description}</p>}
+                  {d.description && <details className="dem-desc-details"><summary>Description</summary><p className="dem-desc">{d.description}</p></details>}
+                  {Array.isArray(d.piecesJointes) && d.piecesJointes.length > 0 && (
+                    <div className="dem-attachments"><strong>Pièces jointes</strong>
+                      {d.piecesJointes.map((piece) => <span className="ui-file-chip" key={piece.id}><Icon name="file" size={14}/><span className="ui-file-chip-name" title={piece.nom}>{piece.nom}</span><span className="ui-file-chip-size">{Math.max(1, Math.round((piece.taille || 0) / 1024))} Ko</span><Button type="button" variant="ghost" size="sm" onClick={() => downloadPiece(d, piece)}>Télécharger</Button></span>)}
+                    </div>
+                  )}
                   <div className="dem-meta">
                     <span>{d.clientNom || 'Client'}</span>
                     {d.clientEntreprise && <span>· {d.clientEntreprise}</span>}
@@ -610,14 +478,6 @@ export default function DemandesPage({ user }) {
                     </div>
                   )}
 
-                  {/* Tâche créée — évolution convertie en tâche */}
-                  {isConvertedTache && (
-                    <div className="dem-convert-info">
-                      <Icon name="checkCircle" size={14} />
-                      <span className="dem-convert-label">Tâche créée :</span>
-                      <strong>{d.tacheCreeeTitre || 'Tâche du projet'}</strong>
-                    </div>
-                  )}
 
                   {/* Motif de refus */}
                   {isRefused && d.commentaire && (
@@ -629,11 +489,12 @@ export default function DemandesPage({ user }) {
                   )}
                 </div>
 
-                {isPending && canAct && (
+                {(isPending && canAct || canConvert) && (
                   <div className="dem-actions">
+                    {isPending && canAct && <>
                     <button
                       type="button"
-                      className="dem-btn-accept"
+                      className="dem-btn-accept ui-button ui-button--primary"
                       disabled={updatingId === d.id}
                       onClick={() => handleAccepter(d.id)}
                     >
@@ -642,27 +503,25 @@ export default function DemandesPage({ user }) {
                     </button>
                     <button
                       type="button"
-                      className="dem-btn-reunion"
+                      className="dem-btn-reunion ui-button ui-button--secondary"
                       disabled={updatingId === d.id}
-                      onClick={() => setReunionModal({ id: d.id, titre: d.titre })}
+                      onClick={() => onPlanifierReunion?.(d)}
                     >
                       <Icon name="calendar" size={13} />
-                      Fixer une réunion
+                      Planifier une réunion
                     </button>
                     <button
                       type="button"
-                      className="dem-btn-refuse"
+                      className="dem-btn-refuse ui-button ui-button--danger"
                       disabled={updatingId === d.id}
                       onClick={() => setRefusModal({ id: d.id })}
                     >
                       <Icon name="close" size={13} />
                       Refuser
                     </button>
-                  </div>
-                )}
+                    </>}
 
-                {canConvert && (
-                  <div className="dem-actions">
+                {canConvert &&
                     <button
                       type="button"
                       className="dem-btn-convert"
@@ -672,35 +531,14 @@ export default function DemandesPage({ user }) {
                       <Icon name="folder" size={13} />
                       Convertir en projet
                     </button>
-                  </div>
-                )}
+                }
 
-                {canConvertTache && (
-                  <div className="dem-actions">
-                    <button
-                      type="button"
-                      className="dem-btn-convert"
-                      disabled={updatingId === d.id}
-                      onClick={() => setConversionTacheModal({ demande: d })}
-                    >
-                      <Icon name="check" size={13} />
-                      Convertir en tâche
-                    </button>
                   </div>
                 )}
               </article>
             );
           })}
         </div>
-      )}
-
-      {reunionModal && (
-        <ReunionModal
-          demandeId={reunionModal.id}
-          demandeTitle={reunionModal.titre}
-          onClose={() => setReunionModal(null)}
-          onSuccess={handleReunionSuccess}
-        />
       )}
 
       {refusModal && (
@@ -715,18 +553,13 @@ export default function DemandesPage({ user }) {
         <ConversionModal
           demande={conversionModal.demande}
           managers={managers}
+          managersLoaded={managersLoaded}
+          partenaires={partenaires}
           onClose={() => setConversionModal(null)}
           onSuccess={handleConversionSuccess}
         />
       )}
 
-      {conversionTacheModal && (
-        <ConversionTacheModal
-          demande={conversionTacheModal.demande}
-          onClose={() => setConversionTacheModal(null)}
-          onSuccess={handleConversionTacheSuccess}
-        />
-      )}
     </div>
   );
 }

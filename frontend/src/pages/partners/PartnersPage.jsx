@@ -368,7 +368,7 @@ export default function PartnersPage({ user, onLogout }) {
                       {/* Portefeuille / Téléphone */}
                       <td>
                         <div className="part-portefeuille-cell">
-                          {`${p.nbProjets ?? 0} projet${(p.nbProjets ?? 0) > 1 ? 's' : ''}`}
+                          {`Projets associés (${p.nbProjets ?? 0})`}
                           {(p.projets || []).map((projet) => <small key={`${projet.projetId}-${projet.voletId}`} title={projet.voletStatut === 'FERME' ? 'Volet fermé, historique conservé' : 'Volet actif'}>
                             {projet.code || projet.nom} · {projet.voletStatut === 'FERME' ? 'Fermé' : 'Actif'}
                           </small>)}

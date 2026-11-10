@@ -8,7 +8,7 @@ import ProjectWorkflowModal from './ProjectWorkflowModal';
 import ProjectDetailPage from './ProjectDetailPage';
 import './projects.css';
 
-export default function ProjectsPage({ user, onLogout }) {
+export default function ProjectsPage({ user, onLogout, initialProjectId, initialTab, onNavigationConsumed }) {
   const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   const isAdmin = (user?.role || '').toUpperCase() === 'ENTREPRISE' && (user?.profil || '').toUpperCase() === 'ADMIN';
   const [projects, setProjects] = useState([]);
@@ -73,6 +73,15 @@ export default function ProjectsPage({ user, onLogout }) {
     };
     fetchDropdowns();
   }, [fetchProjects]);
+
+  useEffect(() => {
+    if (!initialProjectId || loading) return;
+    let active = true;
+    api.get(`/projects/${initialProjectId}`).then((response) => {
+      if (active) { setSelectedProjectDetail(response.data); setSelectedProject(response.data); onNavigationConsumed?.(); }
+    }).catch((error) => console.error('Ouverture du projet impossible:', error));
+    return () => { active = false; };
+  }, [initialProjectId, loading]);
 
   // Click outside listener for dropdowns
   useEffect(() => {
@@ -201,6 +210,7 @@ export default function ProjectsPage({ user, onLogout }) {
         }}
         onProjectUpdated={handleProjectUpdated}
         currentUser={user}
+        initialTab={initialTab}
       />
     );
   }

@@ -1,6 +1,7 @@
 // src/pages/projects/client/DocumentsTab.jsx
 import React, { useState } from 'react';
 import Icon from '../../../components/Icon';
+import { FileDropzone, Button } from '../../../components/ui';
 
 export default function DocumentsTab({
   documents = [],
@@ -43,41 +44,31 @@ export default function DocumentsTab({
 
         {/* Formulaire de téléversement */}
         {!isClosed && (
-          <form onSubmit={handleUploadSubmit} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <label className="client-file-label">
-              <Icon name="upload" size={13} />
-              <span style={{ maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {fileToUpload ? fileToUpload.name : 'Choisir un fichier'}
-              </span>
-              <input
-                type="file"
-                className="client-hidden-input"
-                onChange={(e) => setFileToUpload(e.target.files?.[0] || null)}
-              />
-            </label>
+          <form onSubmit={handleUploadSubmit} className="client-document-upload-form">
+            <FileDropzone file={fileToUpload} onChange={setFileToUpload} />
 
             {fileToUpload && (
-              <button
+              <Button
                 type="submit"
                 disabled={uploading}
                 className="client-btn-primary client-btn-sm"
               >
                 {uploading ? 'Envoi...' : 'Téléverser'}
-              </button>
+              </Button>
             )}
           </form>
         )}
       </div>
 
       {/* ── Liste des documents (Nom, déposé par, date) ── */}
-      <div className="client-card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div className="client-card client-document-list-card">
         {loading ? (
           <div className="client-chat-empty">Chargement des documents...</div>
         ) : documents.length === 0 ? (
           <div className="client-chat-empty">
-            <p style={{ margin: 0, fontWeight: 500 }}>Aucun document déposé pour ce projet.</p>
+            <p className="client-document-empty-title">Aucun document déposé pour ce projet.</p>
             {!isClosed && (
-              <p style={{ margin: '4px 0 0', fontSize: '11.5px' }}>
+              <p className="client-document-empty-hint">
                 Utilisez le bouton « Choisir un fichier » ci-dessus pour téléverser votre premier livrable.
               </p>
             )}
@@ -90,7 +81,7 @@ export default function DocumentsTab({
                   <th>Nom du document</th>
                   <th>Déposé par</th>
                   <th>Date</th>
-                  <th style={{ textAlign: 'right' }}>Action</th>
+                  <th className="client-table-action-cell">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -113,7 +104,7 @@ export default function DocumentsTab({
                       </td>
                       <td>{doc.deposeParNom || 'Entreprise CBE'}</td>
                       <td>{dateStr}</td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td className="client-table-action-cell">
                         <button
                           type="button"
                           onClick={() => onDownloadDoc(doc)}

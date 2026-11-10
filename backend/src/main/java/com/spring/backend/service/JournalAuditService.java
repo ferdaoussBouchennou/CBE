@@ -165,7 +165,6 @@ public class JournalAuditService {
             case "MANAGER_SUPPRIME" -> actor + " a supprimé ou désactivé le manager" + suffix(cible) + ".";
             case "PROJET_CREE" -> actor + " a créé le projet" + suffix(cible) + ".";
             case "DEMANDE_CONVERTIE" -> actor + " a converti la demande" + suffix(cible) + " en projet.";
-            case "DEMANDE_CONVERTIE_EN_TACHE" -> actor + " a converti la demande" + suffix(cible) + " en tâche.";
             case "PROJET_STATUT" -> actor + " a changé le statut du projet" + suffix(cible != null ? cible : projetNom) + ".";
             case "WORKFLOW_DECISION" -> actor + " a pris une décision de workflow" + suffix(cible) + projet + ".";
             case "SUJET_CREE" -> actor + " a créé l'étape" + suffix(cible) + projet + ".";

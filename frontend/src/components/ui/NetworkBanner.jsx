@@ -1,0 +1,3 @@
+import React,{useEffect,useState} from 'react';
+import './ui.css';
+export default function NetworkBanner(){const [lost,setLost]=useState(false);useEffect(()=>{const down=()=>setLost(true),up=()=>setLost(false);window.addEventListener('cbe:network-lost',down);window.addEventListener('cbe:network-restored',up);return()=>{window.removeEventListener('cbe:network-lost',down);window.removeEventListener('cbe:network-restored',up)}},[]);return lost?<div className="ui-network-banner" role="status" aria-live="polite"><span className="ui-network-dot"/>Connexion au serveur perdue, nouvelle tentative…</div>:null}

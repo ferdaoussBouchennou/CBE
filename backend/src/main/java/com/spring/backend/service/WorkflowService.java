@@ -112,7 +112,7 @@ public class WorkflowService {
                                             .nom(s.getNom())
                                             .roleAutorise(s.getRoleAutorise() != null ? s.getRoleAutorise() : "ENTREPRISE")
                                             .actionsPossibles(s.getActionsPossibles() != null ? s.getActionsPossibles() : "APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR")
-                                            .statut(i == 0 ? "EN_COURS" : "A_VENIR")
+                                            .statut(i == 0 ? activeStatusForRole(s.getRoleAutorise()) : "A_VENIR")
                                             .build();
                                     workflowEtapeRepository.save(etape);
                                 }
@@ -266,6 +266,12 @@ public class WorkflowService {
             log.error("Erreur lors de l'initialisation des templates de workflow", e);
         }
         return seeded;
+    }
+
+    private String activeStatusForRole(String role) {
+        String normalized = role == null ? "" : role.toUpperCase();
+        return normalized.contains("CLIENT") || normalized.contains("PARTENAIRE") || normalized.contains("DOUBLE")
+                ? "EN_ATTENTE_VALIDATION" : "EN_COURS";
     }
 
     private List<WorkflowStepDto> defaultStandardSteps() {

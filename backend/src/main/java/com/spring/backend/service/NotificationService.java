@@ -41,8 +41,6 @@ public class NotificationService {
                     message = "Votre demande a été acceptée par l'équipe CBE.";
                 } else if ("CONVERTIE_EN_PROJET".equals(statut)) {
                     message = "Votre demande a été convertie en projet.";
-                } else if ("CONVERTIE_EN_TACHE".equals(statut)) {
-                    message = "Votre demande a été convertie en tâche.";
                 } else if ("REUNION_PLANIFIEE".equals(statut)) {
                     message = "Une réunion de cadrage a été fixée pour votre demande.";
                 } else if ("REFUSEE".equals(statut)) {
@@ -94,8 +92,10 @@ public class NotificationService {
                         .date(e.getUpdatedAt() != null ? e.getUpdatedAt() : e.getCreatedAt())
                         .projetId(e.getVolet().getProjet().getId()).build());
             }
-        } else if (currentUser.getEntreprise() != null) {
-            // Entreprise (Admin / Manager)
+        } else if ("ENTREPRISE".equalsIgnoreCase(currentUser.getRole())
+                && currentUser.getEntreprise() != null
+                && ("ADMIN".equalsIgnoreCase(currentUser.getProfil())
+                    || "MANAGER".equalsIgnoreCase(currentUser.getProfil()))) {
             demandeProjetRepository.findByEntrepriseIdOrderByCreatedAtDesc(currentUser.getEntreprise().getId())
                     .stream()
                     .filter(d -> "EN_ATTENTE".equalsIgnoreCase(d.getStatut()))

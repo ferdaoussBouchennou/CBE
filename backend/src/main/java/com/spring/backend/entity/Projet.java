@@ -97,7 +97,9 @@ public class Projet {
     }
 
     public boolean hasManager(Long managerId) {
-        return managerId != null && managers != null && managers.stream()
-                .anyMatch(assigned -> assigned.getId().equals(managerId));
+        if (managerId == null) return false;
+        boolean assignedInCurrentRelation = managers != null && managers.stream()
+                .anyMatch(assigned -> assigned != null && managerId.equals(assigned.getId()));
+        return assignedInCurrentRelation || (manager != null && managerId.equals(manager.getId()));
     }
 }

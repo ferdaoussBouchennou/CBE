@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -32,4 +33,11 @@ public class PlanifierReunionDemandeRequest {
     private String type; // CONFERENCE ou PRESENTIELLE
 
     private String description;
+    private Long projetId;
+    private Long voletId;
+    private List<Long> participantIds;
+    private String lieuNom;
+    private String lieuAdresse;
+    private String lieuVille;
+    private String lieuComplement;
 }

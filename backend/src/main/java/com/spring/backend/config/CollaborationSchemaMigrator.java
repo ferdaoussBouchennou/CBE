@@ -57,6 +57,7 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("UPDATE projet SET statut = 'ARCHIVE' WHERE UPPER(statut) IN ('CLOTURE','TERMINE','TERMINÉ','ARCHIVE')");
         runQuiet("UPDATE workflow_etape SET statut = 'EN_REVISION' WHERE statut = 'REJETEE'");
         runQuiet("UPDATE workflow_etape e JOIN workflow_instance w ON w.id = e.workflow_instance_id SET e.statut = 'A_VENIR' WHERE e.statut = 'EN_COURS' AND e.ordre > (SELECT MIN(x.ordre) FROM workflow_etape x WHERE x.workflow_instance_id = e.workflow_instance_id AND x.statut IN ('EN_COURS','EN_ATTENTE_VALIDATION','EN_REVISION'))");
+        runQuiet("UPDATE workflow_etape e JOIN workflow_instance w ON w.id = e.workflow_instance_id AND w.statut = 'ACTIF' JOIN volet v ON v.id = e.volet_id AND v.statut = 'ACTIF' LEFT JOIN workflow_etape p ON p.workflow_instance_id = e.workflow_instance_id AND p.ordre < e.ordre AND p.statut NOT IN ('VALIDEE','APPROUVE') SET e.statut = 'EN_ATTENTE_VALIDATION', e.updated_at = CURRENT_TIMESTAMP WHERE e.statut = 'EN_COURS' AND (UPPER(e.role_autorise) LIKE '%CLIENT%' OR UPPER(e.role_autorise) LIKE '%PARTENAIRE%' OR UPPER(e.role_autorise) LIKE '%DOUBLE%') AND (e.decision_action IS NULL OR UPPER(e.decision_action) NOT IN ('REFUSER','REJETER','DEMANDER_MODIFICATION','CORRECTION_EN_COURS')) AND p.id IS NULL");
 
         // Espace client : marquage « lu » des notifications et dernière lecture du fil de messages.
         runQuiet("CREATE TABLE IF NOT EXISTS lu_marquage ("
@@ -87,6 +88,26 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("ALTER TABLE demande_projet ADD COLUMN tache_creee_id BIGINT UNSIGNED NULL");
         runQuiet("UPDATE demande_projet SET type = 'NOUVEAU_PROJET' WHERE type IS NULL OR type = ''");
         runQuiet("ALTER TABLE demande_projet MODIFY COLUMN type VARCHAR(30) NOT NULL DEFAULT 'NOUVEAU_PROJET'");
+        runQuiet("CREATE TABLE IF NOT EXISTS demande_piece_jointe ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "demande_id BIGINT UNSIGNED NOT NULL, "
+                + "nom_original VARCHAR(255) NOT NULL, "
+                + "chemin_stockage VARCHAR(1000) NOT NULL, "
+                + "type_mime VARCHAR(150) NULL, "
+                + "taille BIGINT NOT NULL, "
+                + "uploaded_by BIGINT UNSIGNED NOT NULL, "
+                + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), INDEX idx_demande_piece_jointe_demande (demande_id), "
+                + "CONSTRAINT fk_demande_piece_demande FOREIGN KEY (demande_id) REFERENCES demande_projet (id), "
+                + "CONSTRAINT fk_demande_piece_user FOREIGN KEY (uploaded_by) REFERENCES utilisateur (id)"
+                + ") ENGINE=InnoDB");
+        runQuiet("CREATE TABLE IF NOT EXISTS tache_piece_jointe ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, tache_id BIGINT UNSIGNED NOT NULL, commentaire_id BIGINT UNSIGNED NULL, "
+                + "nom_original VARCHAR(255) NOT NULL, chemin_stockage VARCHAR(1000) NOT NULL, type_mime VARCHAR(150) NULL, taille BIGINT NOT NULL, "
+                + "uploaded_by BIGINT UNSIGNED NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (id), INDEX idx_tache_piece_tache (tache_id), "
+                + "CONSTRAINT fk_tache_piece_tache FOREIGN KEY (tache_id) REFERENCES tache (id), "
+                + "CONSTRAINT fk_tache_piece_user FOREIGN KEY (uploaded_by) REFERENCES utilisateur (id)"
+                + ") ENGINE=InnoDB");
 
         // Réunions : Présentiel & En ligne, clôture et rappels
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_nom VARCHAR(255) NULL");

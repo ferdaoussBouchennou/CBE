@@ -769,6 +769,35 @@
   display: block;
 }
 
+.prj-meeting-format-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-top: 4px;
+}
+
+.prj-detail-modal-body-pad .prj-meeting-format-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  margin: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.prj-detail-modal-body-pad input.prj-meeting-format-radio {
+  appearance: auto;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .prj-detail-modal-body-pad input,
 .prj-detail-modal-body-pad select,
 .prj-detail-modal-body-pad textarea {
@@ -2169,3 +2198,5 @@
 @media (max-width: 600px) {
   .prj-task-updated-note { white-space: normal; }
 }
+.prj-doc-result-count{display:flex;justify-content:flex-end;color:#64748b;font-size:13px;margin:8px 0}.prj-doc-table-wrap{overflow-x:auto;border:1px solid #dbe3ee;border-radius:12px;background:#fff}.prj-doc-table-name{display:flex;align-items:center;gap:8px;font-weight:600}.prj-doc-actions{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}.prj-doc-pagination{display:flex;align-items:center;justify-content:center;gap:14px;margin:16px 0;color:#64748b;font-size:13px}.prj-doc-skeleton{height:140px;border-radius:12px}.document-filter-toolbar{margin:12px 0}.document-filter-toolbar>.ui-field{min-width:140px}
+@media(max-width:1100px){.prj-doc-table-wrap{overflow-x:auto}.prj-doc-table-wrap table{min-width:880px}}

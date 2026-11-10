@@ -4,9 +4,11 @@ import api from '../../../api/axios';
 import Icon from '../../../components/Icon';
 import AvancementTab from './AvancementTab';
 import TachesTab from './TachesTab';
+import { FileDropzone } from '../../../components/ui';
 import ReunionsTab from './ReunionsTab';
 import MessagesTab from './MessagesTab';
 import DocumentsTab from './DocumentsTab';
+import { getAllowedWorkflowActions } from '../../../utils/workflowActions';
 
 export default function ClientProjectDetail({
   project: initialProject,
@@ -36,6 +38,7 @@ export default function ClientProjectDetail({
   const [submittingEvolution, setSubmittingEvolution] = useState(false);
   const [evolutionError, setEvolutionError] = useState('');
   const [evolutionSuccess, setEvolutionSuccess] = useState(false);
+  const [pendingEvolutionUpload, setPendingEvolutionUpload] = useState(null);
 
   // Tab Data states
   const [meetings, setMeetings] = useState([]);
@@ -45,6 +48,8 @@ export default function ClientProjectDetail({
   const [loadingDocuments, setLoadingDocuments] = useState(false);
 
   const [messages, setMessages] = useState([]);
+  const messagesRef = useRef(messages);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
 
@@ -75,10 +80,10 @@ export default function ClientProjectDetail({
   }, [onProjectUpdated]);
 
   // 1. Fetch full project
-  const fetchProjectDetails = useCallback(async () => {
+  const fetchProjectDetails = useCallback(async (silent = false) => {
     if (!effectiveProjectId) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get(`/projects/${effectiveProjectId}`);
       if (res.data) {
         setProject(res.data);
@@ -88,12 +93,19 @@ export default function ClientProjectDetail({
       console.error('Erreur chargement projet client:', err);
       setError(err.response?.data?.error || 'Impossible de charger le projet.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [effectiveProjectId]);
 
   useEffect(() => {
     fetchProjectDetails();
+  }, [fetchProjectDetails]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchProjectDetails(true);
+    }, 15000);
+    return () => window.clearInterval(intervalId);
   }, [fetchProjectDetails]);
 
   // 2. Fetch Réunions
@@ -125,13 +137,18 @@ export default function ClientProjectDetail({
   }, [effectiveProjectId]);
 
   // 4. Fetch Messages
-  const fetchMessages = useCallback(async () => {
+  const fetchMessages = useCallback(async (incremental = false) => {
     if (!effectiveProjectId) return;
     try {
-      setLoadingMessages(true);
-      const res = await api.get(`/messages/projet/${effectiveProjectId}`, { params: clientVoletId ? { voletId: clientVoletId } : {} });
+      if (!incremental) setLoadingMessages(true);
+      const lastId = incremental ? Math.max(0, ...messagesRef.current.filter((m) => Number.isFinite(Number(m.id))).map((m) => Number(m.id))) : null;
+      const res = await api.get(`/messages/projet/${effectiveProjectId}`, { params: { ...(clientVoletId ? { voletId: clientVoletId } : {}), ...(lastId ? { apresId: lastId } : {}), marquerLu: activeTab === 'messages' && document.visibilityState === 'visible' } });
       const list = Array.isArray(res.data) ? res.data : [];
-      setMessages(list);
+      if (incremental) setMessages((previous) => {
+        const ids = new Set(previous.map((m) => String(m.id)));
+        return [...previous, ...list.filter((m) => !ids.has(String(m.id)))];
+      });
+      else setMessages(list);
 
       // Calcul non-lus via localStorage
       const lastRead = localStorage.getItem(`cbe_proj_msg_read_${effectiveProjectId}`);
@@ -152,13 +169,22 @@ export default function ClientProjectDetail({
     } finally {
       setLoadingMessages(false);
     }
-  }, [effectiveProjectId, clientVoletId, currentUser?.id]);
+  }, [effectiveProjectId, clientVoletId, currentUser?.id, activeTab]);
 
   useEffect(() => {
     fetchMeetings();
     fetchDocuments();
     fetchMessages();
   }, [fetchMeetings, fetchDocuments, fetchMessages]);
+
+  useEffect(() => {
+    if (activeTab !== 'messages' || !effectiveProjectId) return undefined;
+    const poll = () => { if (document.visibilityState === 'visible') fetchMessages(true); };
+    const timer = window.setInterval(poll, 5000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') fetchMessages(true); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); };
+  }, [activeTab, effectiveProjectId, fetchMessages]);
 
   // Marquage "lu" à l'ouverture de l'onglet Messages
   useEffect(() => {
@@ -181,8 +207,8 @@ export default function ClientProjectDetail({
 
   const handleSubmitDecision = async () => {
     if (!selectedStepForDecision) return;
-    if ((decisionAction === 'REFUSER' || decisionAction === 'REJETER') && !decisionComment.trim()) {
-      showToast('Un motif est obligatoire pour refuser une étape.');
+    if (['REFUSER', 'REJETER', 'DEMANDER_MODIFICATION'].includes(decisionAction) && !decisionComment.trim()) {
+      showToast('Un motif est obligatoire pour cette décision.');
       return;
     }
     try {
@@ -211,24 +237,28 @@ export default function ClientProjectDetail({
     setEvolutionError('');
     setSubmittingEvolution(true);
     try {
-      await api.post('/demandes', {
+      let demandeId = pendingEvolutionUpload?.demandeId;
+      if (!demandeId) {
+      const created = await api.post('/demandes', {
         titre: evolutionForm.titre.trim(),
         description: evolutionForm.description.trim() || null,
         type: 'EVOLUTION',
         projetId: effectiveProjectId,
       });
+      demandeId = created.data?.id;
+      }
 
-      // Fichier optionnel : rattaché au projet concerné (best effort)
       if (evolutionFile) {
         try {
-          const formData = new FormData();
-          formData.append('file', evolutionFile);
-          formData.append('projetId', effectiveProjectId);
-          await api.post('/documents/upload', formData, {
+          const formData = new FormData(); formData.append('file', evolutionFile);
+          await api.post(`/demandes/${demandeId}/pieces-jointes`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
+          setPendingEvolutionUpload(null);
         } catch (uploadErr) {
-          console.warn('Pièce jointe non rattachée à la demande d’évolution:', uploadErr);
+          setPendingEvolutionUpload({ demandeId });
+          setEvolutionError('Demande envoyée, mais le fichier n’a pas pu être joint. Vous pouvez réessayer.');
+          return;
         }
       }
 
@@ -276,32 +306,30 @@ export default function ClientProjectDetail({
 
   // Tâche : Commentaire / Message
   const handleAddTaskComment = async (taskId, comment) => {
-    try {
-      await api.post(`/messages/projet/${effectiveProjectId}`, {
+    const response = await api.post(`/messages/projet/${effectiveProjectId}`, {
         contenu: `[Tâche] ${comment}`,
         tacheId: taskId,
         voletId: clientVoletId,
       });
-      await fetchMessages();
-    } catch (err) {
-      console.error(err);
-    }
+    await fetchMessages();
+    return response.data;
   };
 
   // Tâche : Attacher fichier
-  const handleAttachTaskFile = async (taskId, file) => {
+  const handleAttachTaskFile = async (taskId, file, commentId) => {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('projetId', effectiveProjectId);
-      formData.append('tacheId', taskId);
-      await api.post('/documents/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      if (commentId) formData.append('commentaireId', commentId);
+      await api.post(`/taches/${taskId}/pieces-jointes`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       await fetchDocuments();
+      await fetchProjectDetails();
       showToast('Fichier attaché avec succès à la tâche.', 'success');
+      return true;
     } catch (err) {
-      showToast('Erreur lors du dépôt du fichier sur la tâche.');
+      const message = err.response?.data?.error || "Le fichier n'a pas pu être joint. Vous pouvez réessayer.";
+      showToast(message);
+      throw err;
     }
   };
 
@@ -319,11 +347,20 @@ export default function ClientProjectDetail({
 
   // Messages : Envoi
   const handleSendMessage = async (text) => {
-    const res = await api.post(`/messages/projet/${effectiveProjectId}`, {
-      contenu: text,
-      voletId: clientVoletId,
-    });
-    setMessages((prev) => [...prev, res.data]);
+    const temporaryId = `pending-${Date.now()}`;
+    const optimistic = { id: temporaryId, contenu: text, auteurId: currentUser?.id, auteurNom: 'Vous', createdAt: new Date().toISOString() };
+    setMessages((prev) => [...prev, optimistic]);
+    try {
+      const res = await api.post(`/messages/projet/${effectiveProjectId}`, { contenu: text, voletId: clientVoletId });
+      setMessages((prev) => {
+        const withoutPending = prev.filter((m) => m.id !== temporaryId);
+        return withoutPending.some((m) => String(m.id) === String(res.data.id)) ? withoutPending : [...withoutPending, res.data];
+      });
+      return res.data;
+    } catch (error) {
+      setMessages((prev) => prev.filter((m) => m.id !== temporaryId));
+      throw error;
+    }
   };
 
   const handleEditMessage = async (messageId, contenu) => {
@@ -423,11 +460,14 @@ export default function ClientProjectDetail({
   const pendingValidationsCount = (() => {
     if (currentStepIndex < 0 || isClosed) return 0;
     const current = allSteps[currentStepIndex];
+    if ((current.statut || '').toUpperCase() !== 'EN_ATTENTE_VALIDATION') return 0;
     const r = (current.roleAutorise || '').toUpperCase();
     const v = (current.validateur || '').toUpperCase();
     const isDouble = r.includes('DOUBLE') || v.includes('DOUBLE');
     const isClientTarget = r.includes('CLIENT') || v.includes('CLIENT') || isDouble;
     if (!isClientTarget) return 0;
+    const allowed = getAllowedWorkflowActions(current);
+    if (!allowed.has('APPROUVER') && !allowed.has('REJETER') && !allowed.has('DEMANDER_MODIFICATION')) return 0;
     if (isDouble && current.valideParTiers) return 0;
     return 1;
   })();
@@ -453,12 +493,11 @@ export default function ClientProjectDetail({
 
   if ((error && !project) || (!loading && !project)) {
     return (
-      <div className="client-card" style={{ textAlign: 'center' }}>
+      <div className="client-card client-project-missing">
         <button
           type="button"
           onClick={onBack}
-          className="client-crumb-link"
-          style={{ marginBottom: '12px', display: 'inline-block' }}
+          className="client-crumb-link client-project-back"
         >
           ← Retour à mes projets
         </button>
@@ -485,7 +524,7 @@ export default function ClientProjectDetail({
         <div className="client-detail-identity">
           <div className="client-project-avatar">{initialLetter}</div>
           <div>
-            <div className="client-project-code" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div className="client-project-code client-project-code-row">
               <span>{project.code || `PRJ-00${project.id}`}</span>
               <span className={`client-status-pill ${statusClass}`}>● {computedStatus}</span>
             </div>
@@ -511,12 +550,12 @@ export default function ClientProjectDetail({
 
       {/* ── Bandeau succès (demande d'évolution transmise) ── */}
       {evolutionSuccess && (
-        <div className="client-alert success" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+        <div className="client-alert success client-alert-dismissible">
           <span>✓ Votre demande d'évolution a bien été transmise à votre équipe CBE. Elle apparaît dans « Mes demandes » au statut « En attente ».</span>
           <button
             type="button"
             onClick={() => setEvolutionSuccess(false)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', fontWeight: 700 }}
+            className="client-alert-close"
             aria-label="Fermer"
           >
             ✕
@@ -564,6 +603,7 @@ export default function ClientProjectDetail({
             dDay={dDay}
             dMonth={dMonth}
             steps={allSteps}
+            workflowHistory={clientVolet?.workflowHistorique || []}
             pendingValidationsCount={pendingValidationsCount}
             pendingTasksCount={pendingTasksCount}
             isClosed={isClosed}
@@ -628,11 +668,12 @@ export default function ClientProjectDetail({
           <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
             <div className="client-modal-header">
               <h3 className="client-modal-title">
-                {decisionAction === 'APPROUVER' ? 'Valider cette étape' : 'Refuser cette étape'}
+                {decisionAction === 'APPROUVER' ? 'Valider cette étape' : decisionAction === 'DEMANDER_MODIFICATION' ? 'Demander une modification' : 'Refuser cette étape'}
               </h3>
               <button
                 type="button"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
+                className="client-modal-close"
+                aria-label="Fermer"
                 onClick={() => setIsDecisionModalOpen(false)}
               >
                 ✕
@@ -640,13 +681,13 @@ export default function ClientProjectDetail({
             </div>
 
             <div className="client-modal-body">
-              <p className="client-project-sub" style={{ margin: 0 }}>
+              <p className="client-project-sub client-modal-project-line">
                 Étape concernée : <strong>{selectedStepForDecision.nom}</strong>
               </p>
 
               <div className="space-y-3">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Commentaire / Justification {decisionAction === 'REJETER' && '*'}
+                  Commentaire / Justification {['REFUSER', 'REJETER', 'DEMANDER_MODIFICATION'].includes(decisionAction) && '*'}
                 </label>
                 <textarea
                   rows={3}
@@ -655,7 +696,9 @@ export default function ClientProjectDetail({
                   placeholder={
                     decisionAction === 'APPROUVER'
                       ? 'Commentaire optionnel de validation...'
-                      : 'Indiquez la raison du refus pour votre interlocuteur...'
+                      : decisionAction === 'DEMANDER_MODIFICATION'
+                        ? 'Indiquez les corrections attendues...'
+                        : 'Indiquez la raison du refus pour votre interlocuteur...'
                   }
                   className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
@@ -673,8 +716,7 @@ export default function ClientProjectDetail({
                   type="button"
                   disabled={isSubmittingDecision}
                   onClick={handleSubmitDecision}
-                  className="client-btn-primary"
-                  style={decisionAction === 'APPROUVER' ? undefined : { background: '#e11d48' }}
+                  className={`client-btn-primary${decisionAction === 'APPROUVER' ? '' : ' client-btn-danger'}`}
                 >
                   {isSubmittingDecision ? 'Enregistrement...' : 'Confirmer'}
                 </button>
@@ -691,7 +733,8 @@ export default function ClientProjectDetail({
                   <h3 className="client-modal-title">Demander une évolution sur ce projet</h3>
                   <button
                     type="button"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
+                    className="client-modal-close"
+                    aria-label="Fermer"
                     onClick={() => setIsEvolutionOpen(false)}
                   >
                     ✕
@@ -700,7 +743,7 @@ export default function ClientProjectDetail({
 
                 <form onSubmit={handleSubmitEvolution}>
                   <div className="client-modal-body">
-                    <p className="client-project-sub" style={{ margin: '0 0 16px 0' }}>
+                    <p className="client-project-sub client-modal-project-line client-modal-project-line-spaced">
                       Projet concerné : <strong>{project?.nom}</strong>
                     </p>
 
@@ -731,26 +774,7 @@ export default function ClientProjectDetail({
 
                     <div className="client-form-field">
                       <label className="client-form-label">Fichier (optionnel)</label>
-                      <div className="client-file-wrap">
-                        <label className="client-file-label">
-                          <Icon name="upload" size={14} />
-                          <span>{evolutionFile ? evolutionFile.name : 'Joindre un fichier (optionnel)'}</span>
-                          <input
-                            type="file"
-                            className="client-hidden-input"
-                            onChange={(e) => setEvolutionFile(e.target.files?.[0] || null)}
-                          />
-                        </label>
-                        {evolutionFile && (
-                          <button
-                            type="button"
-                            className="client-file-remove"
-                            onClick={() => setEvolutionFile(null)}
-                          >
-                            ✕ Retirer
-                          </button>
-                        )}
-                      </div>
+                      <FileDropzone file={evolutionFile} onChange={setEvolutionFile} />
                     </div>
                   </div>
 
@@ -765,9 +789,9 @@ export default function ClientProjectDetail({
                     <button
                       type="submit"
                       className="client-btn-primary"
-                      disabled={submittingEvolution}
+                      disabled={submittingEvolution || (pendingEvolutionUpload && !evolutionFile)}
                     >
-                      {submittingEvolution ? 'Envoi...' : 'Envoyer'}
+                      {submittingEvolution ? 'Envoi...' : pendingEvolutionUpload ? 'Réessayer le fichier' : 'Envoyer'}
                     </button>
                   </div>
                 </form>

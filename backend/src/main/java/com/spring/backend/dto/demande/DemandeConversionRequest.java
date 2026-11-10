@@ -3,6 +3,7 @@ package com.spring.backend.dto.demande;
 import lombok.Data;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Paramètres (tous optionnels) pour convertir une demande « nouveau projet »
@@ -16,4 +17,5 @@ public class DemandeConversionRequest {
     private LocalDate dateDebut;
     private LocalDate dateEcheance;
     private String description;
+    private List<Long> partenaireIds;
 }

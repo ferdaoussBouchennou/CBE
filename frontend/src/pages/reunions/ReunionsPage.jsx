@@ -1,5 +1,5 @@
 // src/pages/reunions/ReunionsPage.jsx
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Navbar from '../../components/Navbar';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
@@ -8,6 +8,8 @@ import ProjectDetailPage from '../projects/ProjectDetailPage';
 import '../projects/projects.css';
 import './ReunionsPage.css';
 import { getEffectiveMeetingStatus, getMeetingEndDate, getMeetingTimeZone, isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
+import MeetingForm from '../../components/MeetingForm';
+import {Button,Toast,Modal} from '../../components/ui';
 
 function startOfDay(d) {
   const x = new Date(d);
@@ -42,7 +44,7 @@ function initials(prenom, nom) {
   return `${prenom?.[0] || ''}${nom?.[0] || ''}`.toUpperCase() || 'U';
 }
 
-export default function ReunionsPage({ user, onLogout }) {
+export default function ReunionsPage({ user, onLogout, initialDemandeReunion, onDemandeReunionRetour }) {
   const role = (user?.role || '').toUpperCase();
   const profil = (user?.profil || '').toUpperCase();
   const isAdmin = profil === 'ADMIN' || (role === 'ENTREPRISE' && profil === 'ADMIN');
@@ -53,6 +55,13 @@ export default function ReunionsPage({ user, onLogout }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [demandeForm, setDemandeForm] = useState(initialDemandeReunion || null);
+  const [demandeFormData,setDemandeFormData]=useState(null);
+  const [demandeFormError,setDemandeFormError]=useState('');
+  const [demandeCreated,setDemandeCreated]=useState(false);
+  const [toast,setToast]=useState('');
+  const initializedRequestId=useRef(null);
+  const demandeProject=useMemo(()=>demandeForm?.projetId?projects.find(p=>String(p.id)===String(demandeForm.projetId)):null,[demandeForm,projects]);
 
   // Date selection
   const [anchorDate, setAnchorDate] = useState(() => startOfDay(new Date()));
@@ -108,6 +117,34 @@ export default function ReunionsPage({ user, onLogout }) {
     fetchReunions();
     fetchProjects();
   }, [fetchReunions, fetchProjects]);
+
+  useEffect(() => {
+    if (initialDemandeReunion) { setDemandeForm(initialDemandeReunion); setDemandeCreated(false); }
+  }, [initialDemandeReunion]);
+
+  useEffect(()=>{
+    if(!demandeForm||initializedRequestId.current===demandeForm.id)return;
+    if(demandeForm.projetId&&!demandeProject)return;
+    const startDate=new Date(Date.now()+60*60000);startDate.setMinutes(Math.ceil(startDate.getMinutes()/15)*15,0,0);
+    const asLocal=(d)=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    const managerId=demandeProject?.managerId||demandeProject?.managerIds?.[0]||null;
+    const clientVolet=demandeProject?.volets?.find(v=>v.type==='CLIENT');
+    setDemandeFormData({titre:`Réunion — ${demandeForm.titre||'Demande'}`,start:asLocal(startDate),end:'',type:'EN_LIGNE',lienVisio:'',description:`Réunion liée à la demande : ${demandeForm.titre||''}`,lieuNom:'',lieuAdresse:'',lieuVille:'',lieuComplement:'',voletId:clientVolet?.id||null,participantIds:[demandeForm.clientId,managerId].filter(Boolean)});
+    setDemandeFormError('');initializedRequestId.current=demandeForm.id;
+  },[demandeForm,demandeProject]);
+
+  const submitDemandeMeeting=async(_event,data)=>{
+    try{
+      setDemandeFormError('');
+      await api.post(`/demandes/${demandeForm.id}/reunion`,{
+        titre:data.titre,dateDebut:data.start,dateFin:data.end||null,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Africa/Casablanca',timeZoneOffsetMinutes:new Date().getTimezoneOffset(),
+        lienVisio:data.type==='EN_LIGNE'?data.lienVisio:null,type:data.type,description:data.description||null,projetId:demandeForm.projetId||null,voletId:demandeForm.projetId?data.voletId:null,
+        participantIds:data.participantIds,lieuNom:data.lieuNom,lieuAdresse:data.lieuAdresse,lieuVille:data.lieuVille,lieuComplement:data.lieuComplement,
+      });
+      setDemandeCreated(true);setToast('Réunion planifiée.');fetchReunions();
+    }catch(error){setDemandeFormError(error.response?.data?.error||'Impossible de planifier la réunion.')}
+  };
+  const closeDemandeMeeting=()=>{setDemandeForm(null);setDemandeFormData(null);setDemandeCreated(false);initializedRequestId.current=null;onDemandeReunionRetour?.()};
 
   // Récupération des réunions pour un jour donné (pour affichage des points calendrier)
   const meetingsOnDay = useCallback(
@@ -493,9 +530,9 @@ export default function ReunionsPage({ user, onLogout }) {
                     return (
                       <article
                         key={r.id}
-                        className="reu-upcoming-item reu-card-clickable"
-                        onClick={() => setSelectedProjectMeeting({ projectId: r.projetId, meetingId: r.id })}
-                        title="Cliquer pour ouvrir l'onglet Réunions de ce projet"
+                        className={`reu-upcoming-item ${r.projetId ? 'reu-card-clickable' : ''}`}
+                        onClick={() => { if (r.projetId) setSelectedProjectMeeting({ projectId: r.projetId, meetingId: r.id }); }}
+                        title={r.projetId ? "Cliquer pour ouvrir l'onglet Réunions de ce projet" : r.demandeId ? `Réunion liée à la demande #${r.demandeId}` : undefined}
                       >
                         <div className="reu-upcoming-body" onClick={(e) => e.stopPropagation()}>
                           <MeetingCardSummary meeting={r} isEnterprise={isEntreprise} inProgress={inProgress} showProject />
@@ -604,6 +641,9 @@ export default function ReunionsPage({ user, onLogout }) {
           </aside>
         </div>
       </main>
+      <Toast message={toast} onClose={()=>setToast('')} />
+      {demandeForm&&demandeCreated?<Modal open title="Réunion planifiée" onClose={closeDemandeMeeting} footer={<Button type="button" onClick={closeDemandeMeeting}>Retour aux demandes</Button>}><p>La demande « {demandeForm.titre} » est au statut « Réunion planifiée ».</p></Modal>:null}
+      {demandeForm&&!demandeCreated&&demandeFormData&&<MeetingForm mode="request" project={demandeProject} demand={demandeForm} initialData={demandeFormData} onSubmit={submitDemandeMeeting} onCancel={closeDemandeMeeting} warning={demandeFormError} loading={false} />}
     </div>
   );
 }
