@@ -24,6 +24,22 @@ api.interceptors.response.use(
         const status = error.response?.status;
         const errMsg = String(error.response?.data?.error || error.response?.data?.message || "");
 
+        // Les erreurs techniques (SQL, Java, traces, noms de classes) ne sont
+        // jamais destinées à l'interface. Les erreurs métier 4xx restent utiles.
+        const looksTechnical = /\b(?:SQL|Hibernate|SQLException|NullPointerException|IllegalStateException|stack trace|constraint|column|table|org\.springframework|com\.spring|cannot.*(?:null|insert|update)|failed to|could not execute)\b/i.test(errMsg);
+        if (error.response && (status >= 500 || looksTechnical)) {
+            const friendlyMessage = status >= 500
+                ? "Une erreur est survenue. Veuillez réessayer. Si le problème persiste, contactez l’administrateur."
+                : "Cette action n’a pas pu être effectuée. Vérifiez les informations puis réessayez.";
+            if (error.response.data && typeof error.response.data === 'object') {
+                error.response.data.error = friendlyMessage;
+                error.response.data.message = friendlyMessage;
+            } else {
+                error.response.data = { error: friendlyMessage, message: friendlyMessage };
+            }
+            error.message = friendlyMessage;
+        }
+
         // Si non authentifié (401) ou 403 lié à un token expiré/manquant/invalide
         const isAuthFailure =
             status === 401 ||
@@ -42,6 +58,9 @@ api.interceptors.response.use(
         }
         const config=error.config;
         const isConnectionFailure=!error.response&&(error.code==='ERR_NETWORK'||error.code==='ECONNREFUSED'||String(error.message||'').toLowerCase().includes('network'));
+        if (isConnectionFailure) {
+            error.message = "Le serveur est momentanément indisponible. Vérifiez votre connexion puis réessayez.";
+        }
         const path=String(config?.url||'');
         const shouldRetry=isConnectionFailure&&(/\/projects(?:\/|$)|\/reunions(?:\/|$)|\/notifications(?:\/|$)/.test(path));
         if(shouldRetry){

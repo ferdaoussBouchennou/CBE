@@ -160,7 +160,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
 
           <div className="login-options">
 
-            <button type="button" onClick={() => { setForgotEmail(email); setForgotOpen(true); }}>
+            <button type="button" className="login-text-link" onClick={() => { setForgotEmail(email); setForgotOpen(true); }}>
               Mot de passe oublié ?
             </button>
           </div>
@@ -171,7 +171,7 @@ export default function Login({ onLogin, onHome, onRegister }) {
 
           <p className="auth-switch">
             Vous n’avez pas encore de compte ?{' '}
-            <button type="button" onClick={onRegister}>
+            <button type="button" className="login-text-link" onClick={onRegister}>
               Créer une entreprise
             </button>
           </p>

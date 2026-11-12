@@ -7,7 +7,6 @@
   --ui-space-4: 16px; --ui-space-6: 24px;
 }
 button:not([class]) { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:36px; padding:8px 12px; border:1px solid var(--ui-border); border-radius:8px; background:#fff; color:#344054; font:600 13px/1.25 Inter,system-ui,sans-serif; cursor:pointer; }
-input:not([type="file"]),select,textarea { border:1px solid #cbd5e1; border-radius:8px; font:400 14px/1.4 Inter,system-ui,sans-serif; }
 button:not([class]):hover:not(:disabled) { background:var(--ui-subtle); }
 .ui-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid transparent; border-radius:9px; padding:10px 14px; font:600 14px/1.25 Inter,system-ui,sans-serif; cursor:pointer; transition:.16s ease; text-decoration:none; }
 .ui-icon-button { display:inline-grid; place-items:center; width:32px; height:32px; padding:0; border:1px solid var(--ui-border); border-radius:8px; background:white; color:#344054; cursor:pointer; }.ui-icon-button:hover:not(:disabled){background:var(--ui-subtle)}

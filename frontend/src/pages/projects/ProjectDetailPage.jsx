@@ -175,10 +175,12 @@ export default function ProjectDetailPage({
   const [isUpdatingProjectStatus, setIsUpdatingProjectStatus] = useState(false);
   const [availableManagers, setAvailableManagers] = useState([]);
   const [availablePartners, setAvailablePartners] = useState([]);
+  const [assignmentOptionsError, setAssignmentOptionsError] = useState('');
   const [assignmentManagerIds, setAssignmentManagerIds] = useState([]);
   const [assignmentPartnerIds, setAssignmentPartnerIds] = useState([]);
   const [isUpdatingAssignments, setIsUpdatingAssignments] = useState(false);
   const [assignmentMessage, setAssignmentMessage] = useState('');
+  const [assignmentMessageType, setAssignmentMessageType] = useState('success');
   const [workflowModels, setWorkflowModels] = useState([]);
   const [workflowModelId, setWorkflowModelId] = useState('');
   const [workflowBusy, setWorkflowBusy] = useState(false);
@@ -958,8 +960,22 @@ export default function ProjectDetailPage({
 
   useEffect(() => {
     if (!isAdminUser || !project?.id) return;
-    api.get('/projects/managers', { params: { projectId: project.id, includeInactive: true } }).then((res) => setAvailableManagers(Array.isArray(res.data) ? res.data : [])).catch(() => setAvailableManagers([]));
-    api.get('/partners', { params: { assignable: true } }).then((res) => setAvailablePartners(Array.isArray(res.data) ? res.data : [])).catch(() => setAvailablePartners([]));
+    let active = true;
+    setAssignmentOptionsError('');
+    Promise.all([
+      api.get('/projects/managers', { params: { projectId: project.id, includeInactive: true } }),
+      api.get('/partners', { params: { assignable: true } })
+    ]).then(([managerResponse, partnerResponse]) => {
+      if (!active) return;
+      setAvailableManagers(Array.isArray(managerResponse.data) ? managerResponse.data : []);
+      setAvailablePartners(Array.isArray(partnerResponse.data) ? partnerResponse.data : []);
+    }).catch(() => {
+      if (!active) return;
+      setAvailableManagers([]);
+      setAvailablePartners([]);
+      setAssignmentOptionsError('Impossible de charger les managers et partenaires. Vérifiez votre connexion puis réessayez.');
+    });
+    return () => { active = false; };
   }, [isAdminUser, project?.id]);
 
   useEffect(() => {
@@ -999,6 +1015,7 @@ export default function ProjectDetailPage({
   const saveAssignments = async () => {
     setIsUpdatingAssignments(true);
     setAssignmentMessage('');
+    setAssignmentMessageType('success');
     try {
       const res = await api.put(`/projects/${project.id}/assignments`, {
         managerIds: [...new Set(assignmentManagerIds)],
@@ -1020,7 +1037,8 @@ export default function ProjectDetailPage({
       }
       setAssignmentMessage('Les affectations ont été mises à jour.');
     } catch (err) {
-      setAssignmentMessage(err.response?.data?.error || 'Impossible de mettre à jour les affectations.');
+      setAssignmentMessageType('error');
+      setAssignmentMessage(err.response?.data?.error || 'Impossible de mettre à jour les affectations. Vérifiez les choix puis réessayez.');
     } finally {
       setIsUpdatingAssignments(false);
     }
@@ -1072,6 +1090,7 @@ export default function ProjectDetailPage({
       {isAdminUser && <details className="prj-assignment-editor">
         <summary>Gérer les managers et partenaires</summary>
         <div className="prj-assignment-editor-grid">
+          {assignmentOptionsError && <p className="prj-assignment-error" role="alert">{assignmentOptionsError}</p>}
           <section>
             <h3>Managers assignés</h3>
             {availableManagers.map((manager) => <label key={manager.id}>
@@ -1079,7 +1098,7 @@ export default function ProjectDetailPage({
                 onChange={(e) => setAssignmentManagerIds((ids) => e.target.checked ? [...ids, Number(manager.id)] : ids.filter((id) => id !== Number(manager.id)))} />
               {manager.nom}
             </label>)}
-            {!availableManagers.length && <small>Aucun manager actif disponible.</small>}
+            {!assignmentOptionsError && !availableManagers.length && <small>Aucun manager actif disponible.</small>}
           </section>
           <section>
             <h3>Partenaires du projet</h3>
@@ -1088,14 +1107,14 @@ export default function ProjectDetailPage({
                 onChange={(e) => setAssignmentPartnerIds((ids) => e.target.checked ? [...ids, Number(partner.id)] : ids.filter((id) => id !== Number(partner.id)))} />
               {partner.raisonSociale || `${partner.prenom} ${partner.nom}`}
             </label>)}
-            {!availablePartners.length && <small>Aucun partenaire disponible.</small>}
+            {!assignmentOptionsError && !availablePartners.length && <small>Aucun partenaire disponible.</small>}
           </section>
         </div>
         <p>Le client reste inchangé. Retirer un partenaire ferme son volet et conserve son historique ; le réassocier rouvre ce volet.</p>
-        <button type="button" onClick={saveAssignments} disabled={isUpdatingAssignments}>
+        <button type="button" onClick={saveAssignments} disabled={isUpdatingAssignments || Boolean(assignmentOptionsError)}>
           {isUpdatingAssignments ? 'Enregistrement…' : 'Enregistrer les affectations'}
         </button>
-        {assignmentMessage && <span role="status">{assignmentMessage}</span>}
+        {assignmentMessage && <span role={assignmentMessageType === 'error' ? 'alert' : 'status'} className={assignmentMessageType === 'error' ? 'prj-assignment-error' : 'prj-assignment-success'}>{assignmentMessage}</span>}
       </details>}
 
       {/* ── Navigation Tabs ────────────────────────────────────── */}

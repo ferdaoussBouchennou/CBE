@@ -2137,6 +2137,9 @@
 .prj-assignment-editor > p { color: #64748b; font-size: 13px; }
 .prj-assignment-editor > button { border: 0; border-radius: 7px; background: #0284c7; color: white; padding: 9px 14px; cursor: pointer; }
 .prj-assignment-editor > button:disabled { opacity: .6; cursor: wait; }
+.prj-assignment-error { color: #b42318; font-size: 13px; }
+.prj-assignment-success { color: #16794b; font-size: 13px; }
+.prj-assignment-editor-grid > .prj-assignment-error { grid-column: 1 / -1; margin: 0; padding: 10px 12px; border: 1px solid #fecaca; border-radius: 8px; background: #fff5f5; }
 @media (max-width: 640px) { .prj-assignment-editor-grid { grid-template-columns: 1fr; } }
 /* ── Onglet Tâches (entreprise) ─────────────────────────────── */
 .prj-task-filters {

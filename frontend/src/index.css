@@ -983,6 +983,15 @@ input:not([type="file"]),select,textarea { border:1px solid #cbd5e1; border-radi
   background: transparent;
 }
 
+/* Inputs in the icon wrapper must stay borderless; a global UI reset with a
+   more specific :not() selector used to draw a second border after the merge. */
+.login-panel form > label > div > input {
+  border: 0 !important;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .login-options {
   display: flex;
   justify-content: space-between;
@@ -1011,6 +1020,29 @@ input:not([type="file"]),select,textarea { border:1px solid #cbd5e1; border-radi
   color: var(--blue);
   font-size: 12px;
   cursor: pointer;
+}
+.login-panel .login-text-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+.login-panel .login-text-link:hover {
+  background: transparent;
+  color: var(--blue-dark);
+  text-decoration: underline;
+}
+.login-panel .auth-switch .login-text-link {
+  padding: 0 4px;
+  font-weight: 600;
+  text-decoration: underline;
 }
 .login-options button:hover,
 .login-help button:hover {

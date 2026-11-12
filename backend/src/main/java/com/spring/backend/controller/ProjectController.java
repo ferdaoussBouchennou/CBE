@@ -186,6 +186,10 @@ public class ProjectController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("Erreur technique lors de la mise à jour des affectations du projet {}", id, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Impossible d’enregistrer les affectations pour le moment. Réessayez plus tard."));
         }
     }
 

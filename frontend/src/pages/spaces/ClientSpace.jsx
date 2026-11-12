@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MeetingJoinLink from '../../components/MeetingJoinLink';
+import MeetingForm from '../../components/MeetingForm';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
@@ -1795,125 +1796,17 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       </div>
 
       {/* ── Modal: Planifier une réunion ─────────────────────── */}
-      {isMeetingModalOpen && (
-        <div className="client-modal-backdrop" onClick={() => setIsMeetingModalOpen(false)}>
-          <div className="client-modal-box client-meeting-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="client-modal-header">
-              <h3 className="client-modal-title">Planifier une réunion sur votre projet</h3>
-              <button
-                type="button"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '18px' }}
-                onClick={() => setIsMeetingModalOpen(false)}
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateMeeting}>
-              <div className="client-modal-body">
-                <p className="client-meeting-intro">La réunion sera rattachée à votre volet client. Les managers affectés au projet seront invités automatiquement.</p>
-                <div className="client-form-group">
-                  <label className="client-form-label">Projet concerné *</label>
-                  {projects.length === 0 ? (
-                    <p style={{ fontSize: '13px', color: '#ef4444', margin: 0 }}>
-                      Aucun projet disponible. Vous devez être rattaché à un projet pour planifier une réunion.
-                    </p>
-                  ) : (
-                    <select
-                      className="client-form-select"
-                      value={newMeetingData.projetId}
-                      onChange={(e) => setNewMeetingData({ ...newMeetingData, projetId: e.target.value })}
-                      required
-                    >
-                      <option value="">Sélectionnez un projet...</option>
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.code ? `${p.code} - ` : ''}{p.nom}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Objet / Titre de la réunion *</label>
-                  <input
-                    type="text"
-                    className="client-form-input"
-                    placeholder="Ex : Comité de pilotage, Revue d'étape..."
-                    value={newMeetingData.titre}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, titre: e.target.value })}
-                    required
-                  />
-                </div>
-
-                <div className="client-meeting-date-grid">
-                  <div className="client-meeting-date-card">
-                    <label className="client-form-label">Début de la réunion *</label>
-                    <input type="datetime-local" className="client-form-input" value={newMeetingData.dateDebut} onChange={(e) => setNewMeetingData({ ...newMeetingData, dateDebut: e.target.value })} min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} required />
-                  </div>
-                  <div className="client-meeting-date-card">
-                    <label className="client-form-label">Fin de la réunion (facultative)</label>
-                    <input type="datetime-local" className="client-form-input" value={newMeetingData.dateFin} onChange={(e) => setNewMeetingData({ ...newMeetingData, dateFin: e.target.value })} min={newMeetingData.dateDebut || undefined} />
-                    <small>Si elle n'est pas renseignée, la durée par défaut est d'une heure.</small>
-                  </div>
-                </div>
-
-                <fieldset className="client-meeting-format">
-                  <legend className="client-form-label">Format de la réunion *</legend>
-                  <label><input type="radio" name="client-meeting-type" checked={newMeetingData.type === 'EN_LIGNE'} onChange={() => setNewMeetingData({ ...newMeetingData, type: 'EN_LIGNE', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '' })} /> En ligne (Visio)</label>
-                  <label><input type="radio" name="client-meeting-type" checked={newMeetingData.type === 'PRESENTIEL'} onChange={() => setNewMeetingData({ ...newMeetingData, type: 'PRESENTIEL', lienVisio: '' })} /> Présentiel</label>
-                </fieldset>
-
-                {newMeetingData.type === 'EN_LIGNE' ? (
-                  <div className="client-form-group">
-                    <label className="client-form-label">Lien de visioconférence (Meet, Teams, Zoom...) *</label>
-                    <input type="url" className="client-form-input" placeholder="https://meet.google.com/..." value={newMeetingData.lienVisio} onChange={(e) => setNewMeetingData({ ...newMeetingData, lienVisio: e.target.value })} required />
-                  </div>
-                ) : (
-                  <div className="client-meeting-location">
-                    <strong>Informations du lieu (Présentiel)</strong>
-                    <div className="client-form-group"><label className="client-form-label">Nom du lieu ou de la salle *</label><input className="client-form-input" value={newMeetingData.lieuNom} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuNom: e.target.value })} required /></div>
-                    <div className="client-meeting-location-grid">
-                      <div className="client-form-group"><label className="client-form-label">Adresse *</label><input className="client-form-input" value={newMeetingData.lieuAdresse} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuAdresse: e.target.value })} required /></div>
-                      <div className="client-form-group"><label className="client-form-label">Ville *</label><input className="client-form-input" value={newMeetingData.lieuVille} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuVille: e.target.value })} required /></div>
-                    </div>
-                    <div className="client-form-group"><label className="client-form-label">Complément d'accès (facultatif)</label><input className="client-form-input" value={newMeetingData.lieuComplement} onChange={(e) => setNewMeetingData({ ...newMeetingData, lieuComplement: e.target.value })} /></div>
-                  </div>
-                )}
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Rappel automatique</label>
-                  <select className="client-form-select" value={newMeetingData.rappelMinutes} onChange={(e) => setNewMeetingData({ ...newMeetingData, rappelMinutes: Number(e.target.value) })}>
-                    <option value={15}>15 minutes avant le début</option><option value={30}>30 minutes avant le début</option><option value={60}>1 heure avant le début (recommandé)</option><option value={120}>2 heures avant le début</option><option value={1440}>24 heures avant le début</option>
-                  </select>
-                  <small>Les participants recevront un rappel par notification et par e-mail.</small>
-                </div>
-
-                <div className="client-form-group">
-                  <label className="client-form-label">Ordre du jour / Notes</label>
-                  <textarea
-                    className="client-form-textarea"
-                    rows={3}
-                    placeholder="Précisez les points à aborder avec votre manager CBE..."
-                    value={newMeetingData.description}
-                    onChange={(e) => setNewMeetingData({ ...newMeetingData, description: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="client-modal-footer">
-                <button type="button" className="client-btn-secondary" onClick={() => setIsMeetingModalOpen(false)}>
-                  Annuler
-                </button>
-                <button type="submit" className="client-btn-primary" disabled={submittingMeeting || projects.length === 0}>
-                  {submittingMeeting ? 'Planification...' : 'Confirmer la réunion'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {isMeetingModalOpen && <MeetingForm
+        mode="client"
+        project={projects.find((item) => String(item.id) === String(newMeetingData.projetId)) || null}
+        projects={projects}
+        data={newMeetingData}
+        onChange={setNewMeetingData}
+        onProjectChange={(projetId) => setNewMeetingData((current) => ({ ...current, projetId }))}
+        onSubmit={handleCreateMeeting}
+        onCancel={() => setIsMeetingModalOpen(false)}
+        loading={submittingMeeting}
+      />}
       <Toast message={toast?.message} type={toast?.type} onClose={dismissToast}/>
     </div>
   );
