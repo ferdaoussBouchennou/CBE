@@ -1,0 +1,13 @@
+/* Low-specificity app defaults. Space-specific styles can override these safely. */
+:where(html, body, #root) {
+  min-height: 100%;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+}
+
+:where(button, input, select, textarea):focus-visible {
+  outline-color: var(--color-primary);
+  outline-offset: 2px;
+}

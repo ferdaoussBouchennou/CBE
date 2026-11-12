@@ -14,7 +14,6 @@ import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} f
 import NetworkBanner from '../../components/ui/NetworkBanner';
 import DocumentFilters from '../../components/ui/DocumentFilters';
 import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
-import '../../styles/tokens.css';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
