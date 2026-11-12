@@ -40,4 +40,6 @@ public class PlanifierReunionDemandeRequest {
     private String lieuAdresse;
     private String lieuVille;
     private String lieuComplement;
+    private Double lieuLatitude;
+    private Double lieuLongitude;
 }

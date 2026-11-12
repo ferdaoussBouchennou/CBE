@@ -139,6 +139,8 @@ public class ReunionService {
         String lieuAdresse = null;
         String lieuVille = null;
         String lieuComplement = null;
+        Double lieuLatitude = null;
+        Double lieuLongitude = null;
 
         if ("EN_LIGNE".equals(type)) {
             if (req.getLienVisio() == null || req.getLienVisio().trim().isBlank()) {
@@ -160,6 +162,9 @@ public class ReunionService {
             lieuAdresse = req.getLieuAdresse().trim();
             lieuVille = req.getLieuVille().trim();
             lieuComplement = req.getLieuComplement() != null ? req.getLieuComplement().trim() : null;
+            validateCoordinates(req.getLieuLatitude(), req.getLieuLongitude());
+            lieuLatitude = req.getLieuLatitude();
+            lieuLongitude = req.getLieuLongitude();
         }
 
         int rappelMinutes = (req.getRappelMinutes() != null && req.getRappelMinutes() > 0) ? req.getRappelMinutes() : 60;
@@ -181,6 +186,8 @@ public class ReunionService {
                 .lieuAdresse(lieuAdresse)
                 .lieuVille(lieuVille)
                 .lieuComplement(lieuComplement)
+                .lieuLatitude(lieuLatitude)
+                .lieuLongitude(lieuLongitude)
                 .statut("PLANIFIEE")
                 .rappelMinutes(rappelMinutes)
                 .rappelEnvoye(false)
@@ -203,6 +210,11 @@ public class ReunionService {
                         .build();
                 reunionParticipantRepository.save(participant);
             });
+        }
+
+        for (Long userId : inviteIds) {
+            utilisateurRepository.findById(userId).filter(user -> !user.getId().equals(currentUser.getId()))
+                    .ifPresent(user -> sendMeetingInvitationEmail(savedReunion, user));
         }
 
         journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(),
@@ -260,6 +272,16 @@ public class ReunionService {
             throw new IllegalStateException("Cette réunion est " + reunion.getStatut().toLowerCase()
                     + " et ne peut plus être modifiée. Seul le compte-rendu peut être ajouté.");
         }
+
+        String oldType = normalizeType(reunion.getType());
+        String oldLieuNom = reunion.getLieuNom();
+        String oldLieuAdresse = reunion.getLieuAdresse();
+        String oldLieuVille = reunion.getLieuVille();
+        String oldLieuComplement = reunion.getLieuComplement();
+        Double oldLieuLatitude = reunion.getLieuLatitude();
+        Double oldLieuLongitude = reunion.getLieuLongitude();
+        List<ReunionParticipant> oldParticipants = reunionParticipantRepository.findByReunionId(reunionId);
+        Set<Long> oldParticipantIds = oldParticipants.stream().map(p -> p.getUtilisateur().getId()).collect(Collectors.toSet());
 
         // Titre & Description
         if (req.getTitre() != null && !req.getTitre().trim().isBlank()) {
@@ -321,6 +343,8 @@ public class ReunionService {
                 reunion.setLieuAdresse(null);
                 reunion.setLieuVille(null);
                 reunion.setLieuComplement(null);
+                reunion.setLieuLatitude(null);
+                reunion.setLieuLongitude(null);
             } else {
                 // PRESENTIEL
                 String nom = req.getLieuNom() != null ? req.getLieuNom().trim() : reunion.getLieuNom();
@@ -333,6 +357,15 @@ public class ReunionService {
                 reunion.setLieuAdresse(adresse);
                 reunion.setLieuVille(ville);
                 reunion.setLieuComplement(req.getLieuComplement() != null ? req.getLieuComplement().trim() : reunion.getLieuComplement());
+                if (req.getLieuLatitude() != null || req.getLieuLongitude() != null) {
+                    validateCoordinates(req.getLieuLatitude(), req.getLieuLongitude());
+                    reunion.setLieuLatitude(req.getLieuLatitude());
+                    reunion.setLieuLongitude(req.getLieuLongitude());
+                } else if (req.getLieuAdresse() != null && !req.getLieuAdresse().trim().equals(oldLieuAdresse)) {
+                    // Une adresse retapée manuellement ne doit pas conserver l'ancien point GPS.
+                    reunion.setLieuLatitude(null);
+                    reunion.setLieuLongitude(null);
+                }
                 // Vider le lien visio
                 reunion.setLienVisio(null);
             }
@@ -350,6 +383,15 @@ public class ReunionService {
                 if (req.getLieuAdresse() != null) reunion.setLieuAdresse(req.getLieuAdresse().trim());
                 if (req.getLieuVille() != null) reunion.setLieuVille(req.getLieuVille().trim());
                 if (req.getLieuComplement() != null) reunion.setLieuComplement(req.getLieuComplement().trim());
+                if (req.getLieuLatitude() != null || req.getLieuLongitude() != null) {
+                    validateCoordinates(req.getLieuLatitude(), req.getLieuLongitude());
+                    reunion.setLieuLatitude(req.getLieuLatitude());
+                    reunion.setLieuLongitude(req.getLieuLongitude());
+                } else if ((req.getLieuAdresse() != null && !req.getLieuAdresse().trim().equals(oldLieuAdresse))
+                        || (req.getLieuVille() != null && !req.getLieuVille().trim().equals(oldLieuVille))) {
+                    reunion.setLieuLatitude(null);
+                    reunion.setLieuLongitude(null);
+                }
             }
         }
 
@@ -357,12 +399,24 @@ public class ReunionService {
             reunion.setRappelMinutes(req.getRappelMinutes());
         }
 
-        // Participants
+        boolean locationChanged = "PRESENTIEL".equalsIgnoreCase(reunion.getType())
+                && (!"PRESENTIEL".equalsIgnoreCase(oldType)
+                    || !java.util.Objects.equals(oldLieuNom, reunion.getLieuNom())
+                    || !java.util.Objects.equals(oldLieuAdresse, reunion.getLieuAdresse())
+                    || !java.util.Objects.equals(oldLieuVille, reunion.getLieuVille())
+                    || !java.util.Objects.equals(oldLieuComplement, reunion.getLieuComplement())
+                    || !java.util.Objects.equals(oldLieuLatitude, reunion.getLieuLatitude())
+                    || !java.util.Objects.equals(oldLieuLongitude, reunion.getLieuLongitude()));
+        if (locationChanged) reunion.setLieuModifieAt(LocalDateTime.now(ZoneOffset.UTC));
+
+        // Participants : les réponses existantes sont conservées pour les participants inchangés.
         if (req.getParticipantIds() != null) {
             Set<Long> allowedIds = resolveAllowedParticipants(projet, reunion.getVolet(), currentUser, req.getParticipantIds());
-            reunionParticipantRepository.deleteAll(reunionParticipantRepository.findByReunionId(reunionId));
+            List<ReunionParticipant> toRemove = oldParticipants.stream()
+                    .filter(p -> !allowedIds.contains(p.getUtilisateur().getId())).toList();
+            reunionParticipantRepository.deleteAll(toRemove);
             for (Long userId : allowedIds) {
-                utilisateurRepository.findById(userId).ifPresent(user -> {
+                if (!oldParticipantIds.contains(userId)) utilisateurRepository.findById(userId).ifPresent(user -> {
                     ReunionParticipant participant = ReunionParticipant.builder()
                             .id(new ReunionParticipantId(reunion.getId(), user.getId()))
                             .reunion(reunion)
@@ -381,7 +435,74 @@ public class ReunionService {
                 "REUNION_MODIFIEE", "REUNION", saved.getId(),
                 "Modification de la réunion « " + saved.getTitre() + " »");
 
+        List<ReunionParticipant> currentParticipants = reunionParticipantRepository.findByReunionId(reunionId);
+        for (ReunionParticipant participant : currentParticipants) {
+            Utilisateur user = participant.getUtilisateur();
+            if (user == null || "REFUSE".equalsIgnoreCase(participant.getReponse())) continue;
+            if (!oldParticipantIds.contains(user.getId())) sendMeetingInvitationEmail(saved, user);
+            else if (locationChanged) sendMeetingLocationUpdateEmail(saved, user);
+        }
+
         return toResponse(saved);
+    }
+
+    private void validateCoordinates(Double latitude, Double longitude) {
+        if ((latitude == null) != (longitude == null)) {
+            throw new IllegalArgumentException("La latitude et la longitude doivent être renseignées ensemble.");
+        }
+        if (latitude != null && (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)) {
+            throw new IllegalArgumentException("Les coordonnées du lieu ne sont pas valides.");
+        }
+    }
+
+    private String meetingPageUrl(Reunion reunion, Utilisateur user) {
+        String route = user != null && "CLIENT".equalsIgnoreCase(user.getRole()) ? "/client"
+                : user != null && "PARTENAIRE".equalsIgnoreCase(user.getRole()) ? "/partenaire"
+                : user != null && "MANAGER".equalsIgnoreCase(user.getProfil()) ? "/manager" : "/admin";
+        return frontendUrl.replaceAll("/$", "") + route
+                + "?projectId=" + (reunion.getProjet() != null ? reunion.getProjet().getId() : "")
+                + "&meetingId=" + reunion.getId();
+    }
+
+    private String meetingMapUrl(Reunion reunion) {
+        if (reunion.getLieuLatitude() != null && reunion.getLieuLongitude() != null) {
+            return "https://www.openstreetmap.org/directions?to=" + reunion.getLieuLatitude() + "%2C" + reunion.getLieuLongitude();
+        }
+        String address = List.of(reunion.getLieuNom(), reunion.getLieuAdresse(), reunion.getLieuVille(), reunion.getLieuComplement())
+                .stream().filter(value -> value != null && !value.isBlank()).collect(Collectors.joining(", "));
+        return address.isBlank() ? null : "https://www.openstreetmap.org/search?query="
+                + java.net.URLEncoder.encode(address, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private String meetingVenue(Reunion reunion) {
+        return List.of(reunion.getLieuNom(), reunion.getLieuAdresse(), reunion.getLieuVille(), reunion.getLieuComplement())
+                .stream().filter(value -> value != null && !value.isBlank()).collect(Collectors.joining(", "));
+    }
+
+    private void sendMeetingInvitationEmail(Reunion reunion, Utilisateur user) {
+        try {
+            ZoneId zone = resolveTimeZone(reunion.getTimeZone(), null);
+            emailService.sendMeetingInvitation(user.getEmail(), user.getPrenom(), reunion.getTitre(),
+                    reunion.getProjet() != null ? reunion.getProjet().getNom() : "votre projet",
+                    reunion.getDateDebut(), reunion.getType(), reunion.getLienVisio(), meetingVenue(reunion),
+                    zone.getId(), meetingPageUrl(reunion, user), meetingMapUrl(reunion));
+        } catch (RuntimeException exception) {
+            log.warn("Invitation email non envoyée pour la réunion {} au participant {} ({}).",
+                    reunion.getId(), user.getId(), exception.getClass().getSimpleName());
+        }
+    }
+
+    private void sendMeetingLocationUpdateEmail(Reunion reunion, Utilisateur user) {
+        try {
+            ZoneId zone = resolveTimeZone(reunion.getTimeZone(), null);
+            emailService.sendMeetingLocationUpdate(user.getEmail(), user.getPrenom(), reunion.getTitre(),
+                    reunion.getProjet() != null ? reunion.getProjet().getNom() : "votre projet",
+                    reunion.getDateDebut(), meetingVenue(reunion), zone.getId(),
+                    meetingPageUrl(reunion, user), meetingMapUrl(reunion));
+        } catch (RuntimeException exception) {
+            log.warn("Notification email de changement de lieu non envoyée pour la réunion {} au participant {} ({}).",
+                    reunion.getId(), user.getId(), exception.getClass().getSimpleName());
+        }
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -733,7 +854,7 @@ public class ReunionService {
                             emailService.sendMeetingReminder(user.getEmail(), user.getPrenom(), r.getTitre(),
                                     r.getProjet() != null ? r.getProjet().getNom() : "votre projet",
                                     r.getDateDebut(), r.getType(), r.getLienVisio(), venue,
-                                    meetingZone.getId(), meetingUrl);
+                                    meetingZone.getId(), meetingUrl, meetingMapUrl(r));
                             participant.setRappelEmailEnvoye(true);
                             reunionParticipantRepository.save(participant);
                         } catch (Exception ex) {
@@ -1049,6 +1170,9 @@ public class ReunionService {
                 .lieuAdresse(reunion.getLieuAdresse())
                 .lieuVille(reunion.getLieuVille())
                 .lieuComplement(reunion.getLieuComplement())
+                .lieuLatitude(reunion.getLieuLatitude())
+                .lieuLongitude(reunion.getLieuLongitude())
+                .lieuModifieAt(reunion.getLieuModifieAt())
                 .statut(getEffectiveMeetingStatus(reunion))
                 .type(reunion.getType())
                 .rappelEnvoye(reunion.getRappelEnvoye())

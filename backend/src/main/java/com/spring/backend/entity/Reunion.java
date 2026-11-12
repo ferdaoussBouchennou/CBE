@@ -68,6 +68,15 @@ public class Reunion {
     @Column(name = "lieu_complement", length = 255)
     private String lieuComplement;
 
+    @Column(name = "lieu_latitude")
+    private Double lieuLatitude;
+
+    @Column(name = "lieu_longitude")
+    private Double lieuLongitude;
+
+    @Column(name = "lieu_modifie_at")
+    private LocalDateTime lieuModifieAt;
+
     @Column(nullable = false, length = 20)
     @Builder.Default
     private String statut = "PLANIFIEE"; // PLANIFIEE, CLOTUREE, ANNULEE

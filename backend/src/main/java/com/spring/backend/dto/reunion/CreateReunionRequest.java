@@ -21,6 +21,8 @@ public class CreateReunionRequest {
     private String lieuAdresse;
     private String lieuVille;
     private String lieuComplement;
+    private Double lieuLatitude;
+    private Double lieuLongitude;
     private String type; // EN_LIGNE, PRESENTIEL
     private String voletType; // CLIENT, PARTENAIRE
     private Integer rappelMinutes;

@@ -22,10 +22,12 @@ export function Skeleton({ count=1, card=false }) { return <>{Array.from({length
 export function Toast({ message, onClose, type='success' }) { useEffect(()=>{if(!message)return undefined;const timer=setTimeout(onClose,4200);return()=>clearTimeout(timer)},[message,onClose]);return message?<div role="status" aria-live="polite" className={`ui-toast ui-toast--${type}`}>{message}<button type="button" className="ui-toast-close" aria-label="Fermer la notification" onClick={onClose}>×</button></div>:null; }
 export function Modal({ open, title, children, footer, onClose, className='' }) {
   const dialog=useRef(null), previouslyFocused=useRef(null);
+  const onCloseRef=useRef(onClose);
+  onCloseRef.current=onClose;
   useEffect(()=>{
     if(!open)return undefined; previouslyFocused.current=document.activeElement; dialog.current?.focus();
-    const key=(event)=>{if(event.key==='Escape')onClose?.();if(event.key==='Tab'){const items=dialog.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[href]');if(!items?.length)return;const first=items[0],last=items[items.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}}};
+    const key=(event)=>{if(event.key==='Escape')onCloseRef.current?.();if(event.key==='Tab'){const items=dialog.current?.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[href]');if(!items?.length)return;const first=items[0],last=items[items.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}}};
     document.addEventListener('keydown',key); return()=>{document.removeEventListener('keydown',key);previouslyFocused.current?.focus?.()};
-  },[open,onClose]);
+  },[open]);
   if(!open)return null;return <div className="ui-modal-overlay" onMouseDown={(e)=>{if(e.target===e.currentTarget)onClose?.()}}><section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`ui-modal ${className}`}><header className="ui-modal-head"><h2>{title}</h2></header><div className="ui-modal-body">{children}</div>{footer&&<footer className="ui-modal-foot">{footer}</footer>}</section></div>;
 }

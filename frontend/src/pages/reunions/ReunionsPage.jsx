@@ -139,7 +139,7 @@ export default function ReunionsPage({ user, onLogout, initialDemandeReunion, on
       await api.post(`/demandes/${demandeForm.id}/reunion`,{
         titre:data.titre,dateDebut:data.start,dateFin:data.end||null,timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Africa/Casablanca',timeZoneOffsetMinutes:new Date().getTimezoneOffset(),
         lienVisio:data.type==='EN_LIGNE'?data.lienVisio:null,type:data.type,description:data.description||null,projetId:demandeForm.projetId||null,voletId:demandeForm.projetId?data.voletId:null,
-        participantIds:data.participantIds,lieuNom:data.lieuNom,lieuAdresse:data.lieuAdresse,lieuVille:data.lieuVille,lieuComplement:data.lieuComplement,
+        participantIds:data.participantIds,lieuNom:data.lieuNom,lieuAdresse:data.lieuAdresse,lieuVille:data.lieuVille,lieuComplement:data.lieuComplement,lieuLatitude:data.type==='PRESENTIEL'?data.lieuLatitude:null,lieuLongitude:data.type==='PRESENTIEL'?data.lieuLongitude:null,
       });
       setDemandeCreated(true);setToast('Réunion planifiée.');fetchReunions();
     }catch(error){setDemandeFormError(error.response?.data?.error||'Impossible de planifier la réunion.')}

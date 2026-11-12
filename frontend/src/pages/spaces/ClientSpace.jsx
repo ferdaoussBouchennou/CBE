@@ -5,6 +5,7 @@ import Icon from '../../components/Icon';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MeetingJoinLink from '../../components/MeetingJoinLink';
 import MeetingForm from '../../components/MeetingForm';
+import MeetingLocationMap from '../../components/MeetingLocationMap';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
@@ -42,6 +43,8 @@ function mapReunion(r, userId) {
     lieuAdresse: r.lieuAdresse,
     lieuVille: r.lieuVille,
     lieuComplement: r.lieuComplement,
+    lieuLatitude: r.lieuLatitude ?? null,
+    lieuLongitude: r.lieuLongitude ?? null,
     subtitle: r.projetNom || 'Projet',
     participantInit: (r.auteurNom?.[0] || 'C').toUpperCase(),
     participantNom: r.auteurNom || 'Manager CBE',
@@ -147,6 +150,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     lieuAdresse: '',
     lieuVille: '',
     lieuComplement: '',
+    lieuLatitude: null,
+    lieuLongitude: null,
     rappelMinutes: 60,
   });
   const [submittingMeeting, setSubmittingMeeting] = useState(false);
@@ -353,10 +358,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
         lieuAdresse: newMeetingData.lieuAdresse.trim(),
         lieuVille: newMeetingData.lieuVille.trim(),
         lieuComplement: newMeetingData.lieuComplement.trim(),
+        lieuLatitude: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuLatitude : null,
+        lieuLongitude: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuLongitude : null,
         rappelMinutes: Number(newMeetingData.rappelMinutes) || 60,
       });
       setIsMeetingModalOpen(false);
-      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', rappelMinutes: 60 });
+      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', lieuLatitude: null, lieuLongitude: null, rappelMinutes: 60 });
       notify('La réunion est planifiée et les managers du projet ont été invités.', 'success');
       await fetchClientReunions();
       await fetchNotifications();
@@ -1073,7 +1080,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                       </p>
                     </div>
                     <button type="button" className="client-btn-primary" onClick={() => {
-                      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', rappelMinutes: 60 });
+                      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', lieuLatitude: null, lieuLongitude: null, rappelMinutes: 60 });
                       setIsMeetingModalOpen(true);
                     }} disabled={projects.length === 0}>
                       <Icon name="plus" size={15} />
@@ -1233,6 +1240,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                       <div style={{ color: '#334155' }}>
                                         <strong>Lieu :</strong> {reu.lieuNom ? `${reu.lieuNom} – ${reu.lieuAdresse}, ${reu.lieuVille}` : 'Lieu précisé lors de la convocation'}
                                         {reu.lieuComplement && ` (${reu.lieuComplement})`}
+                                        <details className="meeting-card-map-details"><summary><Icon name="pin" size={16}/><span>Afficher la carte et l’itinéraire</span></summary><MeetingLocationMap address={[reu.lieuNom, reu.lieuAdresse, reu.lieuComplement].filter(Boolean).join(', ')} city={reu.lieuVille || ''} latitude={reu.lieuLatitude} longitude={reu.lieuLongitude} showActions /></details>
                                       </div>
                                     )}
                                   </div>

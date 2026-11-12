@@ -253,13 +253,33 @@ public class NotificationService {
         // Notification d'invitation (si EN_ATTENTE et réunion non annulée)
         if ("PLANIFIEE".equalsIgnoreCase(r.getStatut()) && "EN_ATTENTE".equalsIgnoreCase(maReponse)) {
             String formatType = "PRESENTIEL".equalsIgnoreCase(r.getType()) ? "en présentiel" : "en ligne";
-            String infoLieu = "PRESENTIEL".equalsIgnoreCase(r.getType()) && r.getLieuNom() != null ? " à " + r.getLieuNom() : "";
+            String infoLieu = "PRESENTIEL".equalsIgnoreCase(r.getType())
+                    ? " à " + java.util.stream.Stream.of(r.getLieuNom(), r.getLieuAdresse(), r.getLieuVille())
+                        .filter(value -> value != null && !value.isBlank()).collect(java.util.stream.Collectors.joining(", "))
+                    : "";
             items.add(NotificationResponse.builder()
                     .id("reunion-invit-" + r.getId())
                     .type("REUNION")
                     .titre("Invitation : " + r.getTitre())
                     .message("Vous êtes invité à une réunion " + formatType + infoLieu + " sur " + (r.getProjet() != null ? r.getProjet().getNom() : "votre projet") + ".")
                     .date(r.getCreatedAt())
+                    .reunionId(r.getId())
+                    .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
+                    .build());
+        }
+
+        if (me != null && r.getLieuModifieAt() != null
+                && "PRESENTIEL".equalsIgnoreCase(r.getType())
+                && "PLANIFIEE".equalsIgnoreCase(r.getStatut())
+                && !"REFUSE".equalsIgnoreCase(maReponse)) {
+            String nouveauLieu = java.util.stream.Stream.of(r.getLieuNom(), r.getLieuAdresse(), r.getLieuVille(), r.getLieuComplement())
+                    .filter(value -> value != null && !value.isBlank()).collect(java.util.stream.Collectors.joining(", "));
+            items.add(NotificationResponse.builder()
+                    .id("reunion-lieu-" + r.getId() + "-" + r.getLieuModifieAt().toEpochSecond(java.time.ZoneOffset.UTC))
+                    .type("REUNION")
+                    .titre("Lieu de réunion modifié : " + r.getTitre())
+                    .message("Le nouveau lieu est : " + nouveauLieu + ".")
+                    .date(r.getLieuModifieAt())
                     .reunionId(r.getId())
                     .projetId(r.getProjet() != null ? r.getProjet().getId() : null)
                     .build());

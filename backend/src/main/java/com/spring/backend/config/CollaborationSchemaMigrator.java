@@ -120,6 +120,9 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_adresse VARCHAR(255) NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_ville VARCHAR(100) NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_complement VARCHAR(255) NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_latitude DOUBLE NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_longitude DOUBLE NULL");
+        runQuiet("ALTER TABLE reunion ADD COLUMN lieu_modifie_at DATETIME NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN rappel_envoye BOOLEAN NOT NULL DEFAULT FALSE");
         runQuiet("ALTER TABLE reunion ADD COLUMN rappel_participants_migres BOOLEAN NOT NULL DEFAULT FALSE");
         runQuiet("ALTER TABLE reunion ADD COLUMN rappel_minutes INT NOT NULL DEFAULT 60");

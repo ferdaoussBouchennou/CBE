@@ -17,6 +17,8 @@
 .meeting-compact-items { display: grid; gap: 10px; }
 .meeting-compact-card { min-width: 0; overflow: hidden; border: 1px solid #dbe4ef; border-radius: 12px; background: #fff; color: #1e293b; }
 .meeting-compact-card.closed, .meeting-compact-card.cancelled { background: #f8fafc; }
+.meeting-status-badge.pending { color: #92400e; background: #fef3c7; }
+.meeting-next-rsvp-pending { color: #92400e !important; font-weight: 700; }
 .meeting-compact-card.cancelled { border-color: #fecaca; }
 .meeting-compact-main { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 13px 15px; cursor: pointer; }
 .meeting-compact-date { display: grid; place-items: center; align-content: center; min-height: 52px; border-radius: 9px; background: #eff6ff; color: #075985; }
@@ -60,3 +62,4 @@
   .meeting-compact-rsvp { padding: 0 12px 12px; }
   .meeting-compact-details { grid-template-columns: 1fr; }
 }
+.meeting-compact-detail-wide .meeting-location-map{margin-top:10px}

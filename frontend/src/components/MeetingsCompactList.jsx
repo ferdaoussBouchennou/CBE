@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import MeetingJoinLink from './MeetingJoinLink';
 import MeetingResponseActions from './MeetingResponseActions';
+import MeetingLocationMap from './MeetingLocationMap';
 import { getEffectiveMeetingStatus, getMeetingEndDate, getMeetingTimeZone, parseMeetingDate } from '../utils/meetings';
 import './MeetingsCompactList.css';
 
@@ -77,6 +78,11 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
     const expanded = String(expandedId) === String(meeting.id);
     const me = (meeting.participants || []).find((participant) => String(participant.userId) === String(currentUserId));
     const response = me?.reponse || meeting.maReponse;
+    const responsePending = Boolean(me) && (!response || response === 'EN_ATTENTE');
+    const showPendingInProgress = responsePending && status.tone === 'ongoing';
+    const cardStatus = showPendingInProgress
+      ? { label: 'Invitation à confirmer', tone: 'pending', icon: 'clock' }
+      : status;
     const canRespond = !readOnly && getEffectiveMeetingStatus(meeting, now) === 'PLANIFIEE';
     return (
       <article key={meeting.id} className={`meeting-compact-card ${status.tone}`}>
@@ -86,9 +92,9 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
           <div className="meeting-compact-date">{start ? <><strong>{start.toLocaleDateString('fr-FR', { day: 'numeric', timeZone: getMeetingTimeZone(meeting) })}</strong><span>{shortMonth(start, getMeetingTimeZone(meeting))}</span></> : <Icon name="calendar" size={20} />}</div>
           <div className="meeting-compact-info">
             <h3>{meeting.titre || 'Réunion'}</h3>
-            <div className="meeting-compact-subline"><Icon name={online ? 'video' : 'pin'} size={14} /><span>{meetingTime(meeting)} · {online ? 'En ligne' : 'Présentiel'}</span></div>
+          <div className="meeting-compact-subline"><Icon name={online ? 'video' : 'pin'} size={14} /><span>{meetingTime(meeting)} · {online ? 'En ligne' : 'Présentiel'}{showPendingInProgress ? ' · Réunion en cours selon l’horaire' : ''}</span></div>
           </div>
-          <span className={`meeting-status-badge ${status.tone}`}><Icon name={status.icon} size={14} />{status.label}</span>
+          <span className={`meeting-status-badge ${cardStatus.tone}`}><Icon name={cardStatus.icon} size={14} />{cardStatus.label}</span>
           <div className="meeting-compact-actions" onClick={(event) => event.stopPropagation()}>
             {online && upcoming && meeting.lienVisio ? <MeetingJoinLink meeting={meeting} className="meeting-compact-primary">Rejoindre</MeetingJoinLink>
               : status.tone === 'closed' && meeting.compteRendu ? <button type="button" className="meeting-compact-secondary" onClick={() => setExpandedId(expanded ? null : meeting.id)}>Voir le compte rendu</button>
@@ -96,7 +102,7 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
           </div>
         </div>
         {canRespond && <div className="meeting-compact-rsvp" onClick={(event) => event.stopPropagation()}>
-          {response ? <><span className={`client-pill ${response === 'ACCEPTE' ? 'accept' : response === 'REFUSE' ? 'refuse' : 'pending'}`}>
+          {response && !showPendingInProgress ? <><span className={`client-pill ${response === 'ACCEPTE' ? 'accept' : response === 'REFUSE' ? 'refuse' : 'pending'}`}>
             {response === 'ACCEPTE' ? 'Vous avez accepté' : response === 'REFUSE' ? 'Vous avez décliné' : 'Réponse attendue'}
           </span>{response === 'REFUSE' && <span className="meeting-refusal-note">{me?.motifRefus || meeting.motifRefus}</span>}</> : null}
           <MeetingResponseActions meetingId={meeting.id} response={response || 'EN_ATTENTE'} onRespond={onRespond} />
@@ -105,7 +111,7 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
         {expanded && <div className="meeting-compact-details">
           <div><strong>Organisé par</strong><span>{meeting.auteurNom || '—'}</span></div>
           <div><strong>Participants</strong><span>{(meeting.participants || []).length}</span></div>
-          {!online && <div className="meeting-compact-detail-wide"><strong>Lieu</strong><span>{[meeting.lieuNom, meeting.lieuAdresse, meeting.lieuVille, meeting.lieuComplement].filter(Boolean).join(' · ') || 'Lieu à confirmer'}</span></div>}
+          {!online && <div className="meeting-compact-detail-wide"><strong>Lieu</strong><span>{[meeting.lieuNom, meeting.lieuAdresse, meeting.lieuVille, meeting.lieuComplement].filter(Boolean).join(' · ') || 'Lieu à confirmer'}</span><details className="meeting-card-map-details"><summary><Icon name="pin" size={16}/><span>Afficher la carte et l’itinéraire</span></summary><MeetingLocationMap address={[meeting.lieuNom, meeting.lieuAdresse, meeting.lieuComplement].filter(Boolean).join(', ')} city={meeting.lieuVille || ''} latitude={meeting.lieuLatitude} longitude={meeting.lieuLongitude} showActions /></details></div>}
           {meeting.description && <div className="meeting-compact-detail-wide"><strong>Ordre du jour</strong><span>{meeting.description}</span></div>}
           {meeting.compteRendu && <div className="meeting-compact-detail-wide"><strong>Compte rendu</strong><span>{meeting.compteRendu}</span></div>}
         </div>}
@@ -123,6 +129,13 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
       {nextMeeting && <section className={`meeting-next-card ${nextStatus.tone}`}>
         <div className="meeting-next-copy"><span className="meeting-next-eyebrow">{nextStatus.tone === 'ongoing' ? 'En cours' : 'Prochaine réunion'}</span>
           <strong>{nextMeeting.titre}</strong><span>{start?.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: getMeetingTimeZone(nextMeeting) })} · {meetingTime(nextMeeting)}</span>
+          {nextStatus.tone === 'ongoing' && (() => {
+            const currentParticipant = (nextMeeting.participants || []).find((participant) => String(participant.userId) === String(currentUserId));
+            const currentResponse = currentParticipant?.reponse || nextMeeting.maReponse;
+            return currentParticipant && (!currentResponse || currentResponse === 'EN_ATTENTE')
+              ? <span className="meeting-next-rsvp-pending">Votre invitation attend encore votre réponse.</span>
+              : null;
+          })()}
           {nextStatus.tone !== 'ongoing' && <span className="meeting-next-countdown">{countdown}</span>}
         </div>
         {!['PRESENTIEL', 'PRESENTIELLE'].includes((nextMeeting.type || '').toUpperCase()) && nextMeeting.lienVisio

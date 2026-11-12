@@ -32,6 +32,9 @@ public class ReunionResponse {
     private String lieuAdresse;
     private String lieuVille;
     private String lieuComplement;
+    private Double lieuLatitude;
+    private Double lieuLongitude;
+    private LocalDateTime lieuModifieAt;
     private String statut;
     private String type;
     private Boolean rappelEnvoye;

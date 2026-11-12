@@ -218,6 +218,8 @@ export default function ProjectDetailPage({
     lieuAdresse: '',
     lieuVille: '',
     lieuComplement: '',
+    lieuLatitude: null,
+    lieuLongitude: null,
     rappelMinutes: 60,
     participantIds: []
   };
@@ -506,6 +508,8 @@ export default function ProjectDetailPage({
       lieuAdresse: m.lieuAdresse || '',
       lieuVille: m.lieuVille || '',
       lieuComplement: m.lieuComplement || '',
+      lieuLatitude: m.lieuLatitude ?? null,
+      lieuLongitude: m.lieuLongitude ?? null,
       rappelMinutes: m.rappelMinutes || 60,
       participantIds: (m.participants || []).map((p) => p.userId)
     });
@@ -568,6 +572,8 @@ export default function ProjectDetailPage({
         lieuAdresse: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuAdresse.trim() : null,
         lieuVille: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuVille.trim() : null,
         lieuComplement: (newMeetingData.type === 'PRESENTIEL' && newMeetingData.lieuComplement?.trim()) ? newMeetingData.lieuComplement.trim() : null,
+        lieuLatitude: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuLatitude : null,
+        lieuLongitude: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuLongitude : null,
         rappelMinutes: Number(newMeetingData.rappelMinutes) || 60,
         participantIds: newMeetingData.participantIds
       };

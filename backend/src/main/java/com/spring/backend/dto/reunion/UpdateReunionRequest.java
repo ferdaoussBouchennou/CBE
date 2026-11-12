@@ -19,6 +19,8 @@ public class UpdateReunionRequest {
     private String lieuAdresse;
     private String lieuVille;
     private String lieuComplement;
+    private Double lieuLatitude;
+    private Double lieuLongitude;
     private String type; // EN_LIGNE, PRESENTIEL
     private String statut;
     private String compteRendu;

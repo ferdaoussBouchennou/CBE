@@ -1,6 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import MeetingJoinLink from './MeetingJoinLink';
+import MeetingLocationMap from './MeetingLocationMap';
 import { getMeetingEndDate, isMeetingClosedOrEnded } from '../utils/meetings';
 import './MeetingCardSummary.css';
 
@@ -47,6 +48,7 @@ export default function MeetingCardSummary({ meeting, isEnterprise = false, inPr
           <span>{[meeting?.lieuNom, meeting?.lieuAdresse, meeting?.lieuVille, meeting?.lieuComplement].filter(Boolean).join(' · ') || 'Lieu à confirmer'}</span>
         </div>
       )}
+      {!online && <details className="meeting-card-map-details"><summary><Icon name="pin" size={16}/><span>Afficher la carte et l’itinéraire</span></summary><MeetingLocationMap address={[meeting?.lieuNom, meeting?.lieuAdresse, meeting?.lieuComplement].filter(Boolean).join(', ')} city={meeting?.lieuVille || ''} latitude={meeting?.lieuLatitude} longitude={meeting?.lieuLongitude} showActions /></details>}
       {cancelled && meeting?.motifAnnulation && <p className="meeting-cancellation-note"><strong>Motif d’annulation :</strong> {meeting.motifAnnulation}</p>}
       {children}
     </div>

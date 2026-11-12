@@ -262,6 +262,14 @@ public class DemandeService {
         } else if (request.getLieuNom() == null || request.getLieuNom().isBlank() || request.getLieuAdresse() == null || request.getLieuAdresse().isBlank() || request.getLieuVille() == null || request.getLieuVille().isBlank()) {
             throw new IllegalArgumentException("Le lieu, l'adresse et la ville sont obligatoires pour une réunion présentielle.");
         }
+        if ("PRESENTIEL".equals(meetingType)) {
+            if ((request.getLieuLatitude() == null) != (request.getLieuLongitude() == null)) {
+                throw new IllegalArgumentException("La latitude et la longitude doivent être renseignées ensemble.");
+            }
+            if (request.getLieuLatitude() != null && (request.getLieuLatitude() < -90 || request.getLieuLatitude() > 90 || request.getLieuLongitude() < -180 || request.getLieuLongitude() > 180)) {
+                throw new IllegalArgumentException("Les coordonnées du lieu ne sont pas valides.");
+            }
+        }
 
         Projet projet = demande.getProjet();
         if (demande.getType() != null && "EVOLUTION".equalsIgnoreCase(demande.getType())) {
@@ -294,6 +302,8 @@ public class DemandeService {
                 .lieuAdresse("PRESENTIEL".equals(meetingType) ? request.getLieuAdresse().trim() : null)
                 .lieuVille("PRESENTIEL".equals(meetingType) ? request.getLieuVille().trim() : null)
                 .lieuComplement("PRESENTIEL".equals(meetingType) ? request.getLieuComplement() : null)
+                .lieuLatitude("PRESENTIEL".equals(meetingType) ? request.getLieuLatitude() : null)
+                .lieuLongitude("PRESENTIEL".equals(meetingType) ? request.getLieuLongitude() : null)
                 .statut("PLANIFIEE")
                 .auteur(currentUser)
                 .participants(new ArrayList<>())
