@@ -58,9 +58,7 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
-            initialProjectId={projectNavigation?.projectId}
-            initialTab={projectNavigation?.tab}
-            onNavigationConsumed={() => setProjectNavigation(null)}
+            onOpenProject={(projectId) => { setProjectNavigation({ projectId }); setActiveTab('projets'); }}
           />
         )}
 
@@ -69,6 +67,9 @@ export default function ManagerSpace({ user, onLogout, defaultTab = 'overview' }
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
+            initialProjectId={projectNavigation?.projectId}
+            initialTab={projectNavigation?.tab}
+            onNavigationConsumed={() => setProjectNavigation(null)}
           />
         )}
 

@@ -59,9 +59,7 @@ export default function AdminSpace({ user, onLogout, defaultTab = 'overview' }) 
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
-            initialProjectId={projectNavigation?.projectId}
-            initialTab={projectNavigation?.tab}
-            onNavigationConsumed={() => setProjectNavigation(null)}
+            onOpenProject={(projectId) => { setProjectNavigation({ projectId }); setActiveTab('projets'); }}
           />
         )}
         {activeTab === 'projets' && (
@@ -69,6 +67,9 @@ export default function AdminSpace({ user, onLogout, defaultTab = 'overview' }) 
             user={user}
             onLogout={onLogout}
             onNavigateTab={setActiveTab}
+            initialProjectId={projectNavigation?.projectId}
+            initialTab={projectNavigation?.tab}
+            onNavigationConsumed={() => setProjectNavigation(null)}
           />
         )}
         {activeTab === 'reunions' && (
