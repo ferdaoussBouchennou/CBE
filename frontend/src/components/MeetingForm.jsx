@@ -10,6 +10,7 @@ const nextLocalMinute=()=>{const next=new Date();next.setSeconds(0,0);next.setMi
 export default function MeetingForm({mode='project',project,projects=[],demand,data,onChange,onSubmit,onCancel,onProjectChange,loading=false,editing=false,ongoing=false,warning='',initialData}){
   const [requestData,setRequestData]=useState(initialData||{});
   const [dateWarning,setDateWarning]=useState('');
+  const [hasAttemptedSubmit,setHasAttemptedSubmit]=useState(false);
   useEffect(()=>{if(mode==='request')setRequestData(initialData||{})},[mode,initialData]);
   const isRequest=mode==='request';
   const isClient=mode==='client';
@@ -60,11 +61,12 @@ export default function MeetingForm({mode='project',project,projects=[],demand,d
   const now=new Date();const future=start&&new Date(start)>=now;
   const endValid=!end||new Date(end)>new Date(start);
   const urlValid=!value?.lienVisio||(()=>{try{return ['http:','https:'].includes(new URL(value.lienVisio).protocol)}catch{return false}})();
-  const validationError=isClient&&!value?.projetId?'Sélectionnez un projet.':!value?.titre?.trim()?'Le titre est obligatoire.':!start?'La date de début est obligatoire.':(!ongoing&&!future)?'La date de début doit être dans le futur.':!endValid?'La fin doit être postérieure au début.':value?.type==='EN_LIGNE'&&!value?.lienVisio?.trim()?'Le lien visio est obligatoire.':value?.type==='EN_LIGNE'&&!urlValid?'Saisissez une URL http ou https valide.':value?.type==='PRESENTIEL'&&(!value?.lieuNom?.trim()||!value?.lieuAdresse?.trim()||!value?.lieuVille?.trim())?'Renseignez le lieu, l’adresse et la ville.':'';
-  const submit=(event)=>{event.preventDefault();if(validationError)return;onSubmit?.(event,mode==='request'?value:undefined)};
+  const validationError=isClient&&!value?.projetId?'Sélectionnez un projet.':mode==='project'&&!value?.voletId?'Sélectionnez le volet concerné.':!value?.titre?.trim()?'Le titre est obligatoire.':!start?'La date de début est obligatoire.':(!ongoing&&!future)?'La date de début doit être dans le futur.':!endValid?'La fin doit être postérieure au début.':value?.type==='EN_LIGNE'&&!value?.lienVisio?.trim()?'Le lien visio est obligatoire.':value?.type==='EN_LIGNE'&&!urlValid?'Saisissez une URL http ou https valide.':value?.type==='PRESENTIEL'&&(!value?.lieuNom?.trim()||!value?.lieuAdresse?.trim()||!value?.lieuVille?.trim())?'Renseignez le lieu, l’adresse et la ville.':'';
+  const submit=(event)=>{event.preventDefault();setHasAttemptedSubmit(true);if(validationError)return;onSubmit?.(event,mode==='request'?value:undefined)};
   const footer=<><Button type="button" variant="secondary" onClick={onCancel}>Annuler</Button><Button type="submit" form="meeting-form" loading={loading}>{loading?'Planification…':editing?'Enregistrer':isClient?'Proposer la réunion':'Planifier la réunion'}</Button></>;
   return <Modal open title={isRequest?'Planifier une réunion pour la demande':isClient?'Proposer une réunion':editing?'Modifier la réunion':'Planifier une réunion'} onClose={onCancel} footer={footer} className="meeting-form-modal">
-    <form id="meeting-form" onSubmit={submit} className="meeting-form">
+    <form id="meeting-form" noValidate onSubmit={submit} className="meeting-form">
+      {hasAttemptedSubmit&&validationError&&<p className="meeting-form-error" role="alert"><Icon name="alertCircle" size={14}/>{validationError}</p>}{(dateWarning||warning)&&<p className="meeting-form-warning" role="status">{dateWarning||warning}</p>}
       {mode==='request'&&<div className="meeting-context"><strong>Demande #{demand?.id} — {demand?.titre}</strong><span>Client : {demand?.clientNom||'Client'}{demand?.clientEmail?` · ${demand.clientEmail}`:''}</span>{project&&<span>Projet : {project.nom||project.titre}</span>}</div>}
       {mode==='project'&&<FormField label="Projet"><input className="ui-field-control" readOnly value={project?.nom||''}/></FormField>}
       {isClient&&<FormField label="Projet concerné"><Select required value={value?.projetId||''} onChange={event=>onProjectChange?.(event.target.value)}><option value="">Sélectionnez un projet…</option>{projects.map(p=><option key={p.id} value={p.id}>{p.code?`${p.code} — `:''}{p.nom||p.titre}</option>)}</Select></FormField>}
@@ -83,7 +85,6 @@ export default function MeetingForm({mode='project',project,projects=[],demand,d
       {value?.type==='EN_LIGNE'?<FormField label="Lien visio"><input className="ui-field-control" type="url" required placeholder="https://…" value={value?.lienVisio||''} onChange={e=>update({lienVisio:e.target.value})}/></FormField>:<><FormField label="Lieu"><input className="ui-field-control" required value={value?.lieuNom||''} onChange={e=>update({lieuNom:e.target.value})}/></FormField><div className="meeting-form-grid"><FormField label="Adresse"><input className="ui-field-control" required value={value?.lieuAdresse||''} onChange={e=>update({lieuAdresse:e.target.value})}/></FormField><FormField label="Ville"><input className="ui-field-control" required value={value?.lieuVille||''} onChange={e=>update({lieuVille:e.target.value})}/></FormField></div><FormField label="Complément"><input className="ui-field-control" value={value?.lieuComplement||''} onChange={e=>update({lieuComplement:e.target.value})}/></FormField></>}
       {(mode==='project'||isClient)&&<FormField label="Rappel"><Select value={value?.rappelMinutes||60} onChange={e=>update({rappelMinutes:Number(e.target.value)})}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 heure</option><option value={120}>2 heures</option><option value={1440}>24 heures</option></Select></FormField>}
       <FormField label="Ordre du jour / Précisions (optionnel)"><textarea className="ui-field-control" rows={3} placeholder="Points à aborder et ordre du jour…" value={value?.description||''} onChange={e=>update({description:e.target.value})}/></FormField>
-      {validationError&&<p className="meeting-form-error" role="alert"><Icon name="alertCircle" size={14}/>{validationError}</p>}{(dateWarning||warning)&&<p className="meeting-form-warning">{dateWarning||warning}</p>}
     </form>
   </Modal>;
 }

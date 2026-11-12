@@ -26,10 +26,11 @@ api.interceptors.response.use(
 
         // Les erreurs techniques (SQL, Java, traces, noms de classes) ne sont
         // jamais destinées à l'interface. Les erreurs métier 4xx restent utiles.
-        const looksTechnical = /\b(?:SQL|Hibernate|SQLException|NullPointerException|IllegalStateException|stack trace|constraint|column|table|org\.springframework|com\.spring|cannot.*(?:null|insert|update)|failed to|could not execute)\b/i.test(errMsg);
-        if (error.response && (status >= 500 || looksTechnical)) {
+        const looksTechnical = /(?:\bSQL\w*\b|Hibernate|SQLException|Exception|Error:|stack trace|constraint|column|table|org\.springframework|com\.spring|cannot.*(?:null|insert|update)|failed to|could not execute|SQLState|JDBC|DataIntegrityViolation|Duplicate entry|foreign key|CommunicationsException|Connection refused|Unknown column|at com\.)/i.test(errMsg);
+        const hasGenericServerMessage = /^(?:internal server error|server error|erreur interne du serveur|erreur serveur\.?|une erreur est survenue\.?|erreur inattendue\.?)$/i.test(errMsg.trim());
+        if (error.response && (looksTechnical || (status >= 500 && (!errMsg.trim() || hasGenericServerMessage)))) {
             const friendlyMessage = status >= 500
-                ? "Une erreur est survenue. Veuillez réessayer. Si le problème persiste, contactez l’administrateur."
+                ? "Une erreur technique est survenue. Réessayez. Si le problème persiste, contactez l’administrateur."
                 : "Cette action n’a pas pu être effectuée. Vérifiez les informations puis réessayez.";
             if (error.response.data && typeof error.response.data === 'object') {
                 error.response.data.error = friendlyMessage;

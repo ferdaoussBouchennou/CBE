@@ -153,7 +153,7 @@ export default function Clients({ user, onLogout }) {
         fetchClients();
         showToast(res.data.invitationEnvoyee
           ? `Invitation envoyée à ${res.data.email}.`
-          : `Compte invité créé. L'email n'a pas pu être envoyé; vous pourrez renvoyer l'invitation.`);
+          : `Le compte client est créé, mais le serveur mail n'a pas accepté l'invitation. Vérifiez les identifiants SMTP et réessayez depuis « Renvoyer l’invitation ».`);
       }
     } catch (err) {
       console.error('Erreur enregistrement client:', err);

@@ -87,6 +87,9 @@ public class ProjectService {
             }
             managerIds.add(currentUser.getId());
         }
+        if (managerIds.isEmpty()) {
+            throw new IllegalArgumentException("Sélectionnez au moins un manager pour créer le projet.");
+        }
 
         List<Utilisateur> managers = new ArrayList<>();
         for (Long id : managerIds) {
@@ -341,6 +344,9 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
 
         LinkedHashSet<Long> requestedManagerIds = distinctIds(request.getManagerIds(), "Un manager ne peut être assigné qu'une seule fois au projet.");
+        if (requestedManagerIds.isEmpty()) {
+            throw new IllegalArgumentException("Un projet doit conserver au moins un manager assigné.");
+        }
         List<Utilisateur> managers = new ArrayList<>();
         Set<Long> existingManagerIds = projet.getManagers().stream().map(Utilisateur::getId).collect(Collectors.toSet());
         for (Long id : requestedManagerIds) {

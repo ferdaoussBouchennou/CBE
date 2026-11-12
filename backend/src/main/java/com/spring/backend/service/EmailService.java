@@ -19,6 +19,15 @@ public class EmailService {
     @Value("${spring.mail.username:}")
     private String smtpUsername;
 
+    @Value("${spring.mail.password:}")
+    private String smtpPassword;
+
+    @Value("${spring.mail.host:}")
+    private String smtpHost;
+
+    @Value("${spring.mail.port:0}")
+    private int smtpPort;
+
     public EmailService(JavaMailSender mailSender) {
         this.mailSender = mailSender;
     }
@@ -67,8 +76,9 @@ public class EmailService {
     }
 
     private void sendHtmlEmail(String toEmail, String subject, String body) {
-        if (!StringUtils.hasText(smtpUsername)) {
-            throw new IllegalStateException("SMTP non configuré.");
+        if (!StringUtils.hasText(smtpUsername) || !StringUtils.hasText(smtpPassword)) {
+            log.error("Envoi email impossible : configuration SMTP incomplète (identifiants absents).");
+            throw new IllegalStateException("Configuration SMTP incomplète.");
         }
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -78,10 +88,11 @@ public class EmailService {
             helper.setSubject(subject);
             helper.setText(body, true);
             mailSender.send(message);
-            log.info("Email rappel réunion envoyé à {}", toEmail);
+            log.info("Email envoyé avec succès à {}.", toEmail);
         } catch (Exception e) {
-            log.error("Échec d'envoi du rappel email à {} : {}", toEmail, e.getMessage());
-            throw new IllegalStateException("Échec d'envoi du rappel email", e);
+            log.error("Échec d'envoi SMTP via {}:{} (type d'erreur : {}).", smtpHost, smtpPort,
+                    e.getClass().getSimpleName(), e);
+            throw new IllegalStateException("Échec d'envoi de l'email", e);
         }
     }
 

@@ -303,6 +303,10 @@ export default function NewProjectModal({
       }
       setStep(3);
     } else if (step === 3) {
+      if (formData.selectedManagers.length === 0) {
+        setError('Sélectionnez au moins un manager pour créer le projet.');
+        return;
+      }
       setStep(4);
     } else if (step === 4) {
       if (isSubmitting) return;
@@ -581,7 +585,10 @@ export default function NewProjectModal({
 
               {/* Managers assignés */}
               {!isManager && <div className="prj-form-group">
-                <label>Managers assignés</label>
+                <div className="prj-label-with-tag">
+                  <label>Managers assignés</label>
+                  <span className="prj-tag-required">Obligatoire</span>
+                </div>
                 <div className="prj-managers-box">
                   {displayManagers.map((m) => {
                     const isSelected = formData.selectedManagers.includes(Number(m.id));
@@ -600,10 +607,11 @@ export default function NewProjectModal({
                       </div>
                     );
                   })}
+                  {!displayManagers.length && <p className="prj-field-hint">Aucun manager actif disponible. Créez ou activez un compte manager avant de poursuivre.</p>}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
                   <small className="prj-field-hint" style={{ margin: 0 }}>
-                    Les managers sélectionnés auront accès à tous les volets du projet.
+                    Sélectionnez au moins un manager. Les managers choisis auront accès à tous les volets du projet.
                   </small>
                   <button
                     type="button"
