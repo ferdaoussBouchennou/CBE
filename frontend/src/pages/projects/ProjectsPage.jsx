@@ -8,6 +8,23 @@ import ProjectWorkflowModal from './ProjectWorkflowModal';
 import ProjectDetailPage from './ProjectDetailPage';
 import './projects.css';
 
+function uniqueManagerNames(project) {
+  const names = Array.isArray(project?.managers) ? project.managers : [];
+  const ids = Array.isArray(project?.managerIds) ? project.managerIds : [];
+  if (ids.length) {
+    const seen = new Set();
+    return ids.reduce((unique, id, index) => {
+      const key = String(id);
+      if (!seen.has(key)) {
+        seen.add(key);
+        if (names[index]) unique.push(names[index]);
+      }
+      return unique;
+    }, []);
+  }
+  return [...new Map(names.filter(Boolean).map((name) => [String(name).trim().toLocaleLowerCase('fr'), name])).values()];
+}
+
 export default function ProjectsPage({ user, onLogout, initialProjectId, initialTab, onNavigationConsumed }) {
   const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
   const isAdmin = (user?.role || '').toUpperCase() === 'ENTREPRISE' && (user?.profil || '').toUpperCase() === 'ADMIN';
@@ -341,6 +358,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
           <div className="projects-grid">
             {filteredProjects.map((p) => {
               const initial = p.nom?.[0]?.toUpperCase() || 'P';
+              const managers = uniqueManagerNames(p);
               return (
                 <div
                   key={p.id}
@@ -372,9 +390,9 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
                   <div className="prj-card-meta-grid">
                     <div className="prj-meta-item">
                       <span className="prj-meta-label">Managers</span>
-                      <span className="prj-meta-value" title={(p.managers || []).join(', ')}>
-                        {(p.managers || []).length > 0
-                          ? `${p.managers.slice(0, 2).join(', ')}${p.managers.length > 2 ? ` +${p.managers.length - 2}` : ''}`
+                      <span className="prj-meta-value" title={managers.join(', ')}>
+                        {managers.length > 0
+                          ? `${managers.slice(0, 2).join(', ')}${managers.length > 2 ? ` +${managers.length - 2}` : ''}`
                           : 'Aucun manager'}
                       </span>
                     </div>

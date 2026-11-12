@@ -7,6 +7,7 @@ import MeetingForm from '../../components/MeetingForm';
 import DocumentFilters from '../../components/ui/DocumentFilters';
 import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
 import { FileDropzone } from '../../components/ui';
+import { Tabs } from '../../components/ui';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
 import MeetingMinutesFiles from '../../components/MeetingMinutesFiles';
@@ -21,6 +22,24 @@ function projectStatusLabel(statut) {
   if (s === 'EN_PAUSE') return 'En pause';
   if (s === 'ARCHIVE' || s === 'CLOTURE' || s === 'TERMINE') return 'Archivé';
   return 'Actif';
+}
+
+function getUniqueManagerNames(project) {
+  const names = Array.isArray(project?.managers) ? project.managers : [];
+  const ids = Array.isArray(project?.managerIds) ? project.managerIds : [];
+  if (ids.length) {
+    const seen = new Set();
+    return ids.reduce((unique, id, index) => {
+      const key = String(id);
+      if (!seen.has(key)) {
+        seen.add(key);
+        if (names[index]) unique.push(names[index]);
+      }
+      return unique;
+    }, []);
+  }
+  const fallback = names.length ? names : (project?.managerNom ? [project.managerNom] : []);
+  return [...new Map(fallback.filter(Boolean).map((name) => [String(name).trim().toLocaleLowerCase('fr'), name])).values()];
 }
 
 function sujetStatusMeta(statut) {
@@ -124,7 +143,8 @@ export default function ProjectDetailPage({
   onProjectUpdated,
   currentUser,
   initialTab,
-  initialMeetingId
+  initialMeetingId,
+  embeddedInShell = false,
 }) {
   const canSeeProjectHistory = ['ADMIN', 'MANAGER'].includes(
     (currentUser?.profil || '').toUpperCase()
@@ -148,10 +168,7 @@ export default function ProjectDetailPage({
     }
     return isEntreprise; // défaut
   }
-  const initialPartnerVoletId = initialProject?.volets?.find((volet) => volet.type === 'PARTENAIRE')?.id;
-  const defaultTab = isClient ? 'volet-client' : (isPartenaire
-    ? (initialPartnerVoletId ? `volet-partenaire-${initialPartnerVoletId}` : 'volet-partenaire')
-    : 'overview');
+  const defaultTab = isClient ? 'volet-client' : 'overview';
 
   const [project, setProject] = useState(initialProject || null);
   const [loading, setLoading] = useState(!initialProject);
@@ -468,7 +485,9 @@ export default function ProjectDetailPage({
     endDate.setHours(endDate.getHours() + 1);
     const nextEndSlot = `${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}`;
 
-    const defaultVoletId = voletClient ? voletClient.id : (project?.volets?.[0]?.id || '');
+    const defaultVoletId = isPartenaire
+      ? (project?.volets || []).find((volet) => volet.type === 'PARTENAIRE')?.id || ''
+      : voletClient ? voletClient.id : (project?.volets?.[0]?.id || '');
     setNewMeetingData({
       ...initialMeetingForm,
       voletId: defaultVoletId,
@@ -704,7 +723,7 @@ export default function ProjectDetailPage({
     if (!project?.volets) return [];
     return project.volets.filter((v) => v.type === 'PARTENAIRE'
       && (v.statut || '').toUpperCase() === 'ACTIF'
-      && (!isPartenaire || String(v.partenaireId) === String(currentUser?.id)));
+      && (!isPartenaire || String(v.partenaireId || v.partenaire?.id) === String(currentUser?.id)));
   }, [project, isPartenaire, currentUser?.id]);
 
   // Volet courant de l'onglet Messages (par défaut : volet client)
@@ -1016,8 +1035,9 @@ export default function ProjectDetailPage({
 
   const initialLetter = (project.nom?.[0] || 'P').toUpperCase();
   const clientName = project.clientNom || project.clientEntreprise || 'Client CBE';
-  const managerNames = project.managers?.length ? project.managers : (project.managerNom ? [project.managerNom] : []);
+  const managerNames = getUniqueManagerNames(project);
   const managerName = managerNames.join(', ') || 'Aucun manager assigné';
+  const uniqueAvailableManagers = [...new Map(availableManagers.map((manager) => [String(manager.id), manager])).values()];
 
   const saveAssignments = async () => {
     setIsUpdatingAssignments(true);
@@ -1052,15 +1072,15 @@ export default function ProjectDetailPage({
   };
 
   return (
-    <div className="prj-detail-page">
+    <div className={`prj-detail-page${embeddedInShell ? ' prj-detail-embedded' : ''}`}>
       {/* ── Breadcrumb ──────────────────────────────────────────── */}
-      <div className="prj-detail-breadcrumb">
+      {!embeddedInShell && <div className="prj-detail-breadcrumb">
         <button type="button" className="prj-detail-back-btn" onClick={onBack}>
           Entreprise
         </button>
         <span className="crumb-sep">›</span>
         <span className="crumb-current">Détail du projet</span>
-      </div>
+      </div>}
 
       {/* ── Project Header Card ────────────────────────────────── */}
       <div className="prj-detail-header-card">
@@ -1085,9 +1105,7 @@ export default function ProjectDetailPage({
               )}
             </div>
             <h1 className="prj-detail-title">{project.nom}</h1>
-            <p className="prj-detail-subtitle">
-              {clientName} · Piloté par {managerName}
-            </p>
+            <p className="prj-detail-subtitle">{isPartenaire ? `Piloté par ${managerName}` : `${clientName} · Piloté par ${managerName}`}</p>
           </div>
         </div>
 
@@ -1100,7 +1118,7 @@ export default function ProjectDetailPage({
           {assignmentOptionsError && <p className="prj-assignment-error" role="alert">{assignmentOptionsError}</p>}
           <section>
             <h3>Managers assignés</h3>
-            {availableManagers.map((manager) => <label key={manager.id}>
+            {uniqueAvailableManagers.map((manager) => <label key={manager.id}>
               <input type="checkbox" disabled={!manager.actif && !assignmentManagerIds.includes(Number(manager.id))} checked={assignmentManagerIds.includes(Number(manager.id))}
                 onChange={(e) => setAssignmentManagerIds((ids) => e.target.checked ? [...ids, Number(manager.id)] : ids.filter((id) => id !== Number(manager.id)))} />
               {manager.nom}
@@ -1125,7 +1143,19 @@ export default function ProjectDetailPage({
       </details>}
 
       {/* ── Navigation Tabs ────────────────────────────────────── */}
-      <nav className="prj-detail-nav-tabs">
+      {isPartenaire ? <Tabs
+        className="partner-detail-tabs"
+        label="Onglets du projet partenaire"
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { value: 'overview', label: 'Avancement' },
+          { value: 'taches', label: 'Tâches' },
+          { value: 'meetings', label: 'Réunions' },
+          { value: 'messages', label: 'Messages' },
+          { value: 'documents', label: 'Documents' },
+        ]}
+      /> : <nav className="prj-detail-nav-tabs">
         <button
           type="button"
           className={`prj-detail-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
@@ -1154,7 +1184,7 @@ export default function ProjectDetailPage({
               className={`prj-detail-tab-btn ${activeTab === `volet-partenaire-${vp.id}` ? 'active' : ''}`}
               onClick={() => setActiveTab(`volet-partenaire-${vp.id}`)}
             >
-              {currentUser?.role === 'PARTENAIRE' ? 'Votre Volet Partenaire' : 'Volet Partenaire'}
+              {vp.partenaireNom ? `Volet — ${vp.partenaireNom}` : 'Volet partenaire'}
             </button>
           ))
         ) : null}
@@ -1204,7 +1234,7 @@ export default function ProjectDetailPage({
             Historique
           </button>
         )}
-      </nav>
+      </nav>}
 
       {/* ── Tab: VOLET CLIENT & VOLET PARTENAIRE ───────────────── */}
       {(activeTab === 'volet-client' || activeTab.startsWith('volet-partenaire')) && activeVolet && (
@@ -1238,7 +1268,7 @@ export default function ProjectDetailPage({
               <div className="prj-volet-progression-box">
                 <div className="prj-volet-progression-percent">{voletProgress}%</div>
                 <div className="prj-volet-progression-label">Étapes validées</div>
-                <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
+                <div style={{ fontSize: '13px', color: '#94a3b8', marginTop: '2px' }}>
                   {approvedSujets}/{totalSteps} étapes validées
                 </div>
               </div>
@@ -1290,7 +1320,7 @@ export default function ProjectDetailPage({
               <div className="prj-detail-box-header">
                 <div>
                   <h3 className="prj-detail-box-title">{isClient ? "Aides & étapes de Mon Volet" : "Chronologie des étapes"}</h3>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                  <div style={{ fontSize: '13px', color: '#64748b', marginTop: '2px' }}>
                     Traçabilité séquentielle et journal d'audit immuable
                   </div>
                 </div>
@@ -1410,7 +1440,7 @@ export default function ProjectDetailPage({
                     {selectedSujet ? selectedSujet.nom : 'Formulaire d’état'}
                   </h3>
                   {selectedSujet && (
-                    <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px' }}>
+                    <div style={{ fontSize: '13px', color: '#64748b', marginTop: '2px' }}>
                       Validateur habilité : <strong>{selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise'}</strong>
                     </div>
                   )}
@@ -1480,7 +1510,7 @@ export default function ProjectDetailPage({
                                 <button
                                   type="button"
                                   className="prj-btn-outline"
-                                  style={{ padding: '4px 10px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  style={{ padding: '4px 10px', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                                   onClick={() => handleDownloadDoc(doc)}
                                 >
                                   <Icon name="download" size={12} />
@@ -1490,7 +1520,7 @@ export default function ProjectDetailPage({
                             ))}
                           </div>
                         ) : (
-                          <div style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic', padding: '6px 0' }}>
+                          <div style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic', padding: '6px 0' }}>
                             Aucun document rattaché spécifiquement à cette étape.
                           </div>
                         )}
@@ -1502,7 +1532,7 @@ export default function ProjectDetailPage({
                           <button
                             type="button"
                             className="prj-btn-outline"
-                            style={{ fontSize: '12px', color: '#d97706', borderColor: '#fde68a', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            style={{ fontSize: '13px', color: '#d97706', borderColor: '#fde68a', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                             onClick={() => handleOpenDecision(selectedSujet, 'ROUVRIR')}
                           >
                             <Icon name="refresh" size={13} />
@@ -1587,7 +1617,7 @@ export default function ProjectDetailPage({
                           border: '1px solid #cbd5e1',
                           borderRadius: '8px'
                         }}>
-                          <div style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#1c2d42', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#1c2d42', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <Icon name="checkCircle" size={16} />
                             <span>Double validation requise pour valider ce jalon</span>
                           </div>
@@ -1600,16 +1630,16 @@ export default function ProjectDetailPage({
                               border: `1px solid ${selectedSujet.valideParEntreprise ? '#107e3e' : '#b25900'}`
                             }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                <span style={{ fontSize: '12px', fontWeight: 600, color: '#1c2d42' }}>Entreprise CBE</span>
+                                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1c2d42' }}>Entreprise CBE</span>
                                 <span style={{
-                                  fontSize: '11px',
+                                  fontSize: '13px',
                                   fontWeight: 700,
                                   color: selectedSujet.valideParEntreprise ? '#107e3e' : '#b25900'
                                 }}>
                                   {selectedSujet.valideParEntreprise ? 'Validé' : 'En attente'}
                                 </span>
                               </div>
-                              <div style={{ fontSize: '11px', color: '#64748b' }}>
+                              <div style={{ fontSize: '13px', color: '#64748b' }}>
                                 {selectedSujet.valideParEntreprise
                                   ? `Signé par ${selectedSujet.entrepriseValidateurNom || 'Entreprise'}${selectedSujet.entrepriseValideAt ? ' le ' + formatFilDate(selectedSujet.entrepriseValideAt) : ''}`
                                   : 'En attente de la signature Entreprise'}
@@ -1624,18 +1654,18 @@ export default function ProjectDetailPage({
                               border: `1px solid ${selectedSujet.valideParTiers ? '#107e3e' : '#b25900'}`
                             }}>
                               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                <span style={{ fontSize: '12px', fontWeight: 600, color: '#1c2d42' }}>
+                                <span style={{ fontSize: '13px', fontWeight: 600, color: '#1c2d42' }}>
                                   {activeVolet?.type === 'PARTENAIRE' ? 'Partenaire' : 'Client'}
                                 </span>
                                 <span style={{
-                                  fontSize: '11px',
+                                  fontSize: '13px',
                                   fontWeight: 700,
                                   color: selectedSujet.valideParTiers ? '#107e3e' : '#b25900'
                                 }}>
                                   {selectedSujet.valideParTiers ? 'Validé' : 'En attente'}
                                 </span>
                               </div>
-                              <div style={{ fontSize: '11px', color: '#64748b' }}>
+                              <div style={{ fontSize: '13px', color: '#64748b' }}>
                                 {selectedSujet.valideParTiers
                                   ? `Signé par ${selectedSujet.tiersValidateurNom || (activeVolet?.type === 'PARTENAIRE' ? 'Partenaire' : 'Client')}${selectedSujet.tiersValideAt ? ' le ' + formatFilDate(selectedSujet.tiersValideAt) : ''}`
                                   : `En attente de la signature du ${activeVolet?.type === 'PARTENAIRE' ? 'Partenaire' : 'Client'}`}
@@ -1656,7 +1686,7 @@ export default function ProjectDetailPage({
                       {isEntreprise && selectedStatut === 'EN_COURS' && !isProjectLocked
                         && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) && (
                         <div style={{ marginTop: 16 }}>
-                          <p style={{ margin: '0 0 8px', fontSize: 12, color: '#64748b' }}>
+                          <p style={{ margin: '0 0 8px', fontSize: 13, color: '#64748b' }}>
                             L’étape sera transmise au {validationRecipient}. Il pourra l’approuver ou demander une correction selon les décisions autorisées.
                           </p>
                           <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', `Étape envoyée au ${validationRecipient} pour validation.`)}>
@@ -1791,7 +1821,7 @@ export default function ProjectDetailPage({
                           <button
                             type="button"
                             className="prj-btn-primary-action"
-                            style={{ alignSelf: 'flex-end', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            style={{ alignSelf: 'flex-end', fontSize: '13px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                             onClick={() => handleSendMessage(selectedSujet.id)}
                           >
                             <Icon name="send" size={13} />
@@ -1890,13 +1920,13 @@ export default function ProjectDetailPage({
 
               {/* Card 2: Project info table */}
               <div className="ov-card">
-                <div className="ov-card-title">Informations</div>
+                  <div className="ov-card-title">Informations</div>
                 <table className="ov-info-table">
                   <tbody>
-                    <tr>
+                    {!isPartenaire && <tr>
                       <td className="ov-info-label">Client</td>
                       <td className="ov-info-value">{clientName}</td>
-                    </tr>
+                    </tr>}
                     <tr>
                       <td className="ov-info-label">Manager</td>
                       <td className="ov-info-value">{managerName}</td>
@@ -1915,17 +1945,17 @@ export default function ProjectDetailPage({
 
               {/* Card 3: Active volets */}
               <div className="ov-card">
-                <div className="ov-card-title">Volets actifs</div>
+                <div className="ov-card-title">{isPartenaire ? 'Mon projet' : 'Volets actifs'}</div>
                 <div className="ov-volets-list">
                   {(project.volets || []).map((v) => {
                     const vPct = getVoletProgress(v);
                     const isClient = v.type === 'CLIENT';
-                    const voletName = isClient ? clientName : (v.partenaireNom || 'Partenaire');
+                    const voletName = isPartenaire ? 'Mon volet partenaire' : (isClient ? clientName : (v.partenaireNom || 'Partenaire'));
                     return (
                       <div
                         key={v.id}
                         className="ov-volet-row"
-                        onClick={() => setActiveTab(isClient ? 'volet-client' : `volet-partenaire-${v.id}`)}
+                        onClick={() => { if (!isPartenaire) setActiveTab(isClient ? 'volet-client' : `volet-partenaire-${v.id}`); }}
                         style={{ cursor: 'pointer' }}
                       >
                         <div className="ov-volet-row-left">
@@ -1934,7 +1964,7 @@ export default function ProjectDetailPage({
                           </div>
                           <div>
                             <div className={`ov-volet-name ${isClient ? 'client' : 'partner'}`}>
-                              {currentUser?.role === 'CLIENT' ? 'Mon Volet' : (isClient ? 'Volet client' : 'Volet partenaire')}
+                              {isPartenaire ? 'Avancement' : (currentUser?.role === 'CLIENT' ? 'Mon Volet' : (isClient ? 'Volet client' : 'Volet partenaire'))}
                             </div>
                             <div className="ov-volet-sub">{voletName} · {vPct}%</div>
                           </div>
@@ -1957,7 +1987,7 @@ export default function ProjectDetailPage({
             <div className="ov-bottom-row">
 
               <div className="ov-card ov-card-workflow">
-                <div className="ov-card-title">Étapes du volet client</div>
+                <div className="ov-card-title">{isPartenaire ? 'Étapes de mon projet' : 'Étapes du volet client'}</div>
                 {clientSteps.length > 0 ? (
                   <div className="ov-sujets-preview">
                     {clientSteps.map((step) => {
@@ -1989,7 +2019,7 @@ export default function ProjectDetailPage({
                         {nextStep ? nextStep.nom : 'Échéance du projet'}
                       </div>
                       <div className="ov-deadline-sub">
-                        {clientName} · {clientVoletForOverview?.type === 'CLIENT' ? (isClient ? 'Mon Volet' : 'Volet client') : 'Volet partenaire'}
+                        {isPartenaire ? 'Mon volet partenaire' : `${clientName} · ${clientVoletForOverview?.type === 'CLIENT' ? (isClient ? 'Mon Volet' : 'Volet client') : 'Volet partenaire'}`}
                       </div>
                     </div>
                   </div>
@@ -2073,7 +2103,7 @@ export default function ProjectDetailPage({
                             {t.priorite ? ` · Priorité : ${t.priorite}` : ''}
                           </span>
                           {t.description && (
-                            <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
+                            <div style={{ fontSize: '13px', color: '#64748b', marginTop: '3px' }}>
                               {t.description}
                             </div>
                           )}
@@ -2157,11 +2187,11 @@ export default function ProjectDetailPage({
           <div className="prj-detail-box-header">
             <div>
               <h3 className="prj-detail-box-title">{isPartenaire ? 'Mes réunions du projet' : 'Réunions de coordination du projet'}</h3>
-              <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#64748b' }}>
+              <p style={{ margin: '3px 0 0', fontSize: '13px', color: '#64748b' }}>
                 {isPartenaire ? 'Consultez vos invitations, répondez et retrouvez les comptes rendus.' : 'Clôture automatique à l’échéance et rappels programmés.'}
               </p>
             </div>
-            {!isProjectFrozen && !isPartenaire && !isClient && (
+            {!isProjectFrozen && !isClient && (
               <button
                 type="button"
                 className="prj-btn-primary-action"
@@ -2233,7 +2263,7 @@ export default function ProjectDetailPage({
               </label>
             </div>
 
-            <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+            <span style={{ fontSize: '13px', color: '#64748b', fontWeight: 600 }}>
               {meetings.length} réunion{meetings.length > 1 ? 's' : ''} au total
             </span>
           </div>}
@@ -2334,7 +2364,7 @@ export default function ProjectDetailPage({
                         <div className="prj-meeting-summary-wrap">
                           <MeetingCardSummary meeting={m} isEnterprise={isEntreprise} inProgress={isInProgressMeeting} />
                           {isAnnulee && m.motifAnnulation && (
-                            <div style={{ fontSize: '12px', color: '#991b1b', marginTop: '5px' }}>
+                            <div style={{ fontSize: '13px', color: '#991b1b', marginTop: '5px' }}>
                               <strong>Motif d’annulation :</strong> {m.motifAnnulation}
                             </div>
                           )}
@@ -2362,7 +2392,7 @@ export default function ProjectDetailPage({
                           <button
                             type="button"
                             className="prj-btn-outline"
-                            style={{ fontSize: '12px', padding: '4px 10px' }}
+                            style={{ fontSize: '13px', padding: '4px 10px' }}
                             onClick={() => setExpandedMeetingId(isExpanded ? null : m.id)}
                           >
                             <span>{isExpanded ? 'Réduire' : 'Détails & CR'}</span>
@@ -2372,7 +2402,7 @@ export default function ProjectDetailPage({
                             <button
                               type="button"
                               className="prj-btn-outline"
-                              style={{ fontSize: '12px', padding: '4px 10px', color: '#0284c7', borderColor: '#bae6fd' }}
+                              style={{ fontSize: '13px', padding: '4px 10px', color: '#0284c7', borderColor: '#bae6fd' }}
                               onClick={() => handleOpenEditMeeting(m)}
                               title="Modifier la réunion"
                             >
@@ -2384,7 +2414,7 @@ export default function ProjectDetailPage({
                             <button
                               type="button"
                               className="prj-btn-outline"
-                              style={{ fontSize: '12px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
+                              style={{ fontSize: '13px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
                               onClick={() => { setCancellingMeetingId(m.id); setCancellationReason(''); }}
                               title="Annuler la réunion"
                             >
@@ -2396,7 +2426,7 @@ export default function ProjectDetailPage({
 
                       {/* Description courte si présente */}
                       {m.description && !isExpanded && (
-                        <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
+                        <div style={{ fontSize: '13px', color: '#475569', marginTop: '2px', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
                           {m.description}
                         </div>
                       )}
@@ -2445,7 +2475,7 @@ export default function ProjectDetailPage({
                                 {m.compteRendu}
                               </div>
                             ) : (
-                              <p style={{ fontSize: '12px', color: '#94a3b8', fontStyle: 'italic', margin: '4px 0' }}>
+                              <p style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic', margin: '4px 0' }}>
                                 Aucun compte rendu rédigé pour le moment.
                               </p>
                             )}
@@ -2463,12 +2493,12 @@ export default function ProjectDetailPage({
                                   placeholder="Rédigez ou complétez le compte rendu de réunion..."
                                   value={compteRenduDrafts[m.id] !== undefined ? compteRenduDrafts[m.id] : (m.compteRendu || '')}
                                   onChange={(e) => setCompteRenduDrafts({ ...compteRenduDrafts, [m.id]: e.target.value })}
-                                  style={{ width: '100%', padding: '8px 10px', fontSize: '12.5px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                  style={{ width: '100%', padding: '8px 10px', fontSize: '13px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
                                 />
                                 <button
                                   type="button"
                                   className="prj-btn-primary-action"
-                                  style={{ marginTop: '6px', fontSize: '12px', padding: '5px 12px' }}
+                                  style={{ marginTop: '6px', fontSize: '13px', padding: '5px 12px' }}
                                   disabled={savingCompteRendu}
                                   onClick={() => handleSaveCompteRendu(m.id)}
                                 >
@@ -2556,8 +2586,8 @@ export default function ProjectDetailPage({
         </div>
       )}
 
-            {isMeetingModalOpen && <MeetingForm
-        mode="project" project={project} data={newMeetingData}
+      {isMeetingModalOpen && <MeetingForm
+        mode="project" project={project} data={newMeetingData} voletType={isPartenaire ? 'PARTENAIRE' : undefined}
         onChange={setNewMeetingData} onSubmit={handleSaveMeeting}
         onCancel={() => { setIsMeetingModalOpen(false); setEditingMeetingId(null); }}
         loading={isSubmittingMeeting} editing={Boolean(editingMeetingId)}

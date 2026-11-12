@@ -9,7 +9,17 @@ export default function ClientSidebar({
   onLogout,
   mobileOpen = false,
   onClose,
+  sectionTitle = 'ESPACE CLIENT',
+  navItems,
+  showFooter = true,
 }) {
+  const items = navItems || [
+    { id: 'overview', label: "Vue d'ensemble", icon: 'grid' },
+    { id: 'projets', label: 'Mes projets', icon: 'folder' },
+    { id: 'reunions', label: 'Mes réunions', icon: 'calendar' },
+    { id: 'demandes', label: 'Mes demandes', icon: 'send' },
+    { id: 'documents', label: 'Documents', icon: 'file' },
+  ];
   const handleSelect = (tab) => {
     onSelectTab(tab);
     if (onClose) onClose();
@@ -40,57 +50,24 @@ export default function ClientSidebar({
 
         {/* ── Sidebar Navigation Body ── */}
         <div className="client-sidebar-body">
-          <div className="client-sidebar-section-title">ESPACE CLIENT</div>
+          <div className="client-sidebar-section-title">{sectionTitle}</div>
 
           <nav className="client-sidebar-nav">
-            <button
-              type="button"
-              className={`client-sidebar-item ${activeTab === 'overview' ? 'active' : ''}`}
-              onClick={() => handleSelect('overview')}
-            >
-              <Icon name="grid" size={18} />
-              <span>Vue d'ensemble</span>
-            </button>
-
-            <button
-              type="button"
-              className={`client-sidebar-item ${activeTab === 'projets' ? 'active' : ''}`}
-              onClick={() => handleSelect('projets')}
-            >
-              <Icon name="folder" size={18} />
-              <span>Mes projets</span>
-            </button>
-
-            <button
-              type="button"
-              className={`client-sidebar-item ${activeTab === 'reunions' ? 'active' : ''}`}
-              onClick={() => handleSelect('reunions')}
-            >
-              <Icon name="calendar" size={18} />
-              <span>Mes réunions</span>
-            </button>
-
-            <button
-              type="button"
-              className={`client-sidebar-item ${activeTab === 'demandes' ? 'active' : ''}`}
-              onClick={() => handleSelect('demandes')}
-            >
-              <Icon name="send" size={18} />
-              <span>Mes demandes</span>
-            </button>
-
-            <button
-              type="button"
-              className={`client-sidebar-item ${activeTab === 'documents' ? 'active' : ''}`}
-              onClick={() => handleSelect('documents')}
-            >
-              <Icon name="file" size={18} />
-              <span>Documents</span>
-            </button>
+            {items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`client-sidebar-item ${activeTab === item.id ? 'active' : ''}`}
+                onClick={() => handleSelect(item.id)}
+              >
+                <Icon name={item.icon} size={18} />
+                <span>{item.label}</span>
+              </button>
+            ))}
           </nav>
 
           {/* ── Bottom Section ── */}
-          <div className="client-sidebar-footer">
+          {showFooter && <div className="client-sidebar-footer">
             <button
               type="button"
               className={`client-sidebar-item ${activeTab === 'profil' || activeTab === 'settings' ? 'active' : ''}`}
@@ -108,7 +85,7 @@ export default function ClientSidebar({
               <Icon name="logout" size={18} />
               <span>Déconnexion</span>
             </button>
-          </div>
+          </div>}
         </div>
       </aside>
     </>
