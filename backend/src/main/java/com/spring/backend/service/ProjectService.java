@@ -1040,6 +1040,16 @@ public class ProjectService {
     private ProjectResponseDto mapToDto(Projet projet, Utilisateur currentUser) {
         Utilisateur client = projet.getClient();
         List<Utilisateur> managers = projet.getManagers() == null ? Collections.emptyList() : projet.getManagers();
+        // The relation may contain repeated rows in databases created before the
+        // project_manager unique constraint was added. Keep the API response
+        // stable and show each manager account only once.
+        Map<Long, Utilisateur> distinctManagers = new LinkedHashMap<>();
+        for (Utilisateur assignedManager : managers) {
+            if (assignedManager != null && assignedManager.getId() != null) {
+                distinctManagers.putIfAbsent(assignedManager.getId(), assignedManager);
+            }
+        }
+        managers = new ArrayList<>(distinctManagers.values());
         Utilisateur legacyManager = projet.getManager();
         if (managers.isEmpty() && legacyManager != null && "MANAGER".equalsIgnoreCase(legacyManager.getProfil())) {
             managers = List.of(legacyManager);
