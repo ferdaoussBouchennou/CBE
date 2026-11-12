@@ -32,6 +32,10 @@ public class Document {
     @JoinColumn(name = "tache_id")
     private Tache tache;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reunion_id")
+    private Reunion reunion;
+
     @Column(name = "sujet_id")
     private Long sujetId;
 

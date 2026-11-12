@@ -116,6 +116,9 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
                 + ") ENGINE=InnoDB");
 
         // Réunions : Présentiel & En ligne, clôture et rappels
+        runQuiet("ALTER TABLE document ADD COLUMN reunion_id BIGINT UNSIGNED NULL");
+        runQuiet("CREATE INDEX idx_document_reunion ON document (reunion_id)");
+        runQuiet("ALTER TABLE document ADD CONSTRAINT fk_document_reunion FOREIGN KEY (reunion_id) REFERENCES reunion (id)");
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_nom VARCHAR(255) NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_adresse VARCHAR(255) NULL");
         runQuiet("ALTER TABLE reunion ADD COLUMN lieu_ville VARCHAR(100) NULL");

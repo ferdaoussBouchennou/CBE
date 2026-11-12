@@ -6,6 +6,7 @@ import com.spring.backend.entity.Document;
 import com.spring.backend.entity.DemandePieceJointe;
 import com.spring.backend.entity.EchangeEvenement;
 import com.spring.backend.entity.Projet;
+import com.spring.backend.entity.Reunion;
 import com.spring.backend.entity.Tache;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.entity.Volet;
@@ -53,6 +54,7 @@ public class DocumentService {
     private final EchangeEvenementRepository echangeEvenementRepository;
     private final JournalAuditService auditService;
     private final ProjectService projectService;
+    private final ReunionService reunionService;
 
     @Value("${app.upload.dir:uploads/documents}")
     private String uploadDir;
@@ -218,6 +220,55 @@ public class DocumentService {
         return toResponse(doc);
     }
 
+    @Transactional
+    public DocumentResponse uploadMeetingMinutes(Utilisateur currentUser, Long reunionId, MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) throw new IllegalArgumentException("Sélectionnez un fichier PV à envoyer.");
+        if (file.getSize() > 20L * 1024 * 1024) throw new IllegalArgumentException("Le fichier ne doit pas dépasser 20 Mo.");
+        Reunion reunion = reunionService.getReunionForMinutesUpload(currentUser, reunionId);
+        String originalName = file.getOriginalFilename();
+        String safeName = originalName == null || originalName.isBlank()
+                ? "compte-rendu" : Paths.get(originalName).getFileName().toString();
+        String lowerName = safeName.toLowerCase(Locale.ROOT);
+        if (!(lowerName.endsWith(".pdf") || lowerName.endsWith(".doc") || lowerName.endsWith(".docx")
+                || lowerName.endsWith(".odt"))) {
+            throw new IllegalArgumentException("Formats acceptés : PDF, DOC, DOCX ou ODT.");
+        }
+
+        Long projectId = reunion.getProjet() == null ? null : reunion.getProjet().getId();
+        Path directory = Paths.get(uploadDir, "reunions", String.valueOf(reunionId));
+        Files.createDirectories(directory);
+        Path destination = directory.resolve(UUID.randomUUID() + "_" + safeName);
+        Files.copy(file.getInputStream(), destination, StandardCopyOption.REPLACE_EXISTING);
+
+        Document doc = documentRepository.save(Document.builder()
+                .projet(reunion.getProjet())
+                .volet(reunion.getVolet())
+                .reunion(reunion)
+                .nom(safeName)
+                .cheminStockage(destination.toString())
+                .typeMime(file.getContentType())
+                .taille(file.getSize())
+                .deposePar(currentUser)
+                .build());
+
+        Long entrepriseId = reunion.getEntreprise() != null ? reunion.getEntreprise().getId()
+                : reunion.getProjet() != null && reunion.getProjet().getEntreprise() != null
+                    ? reunion.getProjet().getEntreprise().getId() : null;
+        if (entrepriseId != null) {
+            auditService.logAction(entrepriseId, currentUser.getId(), projectId,
+                    reunion.getVolet() == null ? null : reunion.getVolet().getId(),
+                    "UPLOAD", "PV_REUNION", doc.getId(), "PV déposé : " + safeName, null);
+        }
+        return toResponse(doc);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentResponse> listMeetingMinutes(Utilisateur currentUser, Long reunionId) {
+        reunionService.getAccessibleReunion(currentUser, reunionId);
+        return documentRepository.findByReunionIdAndSupprimeOrderByCreatedAtDesc(reunionId, false)
+                .stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
     @Transactional(readOnly = true)
     public List<DocumentResponse> listMine(Utilisateur currentUser) {
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole())) {
@@ -233,9 +284,9 @@ public class DocumentService {
         List<Document> documents;
         if ("CLIENT".equalsIgnoreCase(currentUser.getRole()) || "PARTENAIRE".equalsIgnoreCase(currentUser.getRole())) {
             Volet visible = findVisibleVolet(projet, currentUser);
-            documents = documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, visible.getId(), false);
+            documents = documentRepository.findByProjetIdAndVoletIdAndSupprimeAndReunionIsNull(projetId, visible.getId(), false);
         } else {
-            documents = documentRepository.findByProjetIdAndSupprimeOrderByCreatedAtDesc(projetId, false);
+            documents = documentRepository.findByProjetIdAndSupprimeAndReunionIsNullOrderByCreatedAtDesc(projetId, false);
         }
         List<DocumentResponse> result = documents.stream().map(this::toResponse).collect(Collectors.toList());
         result.addAll(demandAttachments(currentUser, projetId));
@@ -253,7 +304,7 @@ public class DocumentService {
         projectService.verifyVoletAccess(volet, currentUser);
         if (!"ACTIF".equalsIgnoreCase(volet.getStatut())) throw new SecurityException("Ce volet est fermé.");
 
-        List<DocumentResponse> result = documentRepository.findByProjetIdAndVoletIdAndSupprime(projetId, voletId, false)
+        List<DocumentResponse> result = documentRepository.findByProjetIdAndVoletIdAndSupprimeAndReunionIsNull(projetId, voletId, false)
                 .stream().map(this::toResponse).collect(Collectors.toList());
         result.addAll(demandAttachments(currentUser, projetId));
         return result;
@@ -334,6 +385,10 @@ public class DocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Document introuvable."));
         requireDocumentAccess(currentUser, doc);
 
+        if (doc.getReunion() != null) {
+            reunionService.getReunionForMinutesUpload(currentUser, doc.getReunion().getId());
+        }
+
         if (doc.getTache() != null) {
             String taskStatus = doc.getTache().getStatut() == null ? "" : doc.getTache().getStatut().toUpperCase(Locale.ROOT);
             if (Set.of("TERMINEE", "ANNULEE").contains(taskStatus)) {
@@ -377,6 +432,10 @@ public class DocumentService {
     }
 
     private void requireDocumentAccess(Utilisateur currentUser, Document doc) {
+        if (doc.getReunion() != null) {
+            reunionService.getAccessibleReunion(currentUser, doc.getReunion().getId());
+            return;
+        }
         Projet projet = doc.getProjet();
         projectService.verifyAccess(projet, currentUser);
         if (doc.getVolet() != null) projectService.verifyVoletAccess(doc.getVolet(), currentUser);
@@ -408,6 +467,7 @@ public class DocumentService {
                 .clientId(d.getProjet().getClient()!=null?d.getProjet().getClient().getId():null)
                 .voletId(d.getVolet() != null ? d.getVolet().getId() : null)
                 .tacheId(d.getTache() != null ? d.getTache().getId() : null)
+                .reunionId(d.getReunion() != null ? d.getReunion().getId() : null)
                 .nom(d.getNom())
                 .typeMime(d.getTypeMime())
                 .taille(d.getTaille())
@@ -415,7 +475,7 @@ public class DocumentService {
                 .deposeParNom(d.getDeposePar().getPrenom() + " " + d.getDeposePar().getNom())
                 .createdAt(d.getCreatedAt())
                 .sujetId(d.getSujetId())
-                .origine(d.getTache()!=null?"TACHE":"PROJET")
+                .origine(d.getReunion()!=null?"REUNION":d.getTache()!=null?"TACHE":"PROJET")
                 .resourceType("DOCUMENT")
                 .build();
     }

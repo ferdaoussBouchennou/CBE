@@ -1013,6 +1013,31 @@ public class ReunionService {
         verifyEnterpriseCompanyAccess(currentUser, reunion);
     }
 
+    @Transactional(readOnly = true)
+    public Reunion getAccessibleReunion(Utilisateur currentUser, Long reunionId) {
+        Reunion reunion = reunionRepository.findById(reunionId)
+                .orElseThrow(() -> new IllegalArgumentException("Réunion introuvable."));
+        verifyViewAccess(currentUser, reunion);
+        return reunion;
+    }
+
+    @Transactional(readOnly = true)
+    public Reunion getReunionForMinutesUpload(Utilisateur currentUser, Long reunionId) {
+        Reunion reunion = getAccessibleReunion(currentUser, reunionId);
+        verifyAuthorOrAdmin(currentUser, reunion,
+                "Seul l’organisateur, un manager assigné ou un administrateur peut ajouter le PV.");
+        if (reunion.getStatut() != null && "ANNULEE".equalsIgnoreCase(reunion.getStatut())) {
+            throw new IllegalStateException("Le PV ne peut pas être ajouté à une réunion annulée.");
+        }
+        if (reunion.getProjet() != null && isProjetCloture(reunion.getProjet())) {
+            throw new IllegalStateException("Le projet est clôturé : l’ajout de documents est désactivé.");
+        }
+        if (reunion.getVolet() != null && !"ACTIF".equalsIgnoreCase(reunion.getVolet().getStatut())) {
+            throw new IllegalStateException("Ce volet est fermé : l’ajout de documents est désactivé.");
+        }
+        return reunion;
+    }
+
     private void verifyProjectMeetingAccess(Utilisateur user, Projet project) {
         if (user == null || project == null) throw new SecurityException("Accès non autorisé à ce projet.");
         String role = user.getRole() == null ? "" : user.getRole().toUpperCase();

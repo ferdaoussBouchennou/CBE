@@ -3,6 +3,7 @@ import Icon from './Icon';
 import MeetingJoinLink from './MeetingJoinLink';
 import MeetingResponseActions from './MeetingResponseActions';
 import MeetingLocationMap from './MeetingLocationMap';
+import MeetingMinutesFiles from './MeetingMinutesFiles';
 import { getEffectiveMeetingStatus, getMeetingEndDate, getMeetingTimeZone, parseMeetingDate } from '../utils/meetings';
 import './MeetingsCompactList.css';
 
@@ -114,6 +115,7 @@ export default function MeetingsCompactList({ meetings = [], loading = false, cu
           {!online && <div className="meeting-compact-detail-wide"><strong>Lieu</strong><span>{[meeting.lieuNom, meeting.lieuAdresse, meeting.lieuVille, meeting.lieuComplement].filter(Boolean).join(' · ') || 'Lieu à confirmer'}</span><details className="meeting-card-map-details"><summary><Icon name="pin" size={16}/><span>Afficher la carte et l’itinéraire</span></summary><MeetingLocationMap address={[meeting.lieuNom, meeting.lieuAdresse, meeting.lieuComplement].filter(Boolean).join(', ')} city={meeting.lieuVille || ''} latitude={meeting.lieuLatitude} longitude={meeting.lieuLongitude} showActions /></details></div>}
           {meeting.description && <div className="meeting-compact-detail-wide"><strong>Ordre du jour</strong><span>{meeting.description}</span></div>}
           {meeting.compteRendu && <div className="meeting-compact-detail-wide"><strong>Compte rendu</strong><span>{meeting.compteRendu}</span></div>}
+          <div className="meeting-compact-detail-wide"><MeetingMinutesFiles meetingId={meeting.id} canUpload={!readOnly && meeting.statut !== 'ANNULEE' && String(meeting.auteurId) === String(currentUserId)} /></div>
         </div>}
       </article>
     );
