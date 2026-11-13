@@ -6,6 +6,7 @@ import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MeetingJoinLink from '../../components/MeetingJoinLink';
 import MeetingForm from '../../components/MeetingForm';
 import MeetingLocationMap from '../../components/MeetingLocationMap';
+import DashboardAnalytics from '../../components/DashboardAnalytics';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
@@ -14,6 +15,7 @@ import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} f
 import NetworkBanner from '../../components/ui/NetworkBanner';
 import DocumentFilters from '../../components/ui/DocumentFilters';
 import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
+import { getClientDemandAnalytics, getWorkspaceAnalytics } from '../../utils/dashboardMetrics';
 import './ClientSpace.css';
 
 // Helper: map raw reunion from backend to display format
@@ -583,28 +585,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     });
   }, [demandes, demandeTypeFilter, demandeStatusFilter]);
 
-  // ── KPI: steps waiting for client validation ────────────────────
-  const stepsToValidate = useMemo(() => {
-    let count = 0;
-    projects.forEach((p) => {
-      (p.volets || []).forEach((v) => {
-        if (v.type === 'CLIENT') {
-          (v.etapes || []).forEach((e) => {
-            const st = (e.statut || '').toUpperCase();
-            if (st === 'VALIDEE' || st === 'REFUSEE') return;
-            const r = (e.roleAutorise || '').toUpperCase();
-            const val = (e.validateur || '').toUpperCase();
-            if (r.includes('DOUBLE') || val.includes('DOUBLE')) {
-              if (!e.valideParTiers) count++;
-            } else if (r === 'CLIENT' || val.includes('CLIENT')) {
-              count++;
-            }
-          });
-        }
-      });
-    });
-    return count;
-  }, [projects]);
+  const dashboardMetrics = useMemo(() => getWorkspaceAnalytics(projects, 'CLIENT', user?.id), [projects, user?.id]);
+  const dashboardDemands = useMemo(() => getClientDemandAnalytics(demandes, user?.id), [demandes, user?.id]);
+  const dashboardUpcomingMeetings = useMemo(() => reunions.filter((meeting) => {
+    if (!meeting.dateDebut || String(meeting.statut).toUpperCase() === 'ANNULEE') return false;
+    return parseMeetingDate(meeting.dateDebut, meeting.timeZone) >= new Date();
+  }).length, [reunions]);
 
   // ── Export to CSV ───────────────────────────────────────────────
   const handleExportCSV = () => {
@@ -1578,52 +1564,25 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                     </div>
                   </div>
 
-                  {/* KPI cards */}
-                  <div className="client-kpi-grid">
-                    <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#eff6ff', color: '#0284c7' }}>
-                        <Icon name="folder" size={20} />
-                      </div>
-                      <div>
-                        <div className="client-kpi-val">{projects.length}</div>
-                        <div className="client-kpi-lbl">Projets suivis</div>
-                      </div>
-                    </div>
-
-                    <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#fffbeb', color: '#d97706' }}>
-                        <Icon name="check" size={20} />
-                      </div>
-                      <div>
-                        <div className="client-kpi-val">{stepsToValidate}</div>
-                        <div className="client-kpi-lbl">
-                          Étape{stepsToValidate !== 1 ? 's' : ''} à valider
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#ecfdf5', color: '#059669' }}>
-                        <Icon name="calendar" size={20} />
-                      </div>
-                      <div>
-                        <div className="client-kpi-val">{reunions.length}</div>
-                        <div className="client-kpi-lbl">Réunions prévues</div>
-                      </div>
-                    </div>
-
-                    <div className="client-kpi-card">
-                      <div className="client-kpi-icon-wrap" style={{ backgroundColor: '#f5f3ff', color: '#7c3aed' }}>
-                        <Icon name="file" size={20} />
-                      </div>
-                      <div>
-                        <div className="client-kpi-val">
-                          {projects.filter((p) => ['ACTIF', 'EN_COURS'].includes((p.statut || '').toUpperCase())).length}
-                        </div>
-                        <div className="client-kpi-lbl">Projets en cours</div>
-                      </div>
-                    </div>
-                  </div>
+                  <DashboardAnalytics
+                    loading={loading || demandesLoading}
+                    metrics={[
+                      { label: 'Progression du volet client', value: `${dashboardMetrics.progress}%`, detail: `${dashboardMetrics.approvedSteps.length} / ${dashboardMetrics.steps.length} étapes du volet client approuvées`, tone: 'blue' },
+                      { label: 'Tâches terminées', value: dashboardMetrics.tasks.length ? `${dashboardMetrics.taskCompletionRate}%` : '—', detail: `${dashboardMetrics.completedTasks.length} / ${dashboardMetrics.tasks.length} tâches`, tone: 'green' },
+                      { label: 'Part des tâches en retard', value: dashboardMetrics.openTasks.length ? `${dashboardMetrics.overdueRate}%` : '—', detail: `${dashboardMetrics.overdueTasks.length} / ${dashboardMetrics.openTasks.length} tâches ouvertes`, tone: dashboardMetrics.overdueTasks.length ? 'red' : 'green' },
+                      { label: 'Validations à traiter', value: dashboardMetrics.awaitingSteps.length, detail: 'Décisions attendues de votre part', tone: dashboardMetrics.awaitingSteps.length ? 'amber' : 'green' },
+                      { label: 'Conversion des demandes', value: dashboardDemands.conversionRate === null ? '—' : `${dashboardDemands.conversionRate}%`, detail: `${dashboardDemands.convertedCount} / ${dashboardDemands.acceptedOrConvertedCount} demandes acceptées`, tone: 'purple' },
+                      { label: 'Réunions à venir', value: dashboardUpcomingMeetings, detail: 'Invitations non annulées à venir', tone: 'green' },
+                    ]}
+                    trend={{ title: 'Vos étapes approuvées', subtitle: 'Six derniers mois complets', comparison: dashboardMetrics.approvalChange === null ? `${dashboardMetrics.currentMonthApprovals} étape(s) le mois dernier · base précédente insuffisante` : `${dashboardMetrics.currentMonthApprovals} le mois dernier · ${dashboardMetrics.approvalChange > 0 ? '+' : ''}${dashboardMetrics.approvalChange}% vs le mois précédent`, items: dashboardMetrics.monthlyApprovals }}
+                    distributions={[
+                      { title: 'Demandes par statut', subtitle: `${dashboardDemands.totalCount} demande(s) personnelles`, items: dashboardDemands.statusCounts },
+                      { title: 'Tâches par statut', subtitle: `${dashboardMetrics.tasks.length} tâche(s) dans vos projets`, items: dashboardMetrics.taskStatusCounts },
+                      { title: 'Tâches selon l’échéance', subtitle: `${dashboardMetrics.openTasks.length} tâche(s) ouverte(s)`, items: dashboardMetrics.deadlineBuckets },
+                    ]}
+                    priorities={{ title: 'Priorités de vos projets', subtitle: 'Retards, validations et échéances proches', items: dashboardMetrics.priorityItems, emptyLabel: 'Aucun retard, validation ou échéance dans les 7 prochains jours.' }}
+                    onOpenProject={(projectId) => { const project = projects.find((item) => String(item.id) === String(projectId)); if (project) openProject(project); }}
+                  />
 
                   {/* Quick access: recent projects + upcoming meetings */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '24px' }}>
