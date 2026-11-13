@@ -6,8 +6,11 @@ import AppShell from '../../components/AppShell';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
-import { Button, Card, Badge, EmptyState, FormField, Skeleton, StatCard } from '../../components/ui';
+import { Button, Card, Badge, EmptyState, FormField, Skeleton } from '../../components/ui';
 import MeetingForm from '../../components/MeetingForm';
+import DashboardAnalytics from '../../components/DashboardAnalytics';
+import { getWorkspaceAnalytics } from '../../utils/dashboardMetrics';
+import { parseMeetingDate } from '../../utils/meetings';
 import './ClientSpace.css';
 import '../projects/projects.css';
 import './PartenaireSpace.css';
@@ -300,17 +303,11 @@ export default function PartenaireSpace({ user, onLogout }) {
       || (projectStatusFilter === 'ARCHIVE' && ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(status));
     return matchesQuery && matchesStatus;
   });
-  const pendingValidationCount = projects.reduce((total, project) => {
-    const volet = (project.volets || []).find((item) => item.type === 'PARTENAIRE');
-    return total + (volet?.etapes || []).filter((step) => {
-      const status = (step.statut || '').toUpperCase();
-      if (status === 'VALIDEE' || status === 'REFUSEE') return false;
-      const role = (step.roleAutorise || '').toUpperCase();
-      const validator = (step.validateur || '').toUpperCase();
-      if (role.includes('DOUBLE') || validator.includes('DOUBLE')) return !step.valideParTiers;
-      return role === 'PARTENAIRE' || validator.includes('PARTENAIRE');
-    }).length;
-  }, 0);
+  const dashboardMetrics = getWorkspaceAnalytics(projects, 'PARTENAIRE', user?.id);
+  const upcomingMeetingCount = reunions.filter((meeting) => {
+    if (!meeting.dateDebut || String(meeting.statut).toUpperCase() === 'ANNULEE') return false;
+    return parseMeetingDate(meeting.dateDebut, meeting.timeZone) >= new Date();
+  }).length;
 
   return (
     <AppShell
@@ -369,12 +366,25 @@ export default function PartenaireSpace({ user, onLogout }) {
         {/* ── TAB: PROJETS ───────────────────────────────────── */}
         {activeNav === 'overview' && <section className="partner-overview">
           <header className="client-page-header-row"><div><div className="client-category-tag">ESPACE PARTENAIRE</div><h1 className="client-page-title">Vue d’ensemble</h1><p className="client-page-subtitle">Vos projets, échéances et échanges au même endroit.</p></div></header>
-          <div className="partner-overview-kpis">
-            <StatCard icon={<Icon name="folder" size={19}/>} value={projects.length} label="Mes projets" tone="blue" />
-            <StatCard icon={<Icon name="check" size={19}/>} value={pendingValidationCount} label="Étapes à valider" tone="amber" />
-            <StatCard icon={<Icon name="calendar" size={19}/>} value={reunions.length} label="Réunions" tone="green" />
-            <StatCard icon={<Icon name="file" size={19}/>} value={documents.length || '—'} label="Documents partagés" tone="purple" />
-          </div>
+          <DashboardAnalytics
+            loading={loading}
+            metrics={[
+              { label: 'Vos étapes approuvées', value: `${dashboardMetrics.responsibilityProgress}%`, detail: `${dashboardMetrics.approvedResponsibleSteps.length} / ${dashboardMetrics.responsibleSteps.length} étapes dont vous êtes responsable`, tone: 'blue' },
+              { label: 'Vos tâches terminées', value: dashboardMetrics.tasks.length ? `${dashboardMetrics.taskCompletionRate}%` : '—', detail: `${dashboardMetrics.completedTasks.length} / ${dashboardMetrics.tasks.length} tâches qui vous sont attribuées`, tone: 'green' },
+              { label: 'Part des tâches en retard', value: dashboardMetrics.openTasks.length ? `${dashboardMetrics.overdueRate}%` : '—', detail: `${dashboardMetrics.overdueTasks.length} / ${dashboardMetrics.openTasks.length} tâches ouvertes`, tone: dashboardMetrics.overdueTasks.length ? 'red' : 'green' },
+              { label: 'Taux d’acceptation', value: dashboardMetrics.acceptanceRate === null ? '—' : `${dashboardMetrics.acceptanceRate}%`, detail: `${dashboardMetrics.approvedSteps.length} / ${dashboardMetrics.decidedSteps.length} décisions · ${dashboardMetrics.revisionSteps.length} révision(s)`, tone: dashboardMetrics.acceptanceRate !== null && dashboardMetrics.acceptanceRate < 70 ? 'amber' : 'green' },
+              { label: 'Étapes à traiter', value: dashboardMetrics.awaitingSteps.length, detail: 'Validations attendues de votre part', tone: dashboardMetrics.awaitingSteps.length ? 'amber' : 'green' },
+              { label: 'Réunions à venir', value: upcomingMeetingCount, detail: 'Invitations non annulées à venir', tone: 'purple' },
+            ]}
+            trend={{ title: 'Vos étapes approuvées', subtitle: 'Six derniers mois complets', comparison: dashboardMetrics.approvalChange === null ? `${dashboardMetrics.currentMonthApprovals} étape(s) le mois dernier · base précédente insuffisante` : `${dashboardMetrics.currentMonthApprovals} le mois dernier · ${dashboardMetrics.approvalChange > 0 ? '+' : ''}${dashboardMetrics.approvalChange}% vs le mois précédent`, items: dashboardMetrics.monthlyApprovals }}
+            distributions={[
+              { title: 'Vos tâches par statut', subtitle: `${dashboardMetrics.tasks.length} tâche(s) attribuée(s) à vous`, items: dashboardMetrics.taskStatusCounts },
+              { title: 'Projets par statut', subtitle: `${dashboardMetrics.projects.length} projet(s) avec votre volet`, items: dashboardMetrics.projectStatusCounts },
+              { title: 'Tâches selon l’échéance', subtitle: `${dashboardMetrics.openTasks.length} tâche(s) ouverte(s)`, items: dashboardMetrics.deadlineBuckets },
+            ]}
+            priorities={{ title: 'Priorités de vos projets', subtitle: 'Retards, validations et échéances proches', items: dashboardMetrics.priorityItems, emptyLabel: 'Aucun retard, validation ou échéance dans les 7 prochains jours.' }}
+            onOpenProject={(projectId) => { const project = projects.find((item) => String(item.id) === String(projectId)); if (project) setSelectedProject(project); }}
+          />
           <div className="partner-overview-panels">
             <Card className="partner-overview-panel"><header><div><h2>Mes projets récents</h2><p>Accès direct à vos projets partenaires.</p></div><Button variant="ghost" onClick={() => setActiveNav('projects')}>Voir tout →</Button></header>
               {loading ? <Skeleton count={3} card/> : projectsError ? <EmptyState title="Projets indisponibles">{projectsError}</EmptyState> : visibleProjects.slice(0, 4).map((project) => <button className="partner-overview-row" type="button" key={project.id} onClick={() => setSelectedProject(project)}><span><strong>{project.nom}</strong><small>{project.code || `Projet ${project.id}`} · {project.managerNom || 'Équipe CBE'}</small></span><Badge>{project.avancement || 0}%</Badge></button>)}
