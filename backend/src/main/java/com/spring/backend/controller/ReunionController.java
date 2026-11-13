@@ -3,15 +3,19 @@ package com.spring.backend.controller;
 import com.spring.backend.dto.reunion.CreateReunionRequest;
 import com.spring.backend.dto.reunion.ReunionResponse;
 import com.spring.backend.dto.reunion.UpdateReunionRequest;
+import com.spring.backend.dto.document.DocumentResponse;
 import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.service.JwtService;
 import com.spring.backend.service.ReunionService;
+import com.spring.backend.service.DocumentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -22,8 +26,47 @@ import java.util.Map;
 public class ReunionController {
 
     private final ReunionService reunionService;
+    private final DocumentService documentService;
     private final UtilisateurRepository utilisateurRepository;
     private final JwtService jwtService;
+
+    @GetMapping("/{id}/pieces-jointes")
+    public ResponseEntity<?> listMeetingMinutes(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable Long id) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            List<DocumentResponse> files = documentService.listMeetingMinutes(user, id);
+            return ResponseEntity.ok(files);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping(value = "/{id}/pieces-jointes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> uploadMeetingMinutes(
+            @AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            DocumentResponse response = documentService.uploadMeetingMinutes(user, id, file);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Impossible d’ajouter le PV pour le moment."));
+        }
+    }
 
     @PostMapping
     public ResponseEntity<?> create(

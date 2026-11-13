@@ -10,6 +10,7 @@ import { FileDropzone } from '../../components/ui';
 import { Tabs } from '../../components/ui';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
+import MeetingMinutesFiles from '../../components/MeetingMinutesFiles';
 import { getMeetingEndDate, isMeetingPlanned, parseMeetingDate } from '../../utils/meetings';
 import { getAllowedWorkflowActions } from '../../utils/workflowActions';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
@@ -2350,8 +2351,8 @@ export default function ProjectDetailPage({
                     || (currentUser?.role || '').toUpperCase() === 'ADMIN';
                   const isManagerUser = (currentUser?.profil || '').toUpperCase() === 'MANAGER'
                     || (currentUser?.role || '').toUpperCase() === 'MANAGER';
-                  const isAssignedManager = isManagerUser && project.managerId != null
-                    && String(project.managerId) === String(currentUser?.id);
+                  const isAssignedManager = isManagerUser && (project.managerIds || (project.managerId ? [project.managerId] : []))
+                    .some((managerId) => String(managerId) === String(currentUser?.id));
                   const isMeetingAuthor = m.auteurId != null && String(m.auteurId) === String(currentUser?.id);
                   const canManage = !isProjectFrozen && !isAnnulee && (isAdminUser || isAssignedManager || isMeetingAuthor);
                   const canEdit = canManage && isPlanifiee;
@@ -2478,6 +2479,11 @@ export default function ProjectDetailPage({
                                 Aucun compte rendu rédigé pour le moment.
                               </p>
                             )}
+
+                            <MeetingMinutesFiles
+                              meetingId={m.id}
+                              canUpload={!isProjectFrozen && !isAnnulee && canManage}
+                            />
 
                             {/* Formulaire d'ajout / mise à jour du compte rendu (réservé à l'auteur ou Admin) */}
                             {!isProjectFrozen && !isAnnulee && canManage && (

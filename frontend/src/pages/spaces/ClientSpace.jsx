@@ -7,6 +7,7 @@ import MeetingJoinLink from '../../components/MeetingJoinLink';
 import MeetingForm from '../../components/MeetingForm';
 import MeetingLocationMap from '../../components/MeetingLocationMap';
 import DashboardAnalytics from '../../components/DashboardAnalytics';
+import MeetingMinutesFiles from '../../components/MeetingMinutesFiles';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
@@ -33,6 +34,7 @@ function mapReunion(r, userId) {
   const me = (r.participants || []).find((p) => String(p.userId) === String(userId));
   return {
     id: r.id,
+    auteurId: r.auteurId,
     day,
     month,
     time: `${startTime} - ${endTime}`,
@@ -1249,6 +1251,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                                       </p>
                                     </div>
                                   )}
+                                  <MeetingMinutesFiles meetingId={reu.id} canUpload={String(reu.auteurId) === String(user?.id)} />
                                   {!reu.compteRendu && meetingTab === 'past' && (
                                     <div style={{ marginTop: '8px', fontSize: '12px', color: '#94a3b8', fontStyle: 'italic' }}>
                                       Aucun compte rendu rédigé pour cette réunion.

@@ -66,7 +66,7 @@ class ClientAccessForbiddenTest {
         mockMvc = MockMvcBuilders.standaloneSetup(
                         new ProjectController(projectService, utilisateurRepository, jwtService),
                         new DocumentController(documentService, utilisateurRepository, jwtService),
-                        new ReunionController(reunionService, utilisateurRepository, jwtService))
+                        new ReunionController(reunionService, documentService, utilisateurRepository, jwtService))
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
                 .build();
     }

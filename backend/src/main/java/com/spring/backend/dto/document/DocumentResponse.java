@@ -16,6 +16,7 @@ public class DocumentResponse {
     private String projetNom;
     private Long voletId;
     private Long tacheId;
+    private Long reunionId;
     private String nom;
     private String typeMime;
     private Long taille;

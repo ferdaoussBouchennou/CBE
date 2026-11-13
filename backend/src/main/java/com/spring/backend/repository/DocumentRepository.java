@@ -11,9 +11,11 @@ import java.util.List;
 @Repository
 public interface DocumentRepository extends JpaRepository<Document, Long> {
 
-    List<Document> findByProjetIdAndSupprimeOrderByCreatedAtDesc(Long projetId, Boolean supprime);
+    List<Document> findByProjetIdAndSupprimeAndReunionIsNullOrderByCreatedAtDesc(Long projetId, Boolean supprime);
 
-    List<Document> findByProjetIdAndVoletIdAndSupprime(Long projetId, Long voletId, Boolean supprime);
+    List<Document> findByReunionIdAndSupprimeOrderByCreatedAtDesc(Long reunionId, Boolean supprime);
+
+    List<Document> findByProjetIdAndVoletIdAndSupprimeAndReunionIsNull(Long projetId, Long voletId, Boolean supprime);
     java.util.Optional<Document> findFirstByTacheIdAndCheminStockage(Long tacheId, String cheminStockage);
 
     @Query("""
@@ -22,6 +24,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
               AND d.projet.client.id = :clientId
               AND d.volet.type = 'CLIENT'
               AND d.volet.statut = 'ACTIF'
+              AND d.reunion IS NULL
             ORDER BY d.createdAt DESC
             """)
     List<Document> findVisibleForClient(@Param("clientId") Long clientId);
