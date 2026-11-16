@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import AppShell from '../../components/AppShell';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
+import MeetingsPage from '../../components/MeetingsPage';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
 import { Button, Card, Badge, EmptyState, FormField, Skeleton } from '../../components/ui';
@@ -23,7 +24,7 @@ export default function PartenaireSpace({ user, onLogout }) {
 
   // Reunions state
   const [reunions, setReunions] = useState([]);
-  const [reunionsLoading, setReunionsLoading] = useState(false);
+  const [reunionsLoading, setReunionsLoading] = useState(true);
   const [respondingMeetingId, setRespondingMeetingId] = useState(null);
 
   // Notifications state
@@ -66,7 +67,6 @@ export default function PartenaireSpace({ user, onLogout }) {
 
   const fetchPartnerReunions = useCallback(async () => {
     try {
-      setReunionsLoading(true);
       let data = [];
       try {
         const res = await api.get('/reunions');
@@ -85,7 +85,7 @@ export default function PartenaireSpace({ user, onLogout }) {
         }
       }
       const unique = [...new Map(data.map((meeting) => [String(meeting.id), meeting])).values()];
-      setReunions(unique);
+      setReunions((current) => JSON.stringify(current) === JSON.stringify(unique) ? current : unique);
     } catch (err) {
       console.error('Erreur chargement réunions partenaire:', err);
     } finally {
@@ -107,11 +107,12 @@ export default function PartenaireSpace({ user, onLogout }) {
     fetchPartnerReunions();
     fetchNotifications();
 
-    // Polling temps réel toutes les 15 secondes
+    // Polling toutes les 45 secondes, suspendu lorsque l’onglet est masqué.
     const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       fetchNotifications();
       fetchPartnerReunions();
-    }, 15000);
+    }, 45000);
     return () => clearInterval(interval);
   }, [fetchPartnerProjects, fetchPartnerReunions, fetchNotifications]);
 
@@ -428,16 +429,7 @@ export default function PartenaireSpace({ user, onLogout }) {
 
         {/* ── TAB: RÉUNIONS ──────────────────────────────────── */}
         {activeNav === 'reunions' && (
-          <div>
-            <div className="partner-section-header">
-              <div>
-                <h3>Mes Réunions ({reunions.length})</h3>
-                <p>Consultez vos convocations et répondez aux invitations.</p>
-              </div>
-            </div>
-
-            <MeetingsCompactList meetings={reunions} loading={reunionsLoading} currentUserId={user?.id} onRespond={handleRespondMeeting} />
-          </div>
+          <MeetingsPage meetings={reunions} initialLoading={reunionsLoading} currentUserId={user?.id} onRespond={handleRespondMeeting} preferPastWhenNoUpcoming />
         )}
 
         {activeNav === 'documents' && <section className="partner-page-section"><header className="partner-section-header"><div><h3>Documents partagés</h3><p>Fichiers accessibles dans le cadre de vos volets partenaires.</p></div></header>

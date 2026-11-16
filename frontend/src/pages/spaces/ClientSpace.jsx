@@ -2,15 +2,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
-import MeetingResponseActions from '../../components/MeetingResponseActions';
-import MeetingJoinLink from '../../components/MeetingJoinLink';
-import MeetingLocationMap from '../../components/MeetingLocationMap';
 import DashboardAnalytics from '../../components/DashboardAnalytics';
-import MeetingMinutesFiles from '../../components/MeetingMinutesFiles';
+import MeetingsPage from '../../components/MeetingsPage';
 import ClientSidebar from '../../components/ClientSidebar';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
-import { getEffectiveMeetingStatus, isMeetingClosedOrEnded, parseMeetingDate } from '../../utils/meetings';
+import { getEffectiveMeetingStatus, parseMeetingDate } from '../../utils/meetings';
 import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} from '../../components/ui';
 import NetworkBanner from '../../components/ui/NetworkBanner';
 import DocumentFilters from '../../components/ui/DocumentFilters';
@@ -33,6 +30,7 @@ function mapReunion(r, userId) {
   const me = (r.participants || []).find((p) => String(p.userId) === String(userId));
   return {
     id: r.id,
+    updatedAt: r.updatedAt,
     auteurId: r.auteurId,
     day,
     month,
@@ -63,18 +61,6 @@ function mapReunion(r, userId) {
   };
 }
 
-function buildCalendarDays(year, month) {
-  const firstDay = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const daysInPrevMonth = new Date(year, month, 0).getDate();
-  const startOffset = (firstDay + 6) % 7;
-  const cells = [];
-  for (let i = startOffset - 1; i >= 0; i -= 1) cells.push({ day: daysInPrevMonth - i, otherMonth: true });
-  for (let day = 1; day <= daysInMonth; day += 1) cells.push({ day, otherMonth: false });
-  while (cells.length % 7 !== 0) cells.push({ day: cells.length - daysInMonth - startOffset + 1, otherMonth: true });
-  return cells;
-}
-
 function formatFileSize(bytes) {
   if (!bytes) return '—';
   if (bytes < 1024) return `${bytes} o`;
@@ -103,10 +89,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [reunionsLoading, setReunionsLoading] = useState(true);
-  const [meetingTab, setMeetingTab] = useState('upcoming');
-  const today = new Date();
-  const [calYear, setCalYear] = useState(today.getFullYear());
-  const [calMonth, setCalMonth] = useState(today.getMonth());
   const [demandesLoading, setDemandesLoading] = useState(true);
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [documentTotal,setDocumentTotal]=useState(0);
@@ -209,7 +191,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   // ── Fetch real client meetings from DB ─────────────────────────
   const fetchClientReunions = useCallback(async () => {
     try {
-      setReunionsLoading(true);
       let data = [];
       let networkFailed=false;
       try {
@@ -228,13 +209,14 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
           const clientProjects = Array.isArray(projectsResponse.data) ? projectsResponse.data : [];
           const results = await Promise.allSettled(clientProjects.map((project) => api.get(`/reunions/projet/${project.id}`)));
           data = results.flatMap((result) => result.status === 'fulfilled' && Array.isArray(result.value.data) ? result.value.data : []);
-        } catch (err) {
-          if(err.response)setReunions([]);
+        } catch {
+          // Keep the previously displayed meetings when the fallback request fails.
         }
       }
-      setReunions(data.map((r) => mapReunion(r, user?.id)));
-    } catch (err) {
-      if(err.response)setReunions([]);
+      const meetings = data.map((r) => mapReunion(r, user?.id));
+      setReunions((current) => JSON.stringify(current) === JSON.stringify(meetings) ? current : meetings);
+    } catch {
+      // Keep the previously displayed meetings when a refresh fails.
     } finally {
       setReunionsLoading(false);
     }
@@ -287,11 +269,12 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     fetchClientDemandes();
     fetchNotifications();
 
-    // Polling temps réel toutes les 15 secondes pour les notifications et réunions
+    // Polling toutes les 45 secondes, suspendu lorsque l’onglet est masqué.
     const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       fetchNotifications();
       fetchClientReunions();
-    }, 15000);
+    }, 45000);
     return () => clearInterval(interval);
   }, [fetchClientProjects, fetchClientReunions, fetchClientDemandes, fetchNotifications]);
 
@@ -544,17 +527,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     link.click();
     document.body.removeChild(link);
   };
-
-  const calendarDays = useMemo(() => buildCalendarDays(calYear, calMonth), [calYear, calMonth]);
-  const calMonthLabel = new Date(calYear, calMonth, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-  const meetingDays = useMemo(() => {
-    const set = new Set();
-    reunions.forEach((meeting) => {
-      const date = parseMeetingDate(meeting.dateDebut, meeting.timeZone);
-      if (date && date.getFullYear() === calYear && date.getMonth() === calMonth) set.add(Number(date.toLocaleDateString('fr-FR', { day: 'numeric', timeZone: meeting.timeZone })));
-    });
-    return set;
-  }, [reunions, calYear, calMonth]);
 
   // ── User display ────────────────────────────────────────────────
   const clientFullName = user
@@ -985,286 +957,9 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               {/* ====================================================
               TAB: RÉUNIONS
               ==================================================== */}
-              {activeTab === 'reunions' && (
-                <>
-                  <div className="client-category-tag">CALENDRIER</div>
-                  <div className="client-page-header-row">
-                    <div>
-                      <h1 className="client-page-title">Mes réunions</h1>
-                      <p className="client-page-subtitle">Consultez vos convocations et répondez aux invitations.</p>
-                    </div>
-                  </div>
+              {activeTab === 'reunions' && <MeetingsPage meetings={reunions} initialLoading={reunionsLoading} currentUserId={user?.id} onRespond={handleRespondMeeting} />}
 
-                  {/* Onglets : À venir / Passées */}
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-                    <button
-                      type="button"
-                      className={`client-btn-filter ${meetingTab === 'upcoming' ? 'active' : ''}`}
-                      onClick={() => setMeetingTab('upcoming')}
-                      style={meetingTab === 'upcoming' ? { background: '#0284c7', color: '#ffffff', borderColor: '#0284c7', fontWeight: 600 } : {}}
-                    >
-                      À venir ({reunions.filter((r) => {
-                        return !isMeetingClosedOrEnded(r);
-                      }).length})
-                    </button>
-                    <button
-                      type="button"
-                      className={`client-btn-filter ${meetingTab === 'past' ? 'active' : ''}`}
-                      onClick={() => setMeetingTab('past')}
-                      style={meetingTab === 'past' ? { background: '#0284c7', color: '#ffffff', borderColor: '#0284c7', fontWeight: 600 } : {}}
-                    >
-                      Passées ({reunions.filter((r) => {
-                        return isMeetingClosedOrEnded(r);
-                      }).length})
-                    </button>
-                  </div>
-
-                  {/* Meetings list + mini calendar */}
-                  <div className="client-reunions-two-cols">
-                    {/* Left: Meetings list */}
-                    <div className="client-upcoming-box">
-                      <div className="client-upcoming-title">
-                        {meetingTab === 'upcoming' ? 'Réunions à venir' : 'Réunions passées & Comptes rendus'}
-                      </div>
-
-                      {reunionsLoading ? (
-                        <div className="client-loading-state">
-                          <div className="client-loading-spinner" />
-                          <span>Chargement des réunions...</span>
-                        </div>
-                      ) : (() => {
-                        const now = new Date();
-                        const displayed = reunions.filter((r) => {
-                          const isClosedOrEnded = isMeetingClosedOrEnded(r, now);
-                          if (meetingTab === 'upcoming') {
-                            return !isClosedOrEnded;
-                          } else {
-                            return isClosedOrEnded;
-                          }
-                        });
-
-                        if (displayed.length === 0) {
-                          return (
-                            <div className="client-empty-state" style={{ padding: '40px 20px' }}>
-                              <div className="client-empty-icon">
-                                <Icon name="calendar" size={32} />
-                              </div>
-                              <h4>{meetingTab === 'upcoming' ? 'Aucune réunion à venir' : 'Aucune réunion passée'}</h4>
-                              <p>
-                                {meetingTab === 'upcoming'
-                                  ? 'Vous n\'avez aucune réunion programmée pour le moment.'
-                                  : 'Aucune réunion clôturée dans l\'historique.'}
-                              </p>
-                            </div>
-                          );
-                        }
-
-                        return (
-                          <div className="client-meetings-list">
-                            {displayed.map((reu) => {
-                              const isPresential = reu.type === 'PRESENTIEL' || reu.type === 'PRESENTIELLE';
-                              const isPlanifiee = reu.statut === 'PLANIFIEE';
-
-                              return (
-                                <div key={reu.id} className="client-meeting-item-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
-                                    <div className="client-meeting-left">
-                                      <div className="client-meeting-date-box">
-                                        <span className="client-meeting-day-num">{reu.day}</span>
-                                        <span className="client-meeting-month-name">{reu.month}</span>
-                                      </div>
-                                      <div className="client-meeting-details">
-                                        <span className="client-meeting-time">{reu.time}</span>
-                                        <h4 className="client-meeting-titre">{reu.titre}</h4>
-                                        <span className="client-meeting-sub">{reu.subtitle}</span>
-                                        <div className="client-meeting-attendee-tag">
-                                          <span>Avec</span>
-                                          <div className="client-attendee-circle">{reu.participantInit}</div>
-                                          <strong>{reu.participantNom}</strong>
-                                        </div>
-                                      </div>
-                                    </div>
-
-                                    <div className="client-meeting-right" style={{ alignItems: 'flex-end' }}>
-                                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                        <span style={{
-                                          fontSize: '11px',
-                                          fontWeight: 600,
-                                          padding: '2px 8px',
-                                          borderRadius: '12px',
-                                          background: isPresential ? '#e0e7ff' : '#e0f2fe',
-                                          color: isPresential ? '#3730a3' : '#0369a1'
-                                        }}>
-                                          {isPresential ? 'Présentiel' : 'En ligne'}
-                                        </span>
-                                        <span className={`client-meeting-status-pill ${reu.statut === 'ANNULEE' ? 'refusee' : reu.statut === 'CLOTUREE' ? 'confirmee' : 'enattente'}`}>
-                                          {reu.statut === 'ANNULEE' ? 'Annulée' : reu.statut === 'CLOTUREE' ? 'Clôturée' : 'Planifiée'}
-                                        </span>
-                                      </div>
-
-                                      {reu.statut === 'ANNULEE' && reu.motifAnnulation && (
-                                        <div className="meeting-cancellation-note">
-                                          <strong>Motif d’annulation :</strong> {reu.motifAnnulation}
-                                        </div>
-                                      )}
-
-                                      {/* Réponse du client si planifiée */}
-                                      {isPlanifiee && (
-                                        <span className={`client-meeting-status-pill ${reu.maReponse === 'ACCEPTE' ? 'confirmee' : reu.maReponse === 'REFUSE' ? 'refusee' : 'enattente'}`} style={{ marginTop: '6px' }}>
-                                          {reu.maReponse === 'ACCEPTE'
-                                            ? 'Acceptée'
-                                            : reu.maReponse === 'REFUSE'
-                                              ? 'Déclinée'
-                                              : 'En attente'}
-                                        </span>
-                                      )}
-
-                                      {/* Répondre à l'invitation */}
-                                      {isPlanifiee && (
-                                        <div style={{ marginTop: '8px' }}>
-                                          {reu.maReponse === 'REFUSE' && (
-                                            <p className="meeting-refusal-note"><strong>Votre motif :</strong> {reu.motifRefus || 'Motif non renseigné.'}</p>
-                                          )}
-                                          <MeetingResponseActions meetingId={reu.id} response={reu.maReponse || 'EN_ATTENTE'} onRespond={handleRespondMeeting} />
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Détails complémentaires : Lieu ou Lien visio */}
-                                  <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #f1f5f9', fontSize: '12.5px' }}>
-                                    {!isPresential && reu.lienVisio && reu.statut !== 'ANNULEE' && (
-                                      <MeetingJoinLink
-                                        meeting={reu}
-                                        className="client-btn-filter"
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', fontSize: '12px', textDecoration: 'none' }}
-                                      >
-                                        <Icon name="external" size={13} />
-                                        <span>Rejoindre la visio : {reu.lienVisio}</span>
-                                      </MeetingJoinLink>
-                                    )}
-                                    {isPresential && (
-                                      <div style={{ color: '#334155' }}>
-                                        <strong>Lieu :</strong> {reu.lieuNom ? `${reu.lieuNom} – ${reu.lieuAdresse}, ${reu.lieuVille}` : 'Lieu précisé lors de la convocation'}
-                                        {reu.lieuComplement && ` (${reu.lieuComplement})`}
-                                        <details className="meeting-card-map-details"><summary><Icon name="pin" size={16}/><span>Afficher la carte et l’itinéraire</span></summary><MeetingLocationMap address={[reu.lieuNom, reu.lieuAdresse, reu.lieuComplement].filter(Boolean).join(', ')} city={reu.lieuVille || ''} latitude={reu.lieuLatitude} longitude={reu.lieuLongitude} showActions /></details>
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {/* Ordre du jour ou description */}
-                                  {reu.description && (
-                                    <div style={{ marginTop: '6px', fontSize: '12px', color: '#475569', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
-                                      {reu.description}
-                                    </div>
-                                  )}
-
-                                  {/* Compte-rendu de réunion */}
-                                  {reu.compteRendu && (
-                                    <div className="client-cr-box" style={{ marginTop: '10px' }}>
-                                      <div className="client-cr-title">
-                                        <Icon name="file" size={13} />
-                                        <span>Compte rendu de réunion :</span>
-                                      </div>
-                                      <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: '#1e293b', whiteSpace: 'pre-wrap' }}>
-                                        {reu.compteRendu}
-                                      </p>
-                                    </div>
-                                  )}
-                                  <MeetingMinutesFiles meetingId={reu.id} canUpload={String(reu.auteurId) === String(user?.id)} />
-                                  {!reu.compteRendu && meetingTab === 'past' && (
-                                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#94a3b8', fontStyle: 'italic' }}>
-                                      Aucun compte rendu rédigé pour cette réunion.
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Right: Dynamic mini calendar */}
-                    <div className="client-mini-calendar-card">
-                      <div className="client-mini-cal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <button
-                          type="button"
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '16px', padding: '0 4px' }}
-                          onClick={() => {
-                            const d = new Date(calYear, calMonth - 1, 1);
-                            setCalYear(d.getFullYear());
-                            setCalMonth(d.getMonth());
-                          }}
-                        >
-                          ‹
-                        </button>
-                        <span style={{ fontWeight: 700, fontSize: '13px', textTransform: 'capitalize' }}>
-                          {calMonthLabel}
-                        </span>
-                        <button
-                          type="button"
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', fontSize: '16px', padding: '0 4px' }}
-                          onClick={() => {
-                            const d = new Date(calYear, calMonth + 1, 1);
-                            setCalYear(d.getFullYear());
-                            setCalMonth(d.getMonth());
-                          }}
-                        >
-                          ›
-                        </button>
-                      </div>
-
-                      <div className="client-mini-cal-weekdays">
-                        {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => (
-                          <span key={i}>{d}</span>
-                        ))}
-                      </div>
-
-                      <div className="client-mini-cal-grid">
-                        {calendarDays.map((cell, i) => {
-                          const isToday =
-                            !cell.otherMonth &&
-                            cell.day === today.getDate() &&
-                            calYear === today.getFullYear() &&
-                            calMonth === today.getMonth();
-                          const hasMeeting = !cell.otherMonth && meetingDays.has(cell.day);
-                          return (
-                            <div
-                              key={i}
-                              className={`client-mini-cal-cell${cell.otherMonth ? ' other-month' : ''}${isToday ? ' active' : ''}`}
-                              style={hasMeeting && !isToday ? { fontWeight: 700, color: '#0284c7', position: 'relative' } : {}}
-                              title={hasMeeting ? 'Réunion ce jour' : undefined}
-                            >
-                              {cell.day}
-                              {hasMeeting && !cell.otherMonth && (
-                                <span style={{
-                                  position: 'absolute', bottom: '2px', left: '50%',
-                                  transform: 'translateX(-50%)',
-                                  width: '4px', height: '4px', borderRadius: '50%',
-                                  background: '#0284c7', display: 'block'
-                                }} />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="client-mini-cal-legend">
-                        <div className="client-cal-legend-item">
-                          <span className="client-legend-dot blue" />
-                          <span>Réunion planifiée</span>
-                        </div>
-                        <div className="client-cal-legend-item">
-                          <span className="client-legend-dot cyan" />
-                          <span>Aujourd'hui</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-                            {/* ====================================================
+              {/* ====================================================
               TAB: DEMANDES
               ==================================================== */}
               {activeTab === 'demandes' && (
