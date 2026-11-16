@@ -37,7 +37,9 @@ export default function NewProjectModal({
   partners = [],
   availableManagers = [],
   nextCode = 'PRJ-025',
-  currentUser = null
+  currentUser = null,
+  initialData = null,
+  conversionDemandId = null
 }) {
   const isManager = (currentUser?.profil || '').toUpperCase() === 'MANAGER';
   const [step, setStep] = useState(1);
@@ -97,6 +99,24 @@ export default function NewProjectModal({
     selectedManagers: isManager && currentUser?.id ? [Number(currentUser.id)] : [],
     selectedPartners: []
   });
+
+  useEffect(() => {
+    if (!isOpen || !initialData) return;
+    setFormData((current) => ({
+      ...current,
+      nom: initialData.nom || initialData.titre || '',
+      description: initialData.description || '',
+      dateDebut: initialData.dateDebut || '',
+      dateEcheance: initialData.dateEcheance || '',
+      clientId: initialData.clientId ? String(initialData.clientId) : current.clientId,
+      clientNom: initialData.clientNom || current.clientNom,
+      selectedManagers: initialData.managerIds || (initialData.managerId ? [Number(initialData.managerId)] : current.selectedManagers),
+      selectedPartners: (initialData.partnerIds || initialData.partenaireIds || []).map((partnerId) => {
+        const partner = partners.find((item) => Number(item.id) === Number(partnerId));
+        return partner ? { ...partner, id: Number(partner.id) } : null;
+      }).filter(Boolean),
+    }));
+  }, [isOpen, initialData, partners]);
 
   // Workflows state
   const [clientWorkflow, setClientWorkflow] = useState(INITIAL_CLIENT_WORKFLOW);
@@ -371,7 +391,10 @@ export default function NewProjectModal({
             .map(([partnerId, modelId]) => [partnerId, Number(modelId)]))
         };
 
-        const res = await api.post('/projects', payload);
+        const res = await api.post('/projects', {
+          ...payload,
+          ...(conversionDemandId ? { demandeId: Number(conversionDemandId) } : {}),
+        });
         onProjectCreated(res.data);
         onClose();
       } catch (err) {
@@ -489,6 +512,17 @@ export default function NewProjectModal({
                   autoFocus
                 />
               </div>
+
+              {initialData?.piecesJointes?.length > 0 && (
+                <div className="prj-form-group">
+                  <label>Pièces jointes de la demande, rattachées au projet</label>
+                  <ul>
+                    {initialData.piecesJointes.map((piece) => (
+                      <li key={piece.id}>{piece.nom}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="prj-form-row">
                 <div className="prj-form-group">
