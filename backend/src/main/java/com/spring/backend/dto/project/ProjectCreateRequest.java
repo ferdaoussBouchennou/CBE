@@ -42,4 +42,5 @@ public class ProjectCreateRequest {
     private Map<Long, List<StepDto>> partnerWorkflows;
     private Long clientWorkflowModeleId;
     private Map<Long, Long> partnerWorkflowModeleIds;
+    private Long demandeId;
 }

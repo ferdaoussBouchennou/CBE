@@ -361,6 +361,31 @@ public class DemandeService {
      */
     @Transactional
     public DemandeResponse convertir(Utilisateur currentUser, Long id, DemandeConversionRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Les paramètres de création du projet sont obligatoires.");
+        }
+        ProjectCreateRequest projectRequest = ProjectCreateRequest.builder()
+                .nom(request.getNom() != null ? request.getNom() : request.getTitre())
+                .code(request.getCode())
+                .statut(request.getStatut())
+                .description(request.getDescription())
+                .dateDebut(request.getDateDebut())
+                .dateFin(request.getDateFin())
+                .dateEcheance(request.getDateEcheance())
+                .clientId(request.getClientId())
+                .managerIds(request.getManagerIds())
+                .managerId(request.getManagerId())
+                .partnerIds(request.getPartnerIds() != null ? request.getPartnerIds() : request.getPartenaireIds())
+                .clientWorkflow(request.getClientWorkflow())
+                .partnerWorkflows(request.getPartnerWorkflows())
+                .clientWorkflowModeleId(request.getClientWorkflowModeleId())
+                .partnerWorkflowModeleIds(request.getPartnerWorkflowModeleIds())
+                .build();
+        return convertir(currentUser, id, projectRequest);
+    }
+
+    @Transactional
+    public DemandeResponse convertir(Utilisateur currentUser, Long id, ProjectCreateRequest request) {
         if (currentUser == null || currentUser.getEntreprise() == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
@@ -385,7 +410,8 @@ public class DemandeService {
             throw new IllegalStateException("Cette demande a déjà été convertie en projet.");
         }
 
-        if (request == null || request.getManagerId() == null) {
+        if (request == null || ((request.getManagerIds() == null || request.getManagerIds().isEmpty())
+                && request.getManagerId() == null)) {
             throw new IllegalArgumentException("Un manager responsable est obligatoire pour créer le projet.");
         }
 
@@ -396,22 +422,31 @@ public class DemandeService {
             throw new IllegalArgumentException("L'échéance doit être supérieure ou égale à la date de début.");
         }
 
-        String nom = request != null && request.getTitre() != null && !request.getTitre().trim().isBlank()
-                ? request.getTitre().trim()
+        String nom = request.getNom() != null && !request.getNom().trim().isBlank()
+                ? request.getNom().trim()
                 : demande.getTitre();
-        String description = request != null && request.getDescription() != null
+        String description = request.getDescription() != null
                 ? request.getDescription()
                 : demande.getDescription();
 
         ProjectCreateRequest projectRequest = ProjectCreateRequest.builder()
                 .nom(nom)
                 .description(description)
-                .statut("ACTIF")
+                .code(request.getCode())
+                .statut(request.getStatut() != null ? request.getStatut() : "ACTIF")
                 .dateDebut(dateDebut)
-                .dateEcheance(request != null ? request.getDateEcheance() : null)
-                .clientId(demande.getClient().getId())
-                .managerId(request != null ? request.getManagerId() : null)
-                .partnerIds(request != null ? request.getPartenaireIds() : null)
+                .dateFin(request.getDateFin())
+                .dateEcheance(request.getDateEcheance())
+                .clientId(request.getClientId() != null ? request.getClientId() : demande.getClient().getId())
+                .managerIds(request.getManagerIds() != null && !request.getManagerIds().isEmpty()
+                        ? request.getManagerIds() : null)
+                .managerId(request.getManagerIds() == null || request.getManagerIds().isEmpty()
+                        ? request.getManagerId() : null)
+                .partnerIds(request.getPartnerIds())
+                .clientWorkflow(request.getClientWorkflow())
+                .partnerWorkflows(request.getPartnerWorkflows())
+                .clientWorkflowModeleId(request.getClientWorkflowModeleId())
+                .partnerWorkflowModeleIds(request.getPartnerWorkflowModeleIds())
                 .build();
 
         ProjectResponseDto created = projectService.createProject(projectRequest, currentUser);

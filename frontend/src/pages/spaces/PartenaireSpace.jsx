@@ -7,7 +7,6 @@ import MeetingsCompactList from '../../components/MeetingsCompactList';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
 import { Button, Card, Badge, EmptyState, FormField, Skeleton } from '../../components/ui';
-import MeetingForm from '../../components/MeetingForm';
 import DashboardAnalytics from '../../components/DashboardAnalytics';
 import { getWorkspaceAnalytics } from '../../utils/dashboardMetrics';
 import { parseMeetingDate } from '../../utils/meetings';
@@ -26,10 +25,6 @@ export default function PartenaireSpace({ user, onLogout }) {
   const [reunions, setReunions] = useState([]);
   const [reunionsLoading, setReunionsLoading] = useState(false);
   const [respondingMeetingId, setRespondingMeetingId] = useState(null);
-  const [meetingFormOpen, setMeetingFormOpen] = useState(false);
-  const [meetingSubmitting, setMeetingSubmitting] = useState(false);
-  const [meetingError, setMeetingError] = useState('');
-  const [meetingData, setMeetingData] = useState({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', rappelMinutes: 60 });
 
   // Notifications state
   const [notifications, setNotifications] = useState([]);
@@ -46,8 +41,6 @@ export default function PartenaireSpace({ user, onLogout }) {
   const [profileRefresh, setProfileRefresh] = useState(0);
   const [profileForm, setProfileForm] = useState({ prenom: user?.prenom || '', nom: user?.nom || '', telephone: user?.telephone || '' });
   const [profileSaving, setProfileSaving] = useState(false);
-  const [notificationPreferences, setNotificationPreferences] = useState({ ETAPE: true, MESSAGE: true, REUNION: true, TACHE: true, DEMANDE: true });
-  const [preferencesSaving, setPreferencesSaving] = useState(false);
   const [passwordForm, setPasswordForm] = useState({ motDePasseActuel: '', nouveauMotDePasse: '', confirmation: '' });
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -140,7 +133,6 @@ export default function PartenaireSpace({ user, onLogout }) {
       const data = res.data || {};
       setProfile(data);
       setProfileForm({ prenom: data.prenom || '', nom: data.nom || '', telephone: data.telephone || '' });
-      setNotificationPreferences((current) => ({ ...current, ...(data.preferencesNotifications || {}) }));
     }).catch((error) => {
       setProfile(user || {});
       setProfileError(error.response?.data?.error || 'Impossible de charger votre profil.');
@@ -172,59 +164,6 @@ export default function PartenaireSpace({ user, onLogout }) {
       setFeedback('Mot de passe mis à jour.');
     } catch (err) { setFeedback(err.response?.data?.error || 'Impossible de modifier le mot de passe.'); }
     finally { setPasswordSaving(false); }
-  };
-
-  const saveNotificationPreferences = async (event) => {
-    event.preventDefault();
-    setPreferencesSaving(true);
-    try {
-      const response = await api.patch('/auth/me', { preferencesNotifications: notificationPreferences });
-      const saved = response.data?.preferencesNotifications;
-      if (saved) setNotificationPreferences(saved);
-      setProfile((current) => ({ ...current, ...response.data }));
-      setFeedback('Préférences enregistrées.');
-    } catch (error) { setFeedback(error.response?.data?.error || 'Impossible d’enregistrer les préférences.'); }
-    finally { setPreferencesSaving(false); }
-  };
-
-  const openMeetingForm = () => {
-    const firstProject = projects.find((project) => (project.volets || []).some((volet) => volet.type === 'PARTENAIRE' && volet.statut === 'ACTIF'));
-    setMeetingError('');
-    setMeetingData((current) => ({ ...current, projetId: String(firstProject?.id || '') }));
-    setMeetingFormOpen(true);
-  };
-
-  const createPartnerMeeting = async (event) => {
-    event.preventDefault();
-    const project = projects.find((item) => String(item.id) === String(meetingData.projetId));
-    const volet = (project?.volets || []).find((item) => item.type === 'PARTENAIRE' && item.statut === 'ACTIF');
-    if (!project || !volet) {
-      setMeetingError('Sélectionnez un projet avec un volet partenaire actif.');
-      return;
-    }
-    setMeetingSubmitting(true);
-    setMeetingError('');
-    try {
-      await api.post('/reunions', {
-        projetId: Number(project.id), voletId: Number(volet.id), voletType: 'PARTENAIRE',
-        titre: meetingData.titre.trim(), description: meetingData.description.trim(),
-        dateDebut: meetingData.dateDebut, dateFin: meetingData.dateFin || null,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
-        timeZoneOffsetMinutes: new Date().getTimezoneOffset(), type: meetingData.type,
-        lienVisio: meetingData.lienVisio.trim(), lieuNom: meetingData.lieuNom.trim(),
-        lieuAdresse: meetingData.lieuAdresse.trim(), lieuVille: meetingData.lieuVille.trim(),
-        lieuComplement: meetingData.lieuComplement.trim(), rappelMinutes: Number(meetingData.rappelMinutes) || 60,
-      });
-      setMeetingFormOpen(false);
-      setMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', rappelMinutes: 60 });
-      setFeedback('Réunion planifiée. Les managers du projet ont été invités.');
-      await fetchPartnerReunions();
-      await fetchNotifications();
-    } catch (error) {
-      setMeetingError(error.response?.data?.error || 'Impossible de planifier la réunion.');
-    } finally {
-      setMeetingSubmitting(false);
-    }
   };
 
   const downloadDocument = async (document) => {
@@ -493,9 +432,8 @@ export default function PartenaireSpace({ user, onLogout }) {
             <div className="partner-section-header">
               <div>
                 <h3>Mes Réunions ({reunions.length})</h3>
-                <p>Planifiez une réunion dans votre volet partenaire, consultez vos convocations et répondez aux invitations.</p>
+                <p>Consultez vos convocations et répondez aux invitations.</p>
               </div>
-              <Button type="button" onClick={openMeetingForm} disabled={!projects.some((project) => (project.volets || []).some((volet) => volet.type === 'PARTENAIRE' && volet.statut === 'ACTIF'))}>Planifier une réunion</Button>
             </div>
 
             <MeetingsCompactList meetings={reunions} loading={reunionsLoading} currentUserId={user?.id} onRespond={handleRespondMeeting} />
@@ -513,7 +451,7 @@ export default function PartenaireSpace({ user, onLogout }) {
         </section>}
 
         {activeNav === 'profil' && <section className="client-profile-page" aria-labelledby="partner-profile-title">
-          <header className="client-profile-heading"><div><div className="client-category-tag">COMPTE</div><h1 className="client-page-title" id="partner-profile-title">Mon profil</h1><p>Gérez vos coordonnées, votre sécurité et vos préférences.</p></div></header>
+          <header className="client-profile-heading"><div><div className="client-category-tag">COMPTE</div><h1 className="client-page-title" id="partner-profile-title">Mon profil</h1><p>Gérez vos coordonnées et votre sécurité.</p></div></header>
           {profileError && <div className="client-profile-load-error" role="alert"><span>{profileError}</span><Button type="button" variant="secondary" size="sm" onClick={() => setProfileRefresh((value) => value + 1)}>Réessayer</Button></div>}
           {feedback && <p className="partner-feedback" role="status">{feedback}<button type="button" onClick={() => setFeedback('')} aria-label="Fermer">×</button></p>}
           {profileLoading ? <div className="client-profile-loading" role="status"><Skeleton count={4} card/><span>Chargement du profil…</span></div> : <div className="client-profile-layout">
@@ -537,14 +475,12 @@ export default function PartenaireSpace({ user, onLogout }) {
                 <FormField label="Confirmer le nouveau mot de passe" htmlFor="partner-confirm-password" error={passwordForm.confirmation && passwordForm.confirmation !== passwordForm.nouveauMotDePasse ? 'La confirmation ne correspond pas.' : ''}><input id="partner-confirm-password" className="client-profile-input" type="password" autoComplete="new-password" required value={passwordForm.confirmation} onChange={(event) => setPasswordForm((current) => ({ ...current, confirmation: event.target.value }))}/></FormField>
                 <div className="client-profile-form-footer"><Button type="submit" loading={passwordSaving}>{passwordSaving ? 'Mise à jour…' : 'Mettre à jour le mot de passe'}</Button></div>
               </form>
-              <form className="client-profile-panel client-profile-form" onSubmit={saveNotificationPreferences}><div className="client-profile-section-heading"><div><h2>Préférences de notification</h2><p>Choisissez les événements pour lesquels vous souhaitez être informé.</p></div></div><div className="client-profile-preferences">{[['ETAPE', 'Étape à valider'], ['MESSAGE', 'Nouveau message'], ['REUNION', 'Invitation à une réunion'], ['TACHE', 'Tâche assignée'], ['DEMANDE', 'Réponse à une demande']].map(([key, label]) => <label className="client-profile-preference" key={key}><input type="checkbox" checked={Boolean(notificationPreferences[key])} onChange={(event) => setNotificationPreferences((current) => ({ ...current, [key]: event.target.checked }))}/><span>{label}</span></label>)}</div><div className="client-profile-form-footer"><Button type="submit" loading={preferencesSaving}>{preferencesSaving ? 'Enregistrement…' : 'Enregistrer les préférences'}</Button></div></form>
             </div>
           </div>}
         </section>}
           </>
         )}
       </main>
-      {meetingFormOpen && <MeetingForm mode="partner" project={projects.find((project) => String(project.id) === String(meetingData.projetId)) || null} projects={projects.filter((project) => (project.volets || []).some((volet) => volet.type === 'PARTENAIRE' && volet.statut === 'ACTIF'))} data={meetingData} onChange={setMeetingData} onProjectChange={(projetId) => setMeetingData((current) => ({ ...current, projetId }))} onSubmit={createPartnerMeeting} onCancel={() => setMeetingFormOpen(false)} loading={meetingSubmitting} warning={meetingError} />}
     </AppShell>
   );
 }

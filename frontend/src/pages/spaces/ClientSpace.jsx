@@ -4,7 +4,6 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MeetingJoinLink from '../../components/MeetingJoinLink';
-import MeetingForm from '../../components/MeetingForm';
 import MeetingLocationMap from '../../components/MeetingLocationMap';
 import DashboardAnalytics from '../../components/DashboardAnalytics';
 import MeetingMinutesFiles from '../../components/MeetingMinutesFiles';
@@ -136,28 +135,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   // Calendar & Meetings state
 
-  // Modals
-  const [isMeetingModalOpen, setIsMeetingModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-
-  // Meeting form
-  const [newMeetingData, setNewMeetingData] = useState({
-    projetId: '',
-    titre: '',
-    description: '',
-    dateDebut: '',
-    dateFin: '',
-    type: 'EN_LIGNE',
-    lienVisio: '',
-    lieuNom: '',
-    lieuAdresse: '',
-    lieuVille: '',
-    lieuComplement: '',
-    lieuLatitude: null,
-    lieuLongitude: null,
-    rappelMinutes: 60,
-  });
-  const [submittingMeeting, setSubmittingMeeting] = useState(false);
 
   // Profile form
   const [profileData, setProfileData] = useState({
@@ -328,55 +306,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
       telephone: user?.telephone || '',
     });
   }, [user]);
-
-  // ── Create a meeting (real API) ─────────────────────────────────
-  const handleCreateMeeting = async (e) => {
-    e.preventDefault();
-    if (!newMeetingData.titre.trim() || !newMeetingData.projetId || !newMeetingData.dateDebut) {
-      notify('Veuillez renseigner le projet, le titre et la date.');
-      return;
-    }
-    if (new Date(newMeetingData.dateDebut).getTime() < Date.now()) {
-      notify("L'heure de début doit être dans le futur.");
-      return;
-    }
-    if (newMeetingData.dateFin && new Date(newMeetingData.dateFin) <= new Date(newMeetingData.dateDebut)) {
-      notify("L'heure de fin doit être postérieure à l'heure de début.");
-      return;
-    }
-    try {
-      setSubmittingMeeting(true);
-      await api.post('/reunions', {
-        projetId: Number(newMeetingData.projetId),
-        voletType: 'CLIENT',
-        titre: newMeetingData.titre.trim(),
-        description: newMeetingData.description.trim(),
-        dateDebut: newMeetingData.dateDebut,
-        dateFin: newMeetingData.dateFin || null,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca',
-        timeZoneOffsetMinutes: new Date().getTimezoneOffset(),
-        lienVisio: newMeetingData.lienVisio.trim(),
-        type: newMeetingData.type,
-        lieuNom: newMeetingData.lieuNom.trim(),
-        lieuAdresse: newMeetingData.lieuAdresse.trim(),
-        lieuVille: newMeetingData.lieuVille.trim(),
-        lieuComplement: newMeetingData.lieuComplement.trim(),
-        lieuLatitude: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuLatitude : null,
-        lieuLongitude: newMeetingData.type === 'PRESENTIEL' ? newMeetingData.lieuLongitude : null,
-        rappelMinutes: Number(newMeetingData.rappelMinutes) || 60,
-      });
-      setIsMeetingModalOpen(false);
-      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', lieuLatitude: null, lieuLongitude: null, rappelMinutes: 60 });
-      notify('La réunion est planifiée et les managers du projet ont été invités.', 'success');
-      await fetchClientReunions();
-      await fetchNotifications();
-    } catch (err) {
-      console.error('Erreur planification réunion:', err);
-      notify(err.response?.data?.error || 'Erreur lors de la planification.');
-    } finally {
-      setSubmittingMeeting(false);
-    }
-  };
 
   const handleProjectUpdated = useCallback((updated) => {
     // Une réponse réseau tardive du détail ne doit pas le rouvrir après
@@ -1062,17 +991,8 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                   <div className="client-page-header-row">
                     <div>
                       <h1 className="client-page-title">Mes réunions</h1>
-                      <p className="client-page-subtitle">
-                        Consultez vos réunions d'échange, répondez aux invitations et accédez aux comptes rendus.
-                      </p>
+                      <p className="client-page-subtitle">Consultez vos convocations et répondez aux invitations.</p>
                     </div>
-                    <button type="button" className="client-btn-primary" onClick={() => {
-                      setNewMeetingData({ projetId: '', titre: '', description: '', dateDebut: '', dateFin: '', type: 'EN_LIGNE', lienVisio: '', lieuNom: '', lieuAdresse: '', lieuVille: '', lieuComplement: '', lieuLatitude: null, lieuLongitude: null, rappelMinutes: 60 });
-                      setIsMeetingModalOpen(true);
-                    }} disabled={projects.length === 0}>
-                      <Icon name="plus" size={15} />
-                      <span>Proposer une réunion</span>
-                    </button>
                   </div>
 
                   {/* Onglets : À venir / Passées */}
@@ -1555,7 +1475,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                 <>
                   <div className="client-welcome-hero">
                     <div>
-                      <h2>Bienvenue, {clientFullName} 👋</h2>
+                      <h2>Bienvenue, {clientFullName}</h2>
                       <p>
                         Suivez en temps réel vos projets, validez les étapes qui vous sont soumises
                         et collaborez en toute sécurité avec votre équipe CBE dédiée.
@@ -1680,13 +1600,13 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               TAB: PARAMÈTRES
               ==================================================== */}
               {(activeTab === 'profil' || activeTab === 'settings') && (
-                <section className="client-profile-page" aria-labelledby="client-profile-title">
+                <section className="client-profile-page client-profile-page--client" aria-labelledby="client-profile-title">
                   <header className="client-profile-heading">
                     <div><div className="client-category-tag">COMPTE</div><h1 className="client-page-title" id="client-profile-title">Mon profil</h1><p>Gérez vos informations, votre sécurité et vos préférences.</p></div>
                   </header>
                   {profileLoadError && <div className="client-profile-load-error" role="alert"><span>{profileLoadError}</span><Button type="button" variant="secondary" size="sm" onClick={loadClientProfile}>Réessayer</Button></div>}
                   {profileLoading ? <div className="client-profile-loading" role="status"><Skeleton count={4} card/><span>Chargement du profil…</span></div> : (
-                    <div className="client-profile-layout">
+                    <div className="client-profile-layout client-profile-layout--client">
                       <aside className="client-profile-aside">
                         <section className="client-profile-identity client-profile-panel">
                           <div className="client-profile-avatar" aria-hidden="true">{profileInitials || 'C'}</div>
@@ -1749,7 +1669,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                           <div className="client-profile-form-footer"><Button type="submit" disabled={!passwordValid || savingPassword} loading={savingPassword}>{savingPassword ? 'Mise à jour…' : 'Mettre à jour le mot de passe'}</Button></div>
                         </form>
 
-                        <form className="client-profile-panel client-profile-form" onSubmit={handleSaveNotificationPreferences}>
+                        <form className="client-profile-panel client-profile-form client-profile-notification-form" onSubmit={handleSaveNotificationPreferences}>
                           <div className="client-profile-section-heading"><div><h2>Préférences de notification</h2><p>Choisissez les événements pour lesquels vous souhaitez être informé.</p></div></div>
                           <div className="client-profile-preferences">{NOTIFICATION_PREFERENCE_ITEMS.map(([key, label]) => <label className="client-profile-preference" key={key}><input type="checkbox" checked={Boolean(notificationPreferences[key])} onChange={(event) => setNotificationPreferences((previous) => ({ ...previous, [key]: event.target.checked }))}/><span>{label}</span></label>)}</div>
                           <div className="client-profile-form-footer"><Button type="submit" disabled={!notificationPreferencesChanged || savingPreferences} loading={savingPreferences}>{savingPreferences ? 'Enregistrement…' : 'Enregistrer les préférences'}</Button></div>
@@ -1764,18 +1684,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
         </main>
       </div>
 
-      {/* ── Modal: Planifier une réunion ─────────────────────── */}
-      {isMeetingModalOpen && <MeetingForm
-        mode="client"
-        project={projects.find((item) => String(item.id) === String(newMeetingData.projetId)) || null}
-        projects={projects}
-        data={newMeetingData}
-        onChange={setNewMeetingData}
-        onProjectChange={(projetId) => setNewMeetingData((current) => ({ ...current, projetId }))}
-        onSubmit={handleCreateMeeting}
-        onCancel={() => setIsMeetingModalOpen(false)}
-        loading={submittingMeeting}
-      />}
       <Toast message={toast?.message} type={toast?.type} onClose={dismissToast}/>
     </div>
   );

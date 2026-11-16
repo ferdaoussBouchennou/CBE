@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import NewProjectModal from '../projects/NewProjectModal';
 import {Button,Badge,FormField,Select,EmptyState,Skeleton} from '../../components/ui';
 import './DemandesPage.css';
 
@@ -102,140 +103,6 @@ function RefusModal({ demandeId, onClose, onSuccess }) {
   );
 }
 
-/* ── Modale Conversion en projet ───────────────────────────────── */
-function ConversionModal({ demande, managers, managersLoaded, partenaires, onClose, onSuccess }) {
-  const [form, setForm] = useState({
-    titre: demande?.titre || '',
-    managerId: '',
-    partenaireIds: [],
-    dateDebut: localDateInputValue(),
-    dateEcheance: demande?.echeanceSouhaitee || '',
-    description: demande?.description || '',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-
-  const handleChange = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
-
-  const dateError = form.dateEcheance && form.dateDebut && form.dateEcheance < form.dateDebut;
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.titre.trim()) return setError('Le nom du projet est obligatoire.');
-    if (!form.managerId) return setError('Un manager responsable est obligatoire.');
-    if (dateError) return setError("L'échéance doit être supérieure ou égale à la date de début.");
-    setError('');
-    setSubmitting(true);
-    try {
-      const payload = {
-        titre: form.titre.trim(),
-        managerId: Number(form.managerId),
-        partenaireIds: form.partenaireIds.map(Number),
-        dateDebut: form.dateDebut,
-        dateEcheance: form.dateEcheance || null,
-        description: form.description.trim() || null,
-      };
-      const res = await api.post(`/demandes/${demande.id}/convertir`, payload);
-      onSuccess(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Impossible de convertir la demande.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="dem-modal-overlay" onClick={onClose}>
-      <div className="dem-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="dem-modal-header">
-          <h2>Convertir en projet</h2>
-          <button type="button" className="dem-modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <form className="dem-modal-form" onSubmit={handleSubmit}>
-          {error && <div className="dem-modal-error">{error}</div>}
-
-          <label>
-            <span className="dem-label-title">Nom du projet <span className="req">*</span></span>
-            <input name="titre" value={form.titre} onChange={handleChange} placeholder="Ex : Refonte du portail client" />
-          </label>
-
-          <label>
-            <span className="dem-label-title">Partenaires (optionnel)</span>
-            <Select
-              value=""
-              disabled={partenaires.length === 0}
-              onChange={(event) => {
-                const id = event.target.value;
-                if (id) setForm((previous) => ({
-                  ...previous,
-                  partenaireIds: [...previous.partenaireIds, id],
-                }));
-              }}
-            >
-              <option value="">Ajouter un partenaire</option>
-              {partenaires.filter((partner) => !form.partenaireIds.includes(String(partner.id))).map((partner) => (
-                <option key={partner.id} value={partner.id}>
-                  {`${partner.prenom || ''} ${partner.nom || ''}`.trim()} — {partner.email}
-                </option>
-              ))}
-            </Select>
-            {partenaires.length === 0
-              ? <span className="dem-modal-help">Aucun partenaire disponible</span>
-              : <div className="dem-partner-chips">
-                  {form.partenaireIds.map((id) => {
-                    const partner = partenaires.find((item) => String(item.id) === String(id));
-                    if (!partner) return null;
-                    const name = `${partner.prenom || ''} ${partner.nom || ''}`.trim();
-                    return <span className="dem-partner-chip" key={id} title={`${name} — ${partner.email}`}>
-                      <span className="dem-partner-chip-text"><strong>{name}</strong><span>{partner.email}</span></span>
-                      <button type="button" aria-label={`Retirer ${name}`} onClick={() => setForm((previous) => ({ ...previous, partenaireIds: previous.partenaireIds.filter((value) => String(value) !== String(id)) }))}>×</button>
-                    </span>;
-                  })}
-                </div>}
-          </label>
-
-          <label>
-            <span className="dem-label-title">Manager responsable <span className="req">*</span></span>
-            <Select name="managerId" value={form.managerId} onChange={handleChange} required disabled={!managersLoaded || managers.length === 0}>
-              <option value="" disabled>Sélectionner un manager</option>
-              {managers.map((m) => (
-                <option key={m.id} value={m.id}>{m.nom}{m.email ? ` — ${m.email}` : ''}</option>
-              ))}
-            </Select>
-            {managersLoaded && managers.length === 0 && <span className="dem-modal-help">Aucun manager disponible</span>}
-          </label>
-
-          <div className="dem-modal-row">
-            <label>
-              Date de début
-              <input type="date" name="dateDebut" value={form.dateDebut} onChange={handleChange} required />
-            </label>
-            <label>
-              Échéance
-              <input type="date" name="dateEcheance" value={form.dateEcheance} min={form.dateDebut} onChange={handleChange} />
-            </label>
-          </div>
-
-          <label>
-            Description
-            <textarea name="description" value={form.description} onChange={handleChange} rows={3} placeholder="Contexte et périmètre du projet…" />
-          </label>
-
-          <div className="dem-modal-footer">
-            <button type="button" className="dem-btn-secondary" onClick={onClose} disabled={submitting}>
-              Annuler
-            </button>
-            <button type="submit" className="dem-btn-confirm" disabled={submitting || !managersLoaded || managers.length === 0 || dateError}>
-              {submitting ? 'Conversion…' : 'Créer le projet'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 /* ── Page principale ──────────────────────────────────────────── */
 export default function DemandesPage({ user, onPlanifierReunion }) {
   const isManager = (user?.profil || '').toUpperCase() === 'MANAGER';
@@ -245,9 +112,9 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
   const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState('toutes');
   const [updatingId, setUpdatingId] = useState(null);
-  const [managers, setManagers] = useState([]);
+  const [clients, setClients] = useState([]);
   const [partenaires, setPartenaires] = useState([]);
-  const [managersLoaded, setManagersLoaded] = useState(false);
+  const [managers, setManagers] = useState([]);
   const [projects, setProjects] = useState([]);
   const [typeFilter, setTypeFilter] = useState(isManager ? 'EVOLUTION' : 'NOUVEAU_PROJET');
   const [selectedProjectId, setSelectedProjectId] = useState('');
@@ -259,7 +126,17 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
 
   // Modals
   const [refusModal, setRefusModal] = useState(null);     // { id }
-  const [conversionModal, setConversionModal] = useState(null); // { demande }
+  const [conversionDemande, setConversionDemande] = useState(null);
+  const conversionInitialData = useMemo(() => conversionDemande ? ({
+    nom: conversionDemande.titre,
+    description: conversionDemande.description,
+    dateDebut: localDateInputValue(),
+    dateEcheance: conversionDemande.echeanceSouhaitee || '',
+    clientId: conversionDemande.clientId,
+    clientNom: conversionDemande.clientEntreprise || conversionDemande.clientNom,
+    partnerIds: [],
+    piecesJointes: conversionDemande.piecesJointes || [],
+  }) : null, [conversionDemande]);
 
   const fetchDemandes = useCallback(async () => {
     try {
@@ -280,16 +157,15 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
   }, [fetchDemandes]);
 
   useEffect(() => {
-    api.get('/projects/managers')
-      .then((res) => setManagers(Array.isArray(res.data) ? res.data : []))
-      .catch(() => setManagers([]))
-      .finally(() => setManagersLoaded(true));
-  }, []);
-
-  useEffect(() => {
-    api.get('/partners', { params: { actif: true } })
-      .then((res) => setPartenaires(Array.isArray(res.data) ? res.data.filter((partner) => partner.actif) : []))
-      .catch(() => setPartenaires([]));
+    Promise.allSettled([
+      api.get('/clients', { params: { assignable: true } }),
+      api.get('/partners', { params: { assignable: true } }),
+      api.get('/projects/managers'),
+    ]).then(([clientResult, partnerResult, managerResult]) => {
+      if (clientResult.status === 'fulfilled') setClients(Array.isArray(clientResult.value.data) ? clientResult.value.data : []);
+      if (partnerResult.status === 'fulfilled') setPartenaires(Array.isArray(partnerResult.value.data) ? partnerResult.value.data : []);
+      if (managerResult.status === 'fulfilled') setManagers(Array.isArray(managerResult.value.data) ? managerResult.value.data : []);
+    });
   }, []);
 
   // L'API limite déjà les projets à ceux accessibles à l'utilisateur.
@@ -354,7 +230,7 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
 
   const handleConversionSuccess = (updated) => {
     setDemandes((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-    setConversionModal(null);
+    setConversionDemande(null);
   };
 
 
@@ -555,7 +431,7 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
                       type="button"
                       className="dem-btn-convert"
                       disabled={updatingId === d.id}
-                      onClick={() => setConversionModal({ demande: d })}
+                      onClick={() => setConversionDemande(d)}
                     >
                       <Icon name="folder" size={13} />
                       Convertir en projet
@@ -578,14 +454,17 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
         />
       )}
 
-      {conversionModal && (
-        <ConversionModal
-          demande={conversionModal.demande}
-          managers={managers}
-          managersLoaded={managersLoaded}
-          partenaires={partenaires}
-          onClose={() => setConversionModal(null)}
-          onSuccess={handleConversionSuccess}
+      {conversionDemande && (
+        <NewProjectModal
+          isOpen
+          onClose={() => setConversionDemande(null)}
+          onProjectCreated={handleConversionSuccess}
+          clients={clients}
+          partners={partenaires}
+          availableManagers={managers}
+          currentUser={user}
+          conversionDemandId={conversionDemande.id}
+          initialData={conversionInitialData}
         />
       )}
 

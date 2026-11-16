@@ -9,6 +9,8 @@ import com.spring.backend.entity.Utilisateur;
 import com.spring.backend.repository.UtilisateurRepository;
 import com.spring.backend.service.JwtService;
 import com.spring.backend.service.ProjectService;
+import com.spring.backend.service.DemandeService;
+import com.spring.backend.service.DemandeNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +30,7 @@ import java.util.Map;
 public class ProjectController {
 
     private final ProjectService projectService;
+    private final DemandeService demandeService;
     private final UtilisateurRepository utilisateurRepository;
     private final JwtService jwtService;
 
@@ -125,10 +128,18 @@ public class ProjectController {
     ) {
         try {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
+            if (request.getDemandeId() != null) {
+                return ResponseEntity.status(HttpStatus.CREATED)
+                        .body(demandeService.convertir(currentUser, request.getDemandeId(), request));
+            }
             ProjectResponseDto created = projectService.createProject(request, currentUser);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+        } catch (DemandeNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (com.spring.backend.service.DuplicatePartnerAssociationException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
