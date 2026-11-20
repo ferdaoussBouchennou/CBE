@@ -8,9 +8,11 @@ import com.spring.backend.entity.*;
 import com.spring.backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -24,6 +26,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class ProjectService {
+
+    // ── n8n webhook (optionnel : si vide, les notifications sont ignorées) ──
+    @Value("${app.n8n.webhook-url:}")
+    private String n8nWebhookUrl;
 
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
@@ -248,6 +254,42 @@ public class ProjectService {
         log.info("Projet créé avec succès: ID={}, Code={}", saved.getId(), saved.getCode());
         journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_CREE", "PROJET",
                 saved.getId(), saved.getNom());
+
+        // ── Notification n8n : email de bienvenue au client & partenaires ──
+        try {
+            List<Map<String, String>> managersInfo = saved.getManagers().stream()
+                    .map(m -> Map.of(
+                            "email",  m.getEmail(),
+                            "prenom", m.getPrenom() != null ? m.getPrenom() : "",
+                            "nom",    m.getNom() != null ? m.getNom() : ""
+                    ))
+                    .collect(Collectors.toList());
+
+            List<Map<String, String>> partnersInfo = saved.getVolets().stream()
+                    .filter(v -> "PARTENAIRE".equalsIgnoreCase(v.getType()) && v.getPartenaire() != null)
+                    .map(v -> Map.of(
+                            "email",  v.getPartenaire().getEmail(),
+                            "prenom", v.getPartenaire().getPrenom() != null ? v.getPartenaire().getPrenom() : "",
+                            "nom",    v.getPartenaire().getNom() != null ? v.getPartenaire().getNom() : ""
+                    ))
+                    .collect(Collectors.toList());
+
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("projetId",     saved.getId());
+            payload.put("projetNom",    saved.getNom());
+            payload.put("projetCode",   saved.getCode() != null ? saved.getCode() : "");
+            payload.put("clientEmail",  saved.getClient().getEmail());
+            payload.put("clientPrenom", saved.getClient().getPrenom() != null ? saved.getClient().getPrenom() : "");
+            payload.put("clientNom",    saved.getClient().getNom() != null ? saved.getClient().getNom() : "");
+            payload.put("frontendUrl",  "http://localhost:5173");
+            payload.put("managers",     managersInfo);
+            payload.put("partners",     partnersInfo);
+
+            notifyN8n("project-created", payload);
+        } catch (Exception ex) {
+            log.warn("[n8n] Notification project-created ignorée : {}", ex.getMessage());
+        }
+        // ─────────────────────────────────────────────────────────────────────
 
         return mapToDto(saved, currentUser);
     }
@@ -679,6 +721,40 @@ public class ProjectService {
                 statutApres, null);
         journalAuditService.logUserAction(currentUser, projet.getId(), volet.getId(), eventType, "ECHANGE_SUJET",
                 saved.getId(), saved.getNom() + " → " + statutApres);
+
+        // ── Notification n8n : étape workflow validée ─────────────────────────
+        if ("VALIDEE".equals(statutApres)) {
+            try {
+                List<String> managersEmails = projet.getManagers().stream()
+                        .map(Utilisateur::getEmail)
+                        .collect(Collectors.toList());
+
+                String partenaireEmail = (volet.getPartenaire() != null && volet.getPartenaire().getEmail() != null)
+                        ? volet.getPartenaire().getEmail() : "";
+                String clientEmail = projet.getClient() != null ? projet.getClient().getEmail() : "";
+                String destinataireEmail = "PARTENAIRE".equalsIgnoreCase(volet.getType())
+                        ? partenaireEmail : clientEmail;
+
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("etapeId",           saved.getId());
+                payload.put("etapeNom",          saved.getNom() != null ? saved.getNom() : "");
+                payload.put("projetId",          projet.getId());
+                payload.put("projetNom",         projet.getNom() != null ? projet.getNom() : "");
+                payload.put("voletType",         volet.getType() != null ? volet.getType() : "");
+                payload.put("validePar",         (currentUser.getPrenom() + " " + currentUser.getNom()).trim());
+                payload.put("clientEmail",       clientEmail);
+                payload.put("partenaireEmail",   partenaireEmail);
+                payload.put("destinataireEmail", destinataireEmail);
+                payload.put("managersEmails",    managersEmails);
+                payload.put("frontendUrl",       "http://localhost:5173");
+
+                notifyN8n("workflow-step-validated", payload);
+            } catch (Exception ex) {
+                log.warn("[n8n] Notification workflow-step-validated ignorée : {}", ex.getMessage());
+            }
+        }
+        // ─────────────────────────────────────────────────────────────────────
+
         return mapStepToDto(saved, echangeEvenementRepository.findBySujetIdOrderByCreatedAtAsc(saved.getId()));
     }
 
@@ -1583,5 +1659,43 @@ public class ProjectService {
 
     private boolean isAssignedManager(Projet projet, Long managerId) {
         return projet.hasManager(managerId);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // INTÉGRATION N8N — Notification webhook
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Envoie un événement JSON à n8n via un webhook HTTP POST.
+     * Si l'URL n8n est vide ou si n8n est hors ligne, l'erreur est simplement
+     * loguée en WARN — la transaction principale n'est JAMAIS annulée.
+     *
+     * @param event   nom de l'événement (ex: "project-created")
+     * @param payload données à envoyer en JSON
+     */
+    private void notifyN8n(String event, Object payload) {
+        if (n8nWebhookUrl == null || n8nWebhookUrl.isBlank()) {
+            log.debug("[n8n] URL non configurée — notification '{}' ignorée.", event);
+            return;
+        }
+        try {
+            String baseUrl = n8nWebhookUrl.replaceAll("/$", "");
+            String url = baseUrl + "/" + event;
+            try {
+                new RestTemplate().postForObject(url, payload, String.class);
+                log.info("[n8n] Notification '{}' envoyée avec succès sur {}", event, url);
+            } catch (Exception e) {
+                // Si le workflow n'est pas encore publié, n8n écoute sur /webhook-test/
+                if (baseUrl.endsWith("/webhook")) {
+                    String testUrl = baseUrl.replaceFirst("/webhook$", "/webhook-test") + "/" + event;
+                    new RestTemplate().postForObject(testUrl, payload, String.class);
+                    log.info("[n8n] Notification '{}' envoyée sur l'URL de test {}", event, testUrl);
+                } else {
+                    throw e;
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("[n8n] Échec notification '{}' (n8n hors ligne ou non en écoute) : {}", event, ex.getMessage());
+        }
     }
 }

@@ -106,7 +106,22 @@ public class OverviewService {
             row.put("projects",((Long)row.get("projects"))+1);
         });
         List<Map<String,Object>> overdueTaskDetails=allTasks.stream().filter(t->t.getDateEcheance()!=null&&t.getDateEcheance().isBefore(today)&&!Set.of("TERMINEE","ANNULEE").contains(t.getStatut()==null?"":t.getStatut().toUpperCase(Locale.ROOT)))
-                .map(t->Map.<String,Object>of("id",t.getId(),"title",t.getTitre(),"projectId",t.getProjet().getId(),"project",t.getProjet().getNom(),"voletId",t.getVolet().getId(),"volet",t.getVolet().getType().equalsIgnoreCase("CLIENT")?"Volet client":"Volet partenaire","owner",t.getResponsable()==null?"—":(t.getResponsable().getPrenom()+" "+t.getResponsable().getNom()).trim(),"due",t.getDateEcheance().toString(),"daysLate",java.time.temporal.ChronoUnit.DAYS.between(t.getDateEcheance(),today))).toList();
+                .map(t->{
+                    Map<String,Object> m = new LinkedHashMap<>();
+                    m.put("id", t.getId());
+                    m.put("title", t.getTitre());
+                    m.put("projectId", t.getProjet().getId());
+                    m.put("project", t.getProjet().getNom());
+                    m.put("voletId", t.getVolet().getId());
+                    m.put("volet", t.getVolet().getType().equalsIgnoreCase("CLIENT")?"Volet client":"Volet partenaire");
+                    m.put("owner", t.getResponsable()==null?"—":(t.getResponsable().getPrenom()+" "+t.getResponsable().getNom()).trim());
+                    m.put("ownerEmail", t.getResponsable()==null?"":t.getResponsable().getEmail());
+                    List<Utilisateur> pManagers = getDistinctManagers(t.getProjet());
+                    m.put("managerEmail", pManagers.isEmpty()?"":pManagers.get(0).getEmail());
+                    m.put("due", t.getDateEcheance().toString());
+                    m.put("daysLate", java.time.temporal.ChronoUnit.DAYS.between(t.getDateEcheance(),today));
+                    return m;
+                }).toList();
         List<Map<String,Object>> openTaskDetails=openTasks.stream()
                 .map(t -> Map.<String,Object>of("id",t.getId(),"title",t.getTitre(),"status",t.getStatut(),"projectId",t.getProjet().getId(),"project",t.getProjet().getNom(),"volet",t.getVolet().getType().equalsIgnoreCase("CLIENT")?"Volet client":"Volet partenaire","owner",t.getResponsable()==null?"—":(t.getResponsable().getPrenom()+" "+t.getResponsable().getNom()).trim(),"due",t.getDateEcheance()==null?"":t.getDateEcheance().toString()))
                 .toList();
