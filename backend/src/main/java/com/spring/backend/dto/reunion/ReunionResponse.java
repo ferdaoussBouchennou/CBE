@@ -43,6 +43,7 @@ public class ReunionResponse {
     private String motifAnnulation;
     private Long auteurId;
     private String auteurNom;
+    private String auteurEmail;
     private List<ParticipantDto> participants;
     private LocalDateTime createdAt;
 }

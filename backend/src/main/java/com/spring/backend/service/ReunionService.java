@@ -1224,6 +1224,7 @@ public class ReunionService {
                 .motifAnnulation(reunion.getMotifAnnulation())
                 .auteurId(reunion.getAuteur() != null ? reunion.getAuteur().getId() : null)
                 .auteurNom(reunion.getAuteur() != null ? (reunion.getAuteur().getPrenom() + " " + reunion.getAuteur().getNom()) : null)
+                .auteurEmail(reunion.getAuteur() != null ? reunion.getAuteur().getEmail() : null)
                 .participants(participantDtos)
                 .createdAt(reunion.getCreatedAt())
                 .build();
