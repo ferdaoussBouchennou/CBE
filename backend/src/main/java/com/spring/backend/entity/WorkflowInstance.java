@@ -18,7 +18,8 @@ public class WorkflowInstance {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "volet_id", nullable = false, columnDefinition = "BIGINT UNSIGNED")
+    @JoinColumn(name = "volet_id", nullable = false, columnDefinition = "BIGINT UNSIGNED",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Volet volet;
 
     @Column(name = "modele_id")
@@ -36,7 +37,7 @@ public class WorkflowInstance {
     private Long activeVoletId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by", columnDefinition = "BIGINT UNSIGNED")
+    @JoinColumn(name = "created_by", foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     private Utilisateur createdBy;
 
     @CreationTimestamp

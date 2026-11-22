@@ -12,8 +12,8 @@ import com.spring.backend.service.ProjectService;
 import com.spring.backend.service.DemandeService;
 import com.spring.backend.service.DemandeNotFoundException;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,7 +25,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/projects")
-@RequiredArgsConstructor
 @Slf4j
 public class ProjectController {
 
@@ -33,6 +32,20 @@ public class ProjectController {
     private final DemandeService demandeService;
     private final UtilisateurRepository utilisateurRepository;
     private final JwtService jwtService;
+
+    @Autowired
+    public ProjectController(ProjectService projectService, DemandeService demandeService,
+                             UtilisateurRepository utilisateurRepository, JwtService jwtService) {
+        this.projectService = projectService;
+        this.demandeService = demandeService;
+        this.utilisateurRepository = utilisateurRepository;
+        this.jwtService = jwtService;
+    }
+
+    /** Backward-compatible constructor used by standalone controller tests. */
+    public ProjectController(ProjectService projectService, UtilisateurRepository utilisateurRepository, JwtService jwtService) {
+        this(projectService, null, utilisateurRepository, jwtService);
+    }
 
     /**
      * 1. GET /api/projects
@@ -130,7 +143,7 @@ public class ProjectController {
             Utilisateur currentUser = resolveUser(principalUser, authHeader);
             if (request.getDemandeId() != null) {
                 return ResponseEntity.status(HttpStatus.CREATED)
-                        .body(demandeService.convertir(currentUser, request.getDemandeId(), request));
+                        .body(demandeService.convertirAvecProjet(currentUser, request.getDemandeId(), request));
             }
             ProjectResponseDto created = projectService.createProject(request, currentUser);
             return ResponseEntity.status(HttpStatus.CREATED).body(created);
