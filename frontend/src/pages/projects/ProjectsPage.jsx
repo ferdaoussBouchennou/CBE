@@ -8,6 +8,13 @@ import ProjectWorkflowModal from './ProjectWorkflowModal';
 import ProjectDetailPage from './ProjectDetailPage';
 import './projects.css';
 
+const fmtDate = (d) => {
+  if (!d) return null;
+  const dt = new Date(d);
+  if (isNaN(dt)) return d;
+  return dt.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+};
+
 function uniqueManagerNames(project) {
   const names = Array.isArray(project?.managers) ? project.managers : [];
   const ids = Array.isArray(project?.managerIds) ? project.managerIds : [];
@@ -160,6 +167,44 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
     });
   }, [projects, search, statusFilter, clientFilter, managerFilter, partnerFilter]);
 
+  // Status counts for tabs
+  const statusCounts = useMemo(() => {
+    let actif = 0;
+    let pause = 0;
+    let archive = 0;
+    projects.forEach((p) => {
+      const s = (p.statut || '').toUpperCase();
+      if (s === 'EN_PAUSE') pause++;
+      else if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s)) archive++;
+      else actif++;
+    });
+    return {
+      tous: projects.length,
+      actif,
+      pause,
+      archive,
+    };
+  }, [projects]);
+
+  // Fast toggle archive / unarchive project
+  const handleToggleArchiveProject = async (e, p) => {
+    e.stopPropagation();
+    const s = (p.statut || '').toUpperCase();
+    const isArchived = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s);
+    const targetStatus = isArchived ? 'ACTIF' : 'ARCHIVE';
+    const confirmMsg = isArchived
+      ? `Voulez-vous réactiver le projet « ${p.nom} » ? Le projet redeviendra Actif.`
+      : `Voulez-vous archiver le projet « ${p.nom} » ? Le projet passera en lecture seule et sera classé dans l'onglet « Archivés ».`;
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await api.patch(`/projects/${p.id}/status`, { statut: targetStatus });
+      handleProjectUpdated(res.data);
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erreur lors du changement de statut du projet');
+    }
+  };
+
   // Handle new project creation
   const handleProjectCreated = (newProject) => {
     setProjects((prev) => [newProject, ...prev]);
@@ -168,7 +213,6 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
 
   // Handle workflow step decision update
   const handleProjectUpdated = useCallback((updatedProject) => {
-    setSelectedProject(updatedProject);
     setSelectedProjectDetail((prev) =>
       prev && prev.id === updatedProject.id ? updatedProject : prev
     );
@@ -223,6 +267,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
         project={selectedProjectDetail}
         onBack={() => {
           setSelectedProjectDetail(null);
+          setSelectedProject(null);
           fetchProjects();
         }}
         onProjectUpdated={handleProjectUpdated}
@@ -260,6 +305,62 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
           </button>
         </div>
 
+        {/* ── Status Navigation Tabs (Tous, Actifs, En pause, Archivés) ── */}
+        <div className="projects-status-tabs">
+          <button
+            type="button"
+            className={`prj-tab ${statusFilter === 'Tous' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('Tous')}
+          >
+            <Icon name="grid" size={15} />
+            <span>Tous les projets</span>
+            <span className="prj-tab-badge">{statusCounts.tous}</span>
+          </button>
+          <button
+            type="button"
+            className={`prj-tab prj-tab--actif ${statusFilter === 'Actif' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('Actif')}
+          >
+            <span className="prj-tab-dot dot-actif" />
+            <span>Actifs</span>
+            <span className="prj-tab-badge">{statusCounts.actif}</span>
+          </button>
+          <button
+            type="button"
+            className={`prj-tab prj-tab--pause ${statusFilter === 'En pause' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('En pause')}
+          >
+            <span className="prj-tab-dot dot-pause" />
+            <span>En pause</span>
+            <span className="prj-tab-badge">{statusCounts.pause}</span>
+          </button>
+          <button
+            type="button"
+            className={`prj-tab prj-tab--archive ${statusFilter === 'Archivé' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('Archivé')}
+          >
+            <Icon name="archive" size={15} />
+            <span>Archivés</span>
+            <span className="prj-tab-badge">{statusCounts.archive}</span>
+          </button>
+        </div>
+
+        {/* ── Archive Notice Banner when Archived Tab is Active ── */}
+        {statusFilter === 'Archivé' && (
+          <div className="projects-archive-banner">
+            <div className="projects-archive-banner-icon">
+              <Icon name="archive" size={24} />
+            </div>
+            <div className="projects-archive-banner-body">
+              <h3>Dossiers & Projets Archivés ({statusCounts.archive})</h3>
+              <p>
+                Vous consultez l'espace d'archivage. Les projets clôturés sont conservés ici en lecture seule pour consultation et audit historique.
+                Vous pouvez réactiver un projet à tout moment en cliquant sur « Réactiver ».
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Toolbar */}
         <div className="projects-toolbar">
           <div className="projects-search-box">
@@ -268,7 +369,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
             </span>
             <input
               type="text"
-              placeholder="Rechercher..."
+              placeholder="Rechercher par nom, code, client, manager..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -298,7 +399,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
                 onClick={() => setShowFilterMenu(!showFilterMenu)}
               >
                 <Icon name="filter" size={15} />
-                <span>Filtres</span>
+                <span>Statut : {statusFilter}</span>
               </button>
 
               {showFilterMenu && (
@@ -353,119 +454,248 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
           </div>
         </div>
 
-        {/* Projects Cards Grid */}
+        {/* Projects View : Cards Grid OR List Table */}
         {filteredProjects.length > 0 ? (
-          <div className="projects-grid">
-            {filteredProjects.map((p) => {
-              const initial = p.nom?.[0]?.toUpperCase() || 'P';
-              const managers = uniqueManagerNames(p);
-              return (
-                <div
-                  key={p.id}
-                  className="prj-card"
-                  onClick={() => { setSelectedProject(null); setSelectedProjectDetail(p); }}
-                  style={{ cursor: 'pointer' }}
-                >
-                  {/* Card Header */}
-                  <div className="prj-card-header">
-                    <div className="prj-card-title-group">
-                      <div className="prj-card-avatar">{initial}</div>
-                      <div className="prj-card-titles">
-                        <span className="prj-card-code">{p.code}</span>
-                        <h3 className="prj-card-title">{p.nom}</h3>
-                        <div className="prj-card-client">
-                          <Icon name="building" size={13} />
-                          <span>{p.clientNom || 'Client'}</span>
+          viewMode === 'list' ? (
+            <div className="projects-list-wrap">
+              <table className="projects-list-table">
+                <thead>
+                  <tr>
+                    <th>Projet</th>
+                    <th>Client</th>
+                    <th>Managers</th>
+                    <th>Partenaires</th>
+                    <th>Statut</th>
+                    <th>Avancement</th>
+                    <th>Échéance</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProjects.map((p) => {
+                    const initial = p.nom?.[0]?.toUpperCase() || 'P';
+                    const managers = uniqueManagerNames(p);
+                    const isArchived = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes((p.statut || '').toUpperCase());
+                    return (
+                      <tr
+                        key={p.id}
+                        className="projects-list-row"
+                        onClick={() => { setSelectedProject(null); setSelectedProjectDetail(p); }}
+                      >
+                        <td>
+                          <div className="prj-table-identity">
+                            <div className="prj-card-avatar" style={{ width: '36px', height: '36px', fontSize: '13px' }}>{initial}</div>
+                            <div>
+                              <span className="prj-card-code">{p.code}</span>
+                              <strong className="prj-table-name">{p.nom}</strong>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="prj-table-cell-icon">
+                            <Icon name="building" size={13} />
+                            <span>{p.clientNom || 'Client non renseigné'}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span title={managers.join(', ')}>
+                            {managers.length > 0 ? managers.slice(0, 2).join(', ') : 'Aucun'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="prj-table-partner-count">{(p.partenaires || []).length}</span>
+                        </td>
+                        <td>
+                          <span className={`prj-status-pill ${getStatusClass(p.statut)}`}>
+                            <span className="prj-status-dot" />
+                            <span>{getStatusLabel(p.statut)}</span>
+                          </span>
+                        </td>
+                        <td style={{ minWidth: '130px' }}>
+                          <div className="prj-table-progress">
+                            <div className="prj-table-progress-bar">
+                              <div
+                                className="prj-table-progress-fill"
+                                style={{ width: `${Math.min(100, Math.max(0, p.avancement || 0))}%` }}
+                              />
+                            </div>
+                            <small>{p.avancement || 0}%</small>
+                          </div>
+                        </td>
+                        <td>
+                          <small className="prj-table-date">{fmtDate(p.dateEcheance) || '—'}</small>
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="prj-table-actions" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className={`prj-card-archive-btn ${isArchived ? 'is-archived' : ''}`}
+                              onClick={(e) => handleToggleArchiveProject(e, p)}
+                              title={isArchived ? 'Réactiver le projet' : 'Archiver le projet'}
+                            >
+                              <Icon name={isArchived ? 'refresh' : 'archive'} size={13} />
+                              <span>{isArchived ? 'Réactiver' : 'Archiver'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="projects-btn-table-view"
+                              onClick={() => { setSelectedProject(null); setSelectedProjectDetail(p); }}
+                            >
+                              Détails →
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="projects-grid">
+              {filteredProjects.map((p) => {
+                const initial = p.nom?.[0]?.toUpperCase() || 'P';
+                const managers = uniqueManagerNames(p);
+                const isArchived = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes((p.statut || '').toUpperCase());
+                return (
+                  <div
+                    key={p.id}
+                    className={`prj-card ${isArchived ? 'prj-card--archived' : ''}`}
+                    onClick={() => { setSelectedProject(null); setSelectedProjectDetail(p); }}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    {/* Card Header */}
+                    <div className="prj-card-header">
+                      <div className="prj-card-title-group">
+                        <div className="prj-card-avatar">{initial}</div>
+                        <div className="prj-card-titles">
+                          <span className="prj-card-code">{p.code}</span>
+                          <h3 className="prj-card-title">{p.nom}</h3>
+                          <div className="prj-card-client">
+                            <Icon name="building" size={13} />
+                            <span>{p.clientNom || 'Client'}</span>
+                          </div>
                         </div>
+                      </div>
+
+                      <div className="prj-card-header-actions" onClick={(e) => e.stopPropagation()}>
+                        <span className={`prj-status-pill ${getStatusClass(p.statut)}`}>
+                          <span className="prj-status-dot" />
+                          <span>{getStatusLabel(p.statut)}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className={`prj-card-archive-btn ${isArchived ? 'is-archived' : ''}`}
+                          onClick={(e) => handleToggleArchiveProject(e, p)}
+                          title={isArchived ? 'Réactiver le projet' : 'Archiver le projet'}
+                        >
+                          <Icon name={isArchived ? 'refresh' : 'archive'} size={13} />
+                          <span>{isArchived ? 'Réactiver' : 'Archiver'}</span>
+                        </button>
                       </div>
                     </div>
 
-                    <span className={`prj-status-pill ${getStatusClass(p.statut)}`}>
-                      <span className="prj-status-dot" />
-                      <span>{getStatusLabel(p.statut)}</span>
-                    </span>
-                  </div>
+                    {/* Card Metadata */}
+                    <div className="prj-card-meta-grid">
+                      <div className="prj-meta-item">
+                        <span className="prj-meta-label">Managers</span>
+                        <span className="prj-meta-value" title={managers.join(', ')}>
+                          {managers.length > 0
+                            ? `${managers.slice(0, 2).join(', ')}${managers.length > 2 ? ` +${managers.length - 2}` : ''}`
+                            : 'Aucun manager'}
+                        </span>
+                      </div>
+                      <div className="prj-meta-item">
+                        <span className="prj-meta-label">Partenaires</span>
+                        <span className="prj-meta-value">{(p.partenaires || []).length}</span>
+                      </div>
+                      <div className="prj-meta-item">
+                        <span className="prj-meta-label">Échéance</span>
+                        <span className="prj-meta-value">{p.dateEcheance || 'Non définie'}</span>
+                      </div>
+                    </div>
 
-                  {/* Card Metadata */}
-                  <div className="prj-card-meta-grid">
-                    <div className="prj-meta-item">
-                      <span className="prj-meta-label">Managers</span>
-                      <span className="prj-meta-value" title={managers.join(', ')}>
-                        {managers.length > 0
-                          ? `${managers.slice(0, 2).join(', ')}${managers.length > 2 ? ` +${managers.length - 2}` : ''}`
-                          : 'Aucun manager'}
+                    {/* Avancement global */}
+                    <div className="prj-card-progress-section">
+                      <div className="prj-progress-header">
+                        <span className="prj-progress-label">Étapes validées</span>
+                        <span className="prj-progress-percent">{p.avancement || 0}%</span>
+                      </div>
+                      <div className="prj-progress-bar-track">
+                        <div
+                          className="prj-progress-bar-fill"
+                          style={{ width: `${Math.min(100, Math.max(0, p.avancement || 0))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Card Footer */}
+                    <div className="prj-card-footer">
+                      <div className="prj-card-stats">
+                        <span className="prj-stat-item">
+                          <Icon name="check" size={13} />
+                          <span>{p.tachesCount || 0} tâches</span>
+                        </span>
+                        <span className="prj-stat-item">
+                          <Icon name="message" size={13} />
+                          <span>{p.messagesCount || 0} messages</span>
+                        </span>
+                      </div>
+
+                      <span className="prj-card-arrow">
+                        <Icon name="arrow" size={15} />
                       </span>
                     </div>
-                    <div className="prj-meta-item">
-                      <span className="prj-meta-label">Partenaires</span>
-                      <span className="prj-meta-value">{(p.partenaires || []).length}</span>
-                    </div>
-                    <div className="prj-meta-item">
-                      <span className="prj-meta-label">Échéance</span>
-                      <span className="prj-meta-value">{p.dateEcheance || '04 juin 2027'}</span>
-                    </div>
                   </div>
-
-                  {/* Avancement global */}
-                  <div className="prj-card-progress-section">
-                    <div className="prj-progress-header">
-                      <span className="prj-progress-label">Étapes validées</span>
-                      <span className="prj-progress-percent">{p.avancement || 0}%</span>
-                    </div>
-                    <div className="prj-progress-bar-track">
-                      <div
-                        className="prj-progress-bar-fill"
-                        style={{ width: `${Math.min(100, Math.max(0, p.avancement || 0))}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Card Footer */}
-                  <div className="prj-card-footer">
-                    <div className="prj-card-stats">
-                      <span className="prj-stat-item">
-                        <Icon name="check" size={13} />
-                        <span>{p.tachesCount || 0} tâches</span>
-                      </span>
-                      <span className="prj-stat-item">
-                        <Icon name="message" size={13} />
-                        <span>{p.messagesCount || 0} messages</span>
-                      </span>
-                    </div>
-
-                    <span className="prj-card-arrow">
-                      <Icon name="arrow" size={15} />
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="projects-empty-state">
-            <div className="projects-empty-icon">
-              <Icon name="folder" size={28} />
+                );
+              })}
             </div>
-            <h3>{loading ? 'Chargement des projets...' : 'Aucun projet trouvé'}</h3>
-            <p>
-              {loading
-                ? 'Connexion au serveur CBE...'
-                : (search
-                  ? `Aucun projet ne correspond à votre recherche « ${search} ».`
-                  : 'Commencez par créer votre premier espace projet avec ses intervenants et ses workflows.')}
-            </p>
-            {!loading && (
+          )
+        ) : (
+          statusFilter === 'Archivé' ? (
+            <div className="projects-empty-state projects-empty-archive">
+              <div className="projects-empty-icon archive-icon">
+                <Icon name="archive" size={32} />
+              </div>
+              <h3>Aucun projet archivé</h3>
+              <p>
+                Tous vos projets sont actuellement actifs ou en pause. Lorsqu'un projet est clôturé ou terminé, vous pouvez le classer ici en cliquant sur le bouton « Archiver » de sa fiche ou depuis les détails du projet.
+              </p>
               <button
                 type="button"
-                className="projects-btn-new"
-                style={{ margin: '0 auto' }}
-                onClick={() => setIsModalOpen(true)}
+                className="projects-btn-secondary"
+                style={{ margin: '14px auto 0' }}
+                onClick={() => setStatusFilter('Tous')}
               >
-                <Icon name="plus" size={16} />
-                <span>Créer un projet</span>
+                Voir tous les projets actifs
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="projects-empty-state">
+              <div className="projects-empty-icon">
+                <Icon name="folder" size={28} />
+              </div>
+              <h3>{loading ? 'Chargement des projets...' : 'Aucun projet trouvé'}</h3>
+              <p>
+                {loading
+                  ? 'Connexion au serveur CBE...'
+                  : (search
+                    ? `Aucun projet ne correspond à votre recherche « ${search} ».`
+                    : 'Commencez par créer votre premier espace projet avec ses intervenants et ses workflows.')}
+              </p>
+              {!loading && (
+                <button
+                  type="button"
+                  className="projects-btn-new"
+                  style={{ margin: '0 auto' }}
+                  onClick={() => setIsModalOpen(true)}
+                >
+                  <Icon name="plus" size={16} />
+                  <span>Créer un projet</span>
+                </button>
+              )}
+            </div>
+          )
         )}
       </main>
 

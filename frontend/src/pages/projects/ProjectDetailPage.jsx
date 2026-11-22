@@ -1108,9 +1108,54 @@ export default function ProjectDetailPage({
             <p className="prj-detail-subtitle">{isPartenaire ? `Piloté par ${managerName}` : `${clientName} · Piloté par ${managerName}`}</p>
           </div>
         </div>
-
-
       </div>
+
+      {/* ── Status Alert Banner (Archived / Paused) ── */}
+      {isProjectFrozen && (
+        <div className="prj-status-alert-banner prj-status-alert-banner--archive">
+          <div className="prj-status-alert-icon">
+            <Icon name="archive" size={22} />
+          </div>
+          <div className="prj-status-alert-text">
+            <strong>Projet Archivé & Clôturé</strong>
+            <p>Ce dossier est conservé en lecture seule pour consultation et audit historique. Les étapes, tâches et réunions ne sont plus modifiables.</p>
+          </div>
+          {isEntreprise && (
+            <button
+              type="button"
+              className="prj-status-alert-action-btn"
+              disabled={isUpdatingProjectStatus}
+              onClick={() => handleProjectStatusChange('ACTIF')}
+            >
+              <Icon name="refresh" size={14} />
+              <span>Réactiver le projet</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {isProjectPaused && (
+        <div className="prj-status-alert-banner prj-status-alert-banner--pause">
+          <div className="prj-status-alert-icon">
+            <Icon name="clock" size={22} />
+          </div>
+          <div className="prj-status-alert-text">
+            <strong>Projet en Pause</strong>
+            <p>Les validations d'étapes et ajouts de tâches sont temporairement suspendus. Les échanges par message restent actifs.</p>
+          </div>
+          {isEntreprise && (
+            <button
+              type="button"
+              className="prj-status-alert-action-btn"
+              disabled={isUpdatingProjectStatus}
+              onClick={() => handleProjectStatusChange('ACTIF')}
+            >
+              <Icon name="check" size={14} />
+              <span>Reprendre le projet</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {isAdminUser && <details className="prj-assignment-editor">
         <summary>Gérer les managers et partenaires</summary>

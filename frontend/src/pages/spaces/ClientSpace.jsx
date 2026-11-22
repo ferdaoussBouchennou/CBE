@@ -13,7 +13,15 @@ import NetworkBanner from '../../components/ui/NetworkBanner';
 import DocumentFilters from '../../components/ui/DocumentFilters';
 import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
 import { getClientDemandAnalytics, getWorkspaceAnalytics } from '../../utils/dashboardMetrics';
+import '../projects/projects.css';
 import './ClientSpace.css';
+
+const fmtDate = (d) => {
+  if (!d) return null;
+  const dt = new Date(d);
+  if (isNaN(dt)) return d;
+  return dt.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+};
 
 // Helper: map raw reunion from backend to display format
 function mapReunion(r, userId) {
@@ -468,6 +476,25 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     }
   };
 
+  // ── Project status counts ─────────────────────────────────────
+  const statusCounts = useMemo(() => {
+    let actif = 0;
+    let pause = 0;
+    let archive = 0;
+    projects.forEach((p) => {
+      const st = (p.statut || '').toUpperCase();
+      if (st === 'EN_PAUSE') pause++;
+      else if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(st)) archive++;
+      else actif++;
+    });
+    return {
+      tous: projects.length,
+      actif,
+      pause,
+      archive,
+    };
+  }, [projects]);
+
   // ── Filtered projects ───────────────────────────────────────────
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
@@ -777,11 +804,65 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                         Suivez l'avancement de vos projets et validez les étapes qui vous sont soumises.
                       </p>
                     </div>
-                    <button type="button" className="client-btn-primary" onClick={() => openNewProjectRequest('projets')}>
+                                        <button type="button" className="client-btn-primary" onClick={() => openNewProjectRequest('projets')}>
                       <Icon name="plus" size={16} />
                       <span>Demander un projet</span>
                     </button>
                   </div>
+
+                  {/* ── Status Tabs (Tous / Actifs / En pause / Archivés) ── */}
+                  <div className="projects-status-tabs" style={{ marginBottom: '16px' }}>
+                    <button
+                      type="button"
+                      className={`prj-tab ${statusFilter === 'Tous' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('Tous')}
+                    >
+                      <span>Tous</span>
+                      <span className="prj-tab-badge">{statusCounts.tous}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`prj-tab prj-tab--actif ${statusFilter === 'Actif' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('Actif')}
+                    >
+                      <span className="prj-tab-dot dot-actif" />
+                      <span>Actifs</span>
+                      <span className="prj-tab-badge">{statusCounts.actif}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`prj-tab prj-tab--pause ${statusFilter === 'En pause' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('En pause')}
+                    >
+                      <span className="prj-tab-dot dot-pause" />
+                      <span>En pause</span>
+                      <span className="prj-tab-badge">{statusCounts.pause}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`prj-tab prj-tab--archive ${statusFilter === 'Archivé' ? 'active' : ''}`}
+                      onClick={() => setStatusFilter('Archivé')}
+                    >
+                      <Icon name="archive" size={15} />
+                      <span>Archivés</span>
+                      <span className="prj-tab-badge">{statusCounts.archive}</span>
+                    </button>
+                  </div>
+
+                  {/* ── Archive Notice Banner when Archived Tab is Active ── */}
+                  {statusFilter === 'Archivé' && (
+                    <div className="projects-archive-banner" style={{ marginBottom: '16px' }}>
+                      <div className="projects-archive-banner-icon">
+                        <Icon name="archive" size={24} />
+                      </div>
+                      <div className="projects-archive-banner-body">
+                        <h3>Projets Archivés & Clôturés ({statusCounts.archive})</h3>
+                        <p>
+                          Vous consultez vos projets archivés. Les projets clôturés sont conservés ici en lecture seule pour consultation et téléchargement de vos livrables.
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Filter bar */}
                   <div className="client-filter-bar">
@@ -888,7 +969,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
                               </div>
                               <div className="client-prj-meta-col">
                                 <span>Échéance</span>
-                                <span>{p.dateEcheance || '—'}</span>
+                                <span>{fmtDate(p.dateEcheance) || '—'}</span>
                               </div>
                             </div>
 
