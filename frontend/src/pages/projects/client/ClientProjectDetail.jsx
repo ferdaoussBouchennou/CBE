@@ -69,7 +69,7 @@ export default function ClientProjectDetail({
   const effectiveProjectId = initialProject?.id || propProjectId;
   const clientVoletId = useMemo(() =>
     (project?.volets || []).find((volet) => volet.type === 'CLIENT')?.id || null,
-  [project?.volets]);
+    [project?.volets]);
 
   // `onProjectUpdated` est conservé dans une ref pour ne pas casser la stabilité
   // de `fetchProjectDetails` (sinon le parent se re-rend, la callback change et
@@ -239,13 +239,13 @@ export default function ClientProjectDetail({
     try {
       let demandeId = pendingEvolutionUpload?.demandeId;
       if (!demandeId) {
-      const created = await api.post('/demandes', {
-        titre: evolutionForm.titre.trim(),
-        description: evolutionForm.description.trim() || null,
-        type: 'EVOLUTION',
-        projetId: effectiveProjectId,
-      });
-      demandeId = created.data?.id;
+        const created = await api.post('/demandes', {
+          titre: evolutionForm.titre.trim(),
+          description: evolutionForm.description.trim() || null,
+          type: 'EVOLUTION',
+          projetId: effectiveProjectId,
+        });
+        demandeId = created.data?.id;
       }
 
       if (evolutionFile) {
@@ -307,10 +307,10 @@ export default function ClientProjectDetail({
   // Tâche : Commentaire / Message
   const handleAddTaskComment = async (taskId, comment) => {
     const response = await api.post(`/messages/projet/${effectiveProjectId}`, {
-        contenu: `[Tâche] ${comment}`,
-        tacheId: taskId,
-        voletId: clientVoletId,
-      });
+      contenu: `[Tâche] ${comment}`,
+      tacheId: taskId,
+      voletId: clientVoletId,
+    });
     await fetchMessages();
     return response.data;
   };
@@ -422,10 +422,10 @@ export default function ClientProjectDetail({
   };
 
   // Données et calculs
-  const isClosed =
-    project?.statut === 'CLOTURE' ||
-    project?.statut === 'TERMINE' ||
-    project?.statut === 'Clôturé';
+  const normProjectStatut = (project?.statut || '').toUpperCase();
+  const isClosed = ['ARCHIVE', 'CLOTURE', 'TERMINE', 'ARCHIVÉ', 'CLÔTURÉ'].includes(normProjectStatut);
+  const isPaused = normProjectStatut === 'EN_PAUSE';
+  const isProjectLocked = isClosed || isPaused;
 
   // Récupération des étapes et tâches (issues de son espace)
   const clientVolet = (project?.volets || []).find((v) => v.type === 'CLIENT') || (project?.volets || [])[0];
@@ -440,15 +440,12 @@ export default function ClientProjectDetail({
       ? Math.round((validatedStepsCount / allSteps.length) * 100)
       : project?.avancement || 0;
 
-  // Statut cohérent calculé
-  // « Planifié » si aucune étape démarrée, « En cours » dès qu'une étape est lancée, « Clôturé » à la fin
-  const computedStatus = useMemo(() => {
-    if (isClosed) return 'Clôturé';
-    if (validatedStepsCount === 0 && !allSteps.some((s) => s.statut === 'EN_COURS')) {
-      return 'Planifié';
-    }
-    return 'En cours';
-  }, [isClosed, validatedStepsCount, allSteps]);
+  // Statut officiel du projet (parfaitement synchronisé avec l'espace Admin et Partenaire)
+  const projectStatusDisplay = useMemo(() => {
+    if (isPaused) return { label: 'En pause', cls: 'pause' };
+    if (isClosed) return { label: 'Archivé', cls: 'cloture' };
+    return { label: 'Actif', cls: 'encours' };
+  }, [isPaused, isClosed]);
 
   // Seule l'étape active (première étape non clôturée) peut être validée par le
   // client : le compteur du bandeau doit donc refléter cette étape, pas toutes
@@ -458,7 +455,7 @@ export default function ClientProjectDetail({
     (s) => !CLOSED_STEP_STATUTS.includes((s.statut || '').toUpperCase())
   );
   const pendingValidationsCount = (() => {
-    if (currentStepIndex < 0 || isClosed) return 0;
+    if (currentStepIndex < 0 || isProjectLocked) return 0;
     const current = allSteps[currentStepIndex];
     if ((current.statut || '').toUpperCase() !== 'EN_ATTENTE_VALIDATION') return 0;
     const r = (current.roleAutorise || '').toUpperCase();
@@ -510,12 +507,8 @@ export default function ClientProjectDetail({
   const clientName = project.clientNom || project.clientEntreprise || currentUser?.raisonSociale || 'Client CBE';
   const interlocuteurName = project.managerNom || 'Équipe CBE';
 
-  const statusClass =
-    computedStatus === 'Clôturé'
-      ? 'cloture'
-      : computedStatus === 'Planifié'
-        ? 'planifie'
-        : 'encours';
+  const statusClass = projectStatusDisplay.cls;
+  const statusLabel = projectStatusDisplay.label;
 
   return (
     <div className="client-stack">
@@ -526,7 +519,7 @@ export default function ClientProjectDetail({
           <div>
             <div className="client-project-code client-project-code-row">
               <span>{project.code || `PRJ-00${project.id}`}</span>
-              <span className={`client-status-pill ${statusClass}`}>● {computedStatus}</span>
+              <span className={`client-status-pill ${statusClass}`}>● {statusLabel}</span>
             </div>
             <h1 className="client-project-title">{project.nom}</h1>
             <p className="client-project-sub">
@@ -547,6 +540,18 @@ export default function ClientProjectDetail({
           </button>
         </div>
       </div>
+
+      {/* ── Bandeau projet en pause / archivé ── */}
+      {isPaused && (
+        <div className="client-alert warning" style={{ marginBottom: '12px', background: '#fffbeb', border: '1px solid #fde68a', color: '#b45309', padding: '12px 16px', borderRadius: '8px' }}>
+          <span>⏸ <strong>Projet en pause :</strong> Les validations et modifications sont temporairement suspendues par l'équipe. Les échanges par message restent disponibles.</span>
+        </div>
+      )}
+      {isClosed && (
+        <div className="client-alert info" style={{ marginBottom: '12px', background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#334155', padding: '12px 16px', borderRadius: '8px' }}>
+          <span>📁 <strong>Projet archivé :</strong> Ce projet est clôturé et conservé en lecture seule.</span>
+        </div>
+      )}
 
       {/* ── Bandeau succès (demande d'évolution transmise) ── */}
       {evolutionSuccess && (
@@ -726,78 +731,78 @@ export default function ClientProjectDetail({
         </div>
       )}
       {/* ── BLOC COMPACT : DEMANDER UNE ÉVOLUTION ── */}
-          {isEvolutionOpen && (
-            <div className="client-modal-backdrop" onClick={() => setIsEvolutionOpen(false)}>
-              <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
-                <div className="client-modal-header">
-                  <h3 className="client-modal-title">Demander une évolution sur ce projet</h3>
-                  <button
-                    type="button"
-                    className="client-modal-close"
-                    aria-label="Fermer"
-                    onClick={() => setIsEvolutionOpen(false)}
-                  >
-                    ✕
-                  </button>
+      {isEvolutionOpen && (
+        <div className="client-modal-backdrop" onClick={() => setIsEvolutionOpen(false)}>
+          <div className="client-modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="client-modal-header">
+              <h3 className="client-modal-title">Demander une évolution sur ce projet</h3>
+              <button
+                type="button"
+                className="client-modal-close"
+                aria-label="Fermer"
+                onClick={() => setIsEvolutionOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitEvolution}>
+              <div className="client-modal-body">
+                <p className="client-project-sub client-modal-project-line client-modal-project-line-spaced">
+                  Projet concerné : <strong>{project?.nom}</strong>
+                </p>
+
+                {evolutionError && <div className="client-alert error">{evolutionError}</div>}
+
+                <div className="client-form-field">
+                  <label className="client-form-label">Titre *</label>
+                  <input
+                    type="text"
+                    className="client-form-input"
+                    placeholder="Ex : Ajouter une étape de validation juridique"
+                    value={evolutionForm.titre}
+                    onChange={(e) => setEvolutionForm({ ...evolutionForm, titre: e.target.value })}
+                    required
+                  />
                 </div>
 
-                <form onSubmit={handleSubmitEvolution}>
-                  <div className="client-modal-body">
-                    <p className="client-project-sub client-modal-project-line client-modal-project-line-spaced">
-                      Projet concerné : <strong>{project?.nom}</strong>
-                    </p>
+                <div className="client-form-field">
+                  <label className="client-form-label">Description courte (optionnelle)</label>
+                  <textarea
+                    rows={3}
+                    className="client-form-textarea"
+                    placeholder="Précisez brièvement le besoin…"
+                    value={evolutionForm.description}
+                    onChange={(e) => setEvolutionForm({ ...evolutionForm, description: e.target.value })}
+                  />
+                </div>
 
-                    {evolutionError && <div className="client-alert error">{evolutionError}</div>}
-
-                    <div className="client-form-field">
-                      <label className="client-form-label">Titre *</label>
-                      <input
-                        type="text"
-                        className="client-form-input"
-                        placeholder="Ex : Ajouter une étape de validation juridique"
-                        value={evolutionForm.titre}
-                        onChange={(e) => setEvolutionForm({ ...evolutionForm, titre: e.target.value })}
-                        required
-                      />
-                    </div>
-
-                    <div className="client-form-field">
-                      <label className="client-form-label">Description courte (optionnelle)</label>
-                      <textarea
-                        rows={3}
-                        className="client-form-textarea"
-                        placeholder="Précisez brièvement le besoin…"
-                        value={evolutionForm.description}
-                        onChange={(e) => setEvolutionForm({ ...evolutionForm, description: e.target.value })}
-                      />
-                    </div>
-
-                    <div className="client-form-field">
-                      <label className="client-form-label">Fichier (optionnel)</label>
-                      <FileDropzone file={evolutionFile} onChange={setEvolutionFile} />
-                    </div>
-                  </div>
-
-                  <div className="client-modal-footer">
-                    <button
-                      type="button"
-                      className="client-btn-secondary"
-                      onClick={() => setIsEvolutionOpen(false)}
-                    >
-                      Annuler
-                    </button>
-                    <button
-                      type="submit"
-                      className="client-btn-primary"
-                      disabled={submittingEvolution || (pendingEvolutionUpload && !evolutionFile)}
-                    >
-                      {submittingEvolution ? 'Envoi...' : pendingEvolutionUpload ? 'Réessayer le fichier' : 'Envoyer'}
-                    </button>
-                  </div>
-                </form>
+                <div className="client-form-field">
+                  <label className="client-form-label">Fichier (optionnel)</label>
+                  <FileDropzone file={evolutionFile} onChange={setEvolutionFile} />
+                </div>
               </div>
-            </div>
-          )}
+
+              <div className="client-modal-footer">
+                <button
+                  type="button"
+                  className="client-btn-secondary"
+                  onClick={() => setIsEvolutionOpen(false)}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="client-btn-primary"
+                  disabled={submittingEvolution || (pendingEvolutionUpload && !evolutionFile)}
+                >
+                  {submittingEvolution ? 'Envoi...' : pendingEvolutionUpload ? 'Réessayer le fichier' : 'Envoyer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── TOAST (retour d'action) ── */}
       {toast && (
@@ -811,6 +816,6 @@ export default function ClientProjectDetail({
           </button>
         </div>
       )}
-        </div>
-      );
+    </div>
+  );
 }

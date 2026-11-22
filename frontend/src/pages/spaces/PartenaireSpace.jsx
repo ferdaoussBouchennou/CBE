@@ -1,5 +1,5 @@
 // src/pages/spaces/PartenaireSpace.jsx
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import AppShell from '../../components/AppShell';
@@ -14,6 +14,13 @@ import { parseMeetingDate } from '../../utils/meetings';
 import './ClientSpace.css';
 import '../projects/projects.css';
 import './PartenaireSpace.css';
+
+const fmtDate = (d) => {
+  if (!d) return null;
+  const dt = new Date(d);
+  if (isNaN(dt)) return d;
+  return dt.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+};
 
 export default function PartenaireSpace({ user, onLogout }) {
   const [activeNav, setActiveNav] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : 'overview');
@@ -233,6 +240,25 @@ export default function PartenaireSpace({ user, onLogout }) {
   };
 
   const sectionTitles = { overview: "Vue d'ensemble", projects: 'Mes projets', reunions: 'Mes réunions', documents: 'Documents', messages: 'Messages', profil: 'Profil et sécurité' };
+  
+  const statusCounts = useMemo(() => {
+    let actif = 0;
+    let pause = 0;
+    let archive = 0;
+    projects.forEach((p) => {
+      const s = (p.statut || '').toUpperCase();
+      if (s === 'EN_PAUSE') pause++;
+      else if (['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s)) archive++;
+      else actif++;
+    });
+    return {
+      tous: projects.length,
+      actif,
+      pause,
+      archive,
+    };
+  }, [projects]);
+
   const visibleProjects = projects.filter((project) => {
     const query = searchValue.trim().toLocaleLowerCase('fr');
     const matchesQuery = !query || `${project.nom || ''} ${project.code || ''} ${project.description || ''}`.toLocaleLowerCase('fr').includes(query);
@@ -340,7 +366,62 @@ export default function PartenaireSpace({ user, onLogout }) {
         {activeNav === 'projects' && (
           <section className="partner-page-section">
             <header className="client-page-header-row"><div><div className="client-category-tag">ESPACE PARTENAIRE</div><h1 className="client-page-title">Mes projets</h1><p className="client-page-subtitle">Projets qui vous sont attribués et informations de suivi.</p></div></header>
-            <div className="partner-project-filters"><FormField label="Statut" htmlFor="partner-project-status"><select id="partner-project-status" className="ui-select" value={projectStatusFilter} onChange={(event) => setProjectStatusFilter(event.target.value)}><option value="TOUS">Tous les statuts</option><option value="ACTIF">En cours</option><option value="EN_PAUSE">En pause</option><option value="ARCHIVE">Terminés ou archivés</option></select></FormField><span>{visibleProjects.length} projet{visibleProjects.length === 1 ? '' : 's'}</span></div>
+
+            {/* ── Status Tabs (Tous / Actifs / En pause / Archivés) ── */}
+            <div className="projects-status-tabs" style={{ marginBottom: '16px' }}>
+              <button
+                type="button"
+                className={`prj-tab ${projectStatusFilter === 'TOUS' ? 'active' : ''}`}
+                onClick={() => setProjectStatusFilter('TOUS')}
+              >
+                <span>Tous</span>
+                <span className="prj-tab-badge">{statusCounts.tous}</span>
+              </button>
+              <button
+                type="button"
+                className={`prj-tab prj-tab--actif ${projectStatusFilter === 'ACTIF' ? 'active' : ''}`}
+                onClick={() => setProjectStatusFilter('ACTIF')}
+              >
+                <span className="prj-tab-dot dot-actif" />
+                <span>Actifs</span>
+                <span className="prj-tab-badge">{statusCounts.actif}</span>
+              </button>
+              <button
+                type="button"
+                className={`prj-tab prj-tab--pause ${projectStatusFilter === 'EN_PAUSE' ? 'active' : ''}`}
+                onClick={() => setProjectStatusFilter('EN_PAUSE')}
+              >
+                <span className="prj-tab-dot dot-pause" />
+                <span>En pause</span>
+                <span className="prj-tab-badge">{statusCounts.pause}</span>
+              </button>
+              <button
+                type="button"
+                className={`prj-tab prj-tab--archive ${projectStatusFilter === 'ARCHIVE' ? 'active' : ''}`}
+                onClick={() => setProjectStatusFilter('ARCHIVE')}
+              >
+                <Icon name="archive" size={15} />
+                <span>Archivés</span>
+                <span className="prj-tab-badge">{statusCounts.archive}</span>
+              </button>
+            </div>
+
+            {/* ── Archive Notice Banner when Archived Tab is Active ── */}
+            {projectStatusFilter === 'ARCHIVE' && (
+              <div className="projects-archive-banner" style={{ marginBottom: '16px' }}>
+                <div className="projects-archive-banner-icon">
+                  <Icon name="archive" size={24} />
+                </div>
+                <div className="projects-archive-banner-body">
+                  <h3>Projets Archivés & Clôturés ({statusCounts.archive})</h3>
+                  <p>
+                    Vous consultez vos projets archivés. Les projets clôturés sont conservés ici en lecture seule pour consultation et audit historique.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="partner-project-filters"><FormField label="Statut" htmlFor="partner-project-status"><select id="partner-project-status" className="ui-select" value={projectStatusFilter} onChange={(event) => setProjectStatusFilter(event.target.value)}><option value="TOUS">Tous les statuts</option><option value="ACTIF">Actif</option><option value="EN_PAUSE">En pause</option><option value="ARCHIVE">Archivé</option></select></FormField><span>{visibleProjects.length} projet{visibleProjects.length === 1 ? '' : 's'}</span></div>
             {projectsError && <div className="partner-inline-error" role="alert"><span>{projectsError}</span><Button variant="secondary" size="sm" onClick={fetchPartnerProjects}>Réessayer</Button></div>}
             {loading ? (
               <div className="partner-projects-grid"><Skeleton count={4} card/></div>
@@ -376,7 +457,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                         </div>
                         </div>
                         <span className={`prj-status-pill ${statusClass}`}>
-                          {p.statut === 'EN_PAUSE' ? 'En pause' : (p.statut === 'ARCHIVE' || p.statut === 'CLOTURE') ? 'Archivé' : 'Actif'}
+                          {status === 'EN_PAUSE' ? 'En pause' : ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(status) ? 'Archivé' : 'Actif'}
                         </span>
                       </div>
 
@@ -394,7 +475,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                       <div className="prj-card-meta-grid partner-project-meta">
                         <div>
                           <span className="prj-meta-label">Échéance</span>
-                          <span className="prj-meta-value">{p.dateEcheance || 'Non renseignée'}</span>
+                          <span className="prj-meta-value">{fmtDate(p.dateEcheance) || 'Non renseignée'}</span>
                         </div>
                         <div><span className="prj-meta-label">Avancement</span><span className="prj-meta-value">{p.avancement || 0}%</span></div>
                       </div>

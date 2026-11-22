@@ -72,10 +72,17 @@ export default function ProjectWorkflowModal({
           <div className="prj-modal-title-group">
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <span className="prj-card-code" style={{ fontSize: '13px' }}>{project.code}</span>
-              <span className={`prj-status-pill prj-status-${(project.statut || 'encours').toLowerCase().replace(/\s+/g, '')}`}>
-                <span className="prj-status-dot" />
-                <span>{project.statut}</span>
-              </span>
+              {(() => {
+                const s = (project.statut || '').toUpperCase();
+                const label = s === 'EN_PAUSE' ? 'En pause' : ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s) ? 'Archivé' : 'Actif';
+                const cls = s === 'EN_PAUSE' ? 'prj-status-en-pause' : ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s) ? 'prj-status-archive' : 'prj-status-actif';
+                return (
+                  <span className={`prj-status-pill ${cls}`}>
+                    <span className="prj-status-dot" />
+                    <span>{label}</span>
+                  </span>
+                );
+              })()}
             </div>
             <h2 className="prj-modal-title" style={{ marginTop: '4px' }}>{project.nom}</h2>
             <p className="prj-modal-subtitle">

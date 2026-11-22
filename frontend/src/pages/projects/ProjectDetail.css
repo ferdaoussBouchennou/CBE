@@ -2205,3 +2205,119 @@
 @media(max-width:1100px){.prj-doc-table-wrap{overflow-x:auto}.prj-doc-table-wrap table{min-width:880px}}
 .prj-lifecycle-form,.prj-lifecycle-item,.prj-closure-section{display:grid;gap:12px;padding:16px;margin:14px 0;border:1px solid #dbe3ee;border-radius:12px;background:#fff}.prj-lifecycle-form{grid-template-columns:repeat(2,minmax(0,1fr))}.prj-lifecycle-form h4,.prj-lifecycle-list h4,.prj-closure-section h4{grid-column:1/-1;margin:0;color:var(--navy)}.prj-lifecycle-form label,.prj-lifecycle-item form label{display:grid;gap:6px;min-width:0;color:#475569;font-size:13px}.prj-lifecycle-form input,.prj-lifecycle-form textarea,.prj-lifecycle-form select,.prj-lifecycle-item form input,.prj-lifecycle-item form textarea{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:8px;padding:9px;color:var(--navy);background:#fff}.prj-lifecycle-form textarea,.prj-lifecycle-item form textarea{min-height:68px;resize:vertical}.prj-lifecycle-form button,.prj-lifecycle-item button,.prj-closure-section button{justify-self:start;border:1px solid #bfdbfe;border-radius:8px;padding:8px 12px;background:#eff6ff;color:#1d4ed8;font-weight:600}.prj-lifecycle-list{margin-top:20px}.prj-lifecycle-item>header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.prj-lifecycle-item>header button{margin-left:auto}.prj-lifecycle-version{display:grid;gap:8px;padding:12px 0;border-top:1px solid #e2e8f0}.prj-lifecycle-version p,.prj-lifecycle-item p{margin:0;color:#475569}.prj-lifecycle-version>div:last-of-type{display:flex;gap:8px;flex-wrap:wrap}.prj-closure-section ul{margin:0;padding-left:20px;color:#475569}.prj-lifecycle-item form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.prj-lifecycle-item form button{align-self:end}
 @media(max-width:700px){.prj-lifecycle-form,.prj-lifecycle-item form{grid-template-columns:1fr}.prj-lifecycle-item>header button{margin-left:0}}
+
+/* ── Status Alert Banners (Archived / Paused) ─────────────────────── */
+.prj-status-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 10px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.prj-status-alert-banner--archive {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-left: 5px solid #475467;
+}
+
+.prj-status-alert-banner--pause {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 5px solid #d97706;
+}
+
+.prj-status-alert-banner .prj-status-alert-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.prj-status-alert-banner--archive .prj-status-alert-icon {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.prj-status-alert-banner--pause .prj-status-alert-icon {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.prj-status-alert-banner .prj-status-alert-text {
+  flex: 1;
+}
+
+.prj-status-alert-banner--archive .prj-status-alert-text strong {
+  display: block;
+  font-size: 14.5px;
+  color: #1e293b;
+  margin-bottom: 3px;
+}
+
+.prj-status-alert-banner--archive .prj-status-alert-text p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.prj-status-alert-banner--pause .prj-status-alert-text strong {
+  display: block;
+  font-size: 14.5px;
+  color: #92400e;
+  margin-bottom: 3px;
+}
+
+.prj-status-alert-banner--pause .prj-status-alert-text p {
+  margin: 0;
+  font-size: 13px;
+  color: #b45309;
+  line-height: 1.4;
+}
+
+.prj-status-alert-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  border: none;
+}
+
+.prj-status-alert-banner--archive .prj-status-alert-action-btn {
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.prj-status-alert-banner--archive .prj-status-alert-action-btn:hover {
+  background: #0369a1;
+}
+
+.prj-status-alert-banner--pause .prj-status-alert-action-btn {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.prj-status-alert-banner--pause .prj-status-alert-action-btn:hover {
+  background: #b45309;
+}
+
+@media (max-width: 768px) {
+  .prj-status-alert-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
