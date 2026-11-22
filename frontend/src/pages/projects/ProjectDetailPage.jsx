@@ -15,6 +15,7 @@ import { getMeetingEndDate, isMeetingPlanned, parseMeetingDate } from '../../uti
 import { getAllowedWorkflowActions } from '../../utils/workflowActions';
 import MeetingResponseActions from '../../components/MeetingResponseActions';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
+import ProjectLifecyclePanel from './ProjectLifecyclePanel';
 import './ProjectDetail.css';
 
 function projectStatusLabel(statut) {
@@ -303,6 +304,15 @@ export default function ProjectDetailPage({
       setLoading(false);
     }
   }, [effectiveProjectId]);
+
+  const refreshProjectAfterClosure = async () => {
+    if (!effectiveProjectId) return;
+    const response = await api.get(`/projects/${effectiveProjectId}`);
+    if (response.data) {
+      setProject(response.data);
+      onProjectUpdated?.(response.data);
+    }
+  };
 
   useEffect(() => {
     fetchProjectDetails();
@@ -1154,6 +1164,7 @@ export default function ProjectDetailPage({
           { value: 'meetings', label: 'Réunions' },
           { value: 'messages', label: 'Messages' },
           { value: 'documents', label: 'Documents' },
+          { value: 'lifecycle', label: 'Livrables et clôture' },
         ]}
       /> : <nav className="prj-detail-nav-tabs">
         <button
@@ -1223,6 +1234,14 @@ export default function ProjectDetailPage({
           onClick={() => setActiveTab('documents')}
         >
           Documents
+        </button>
+
+        <button
+          type="button"
+          className={`prj-detail-tab-btn ${activeTab === 'lifecycle' ? 'active' : ''}`}
+          onClick={() => setActiveTab('lifecycle')}
+        >
+          Livrables et clôture
         </button>
 
         {canSeeProjectHistory && (
@@ -2546,6 +2565,10 @@ export default function ProjectDetailPage({
           </>:<div className="ui-empty"><h3>Aucun document pour ces filtres</h3><p>Réinitialisez ou ajustez les critères pour afficher les documents.</p></div>}
           {documentPreview&&<div className="ui-modal-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closePreview()}}><section className="ui-modal" role="dialog" aria-modal="true"><header className="ui-modal-head"><h2>{documentPreview.name}</h2></header><div className="ui-modal-body">{documentPreview.type.startsWith('image/')?<img className="ui-document-preview-image" src={documentPreview.url} alt={documentPreview.name}/>:<iframe className="ui-document-preview-frame" src={documentPreview.url} title={documentPreview.name}/>}</div><footer className="ui-modal-foot"><button type="button" className="ui-button ui-button--secondary" onClick={closePreview}>Fermer</button></footer></section></div>}
         </div>
+      )}
+
+      {activeTab === 'lifecycle' && project && (
+        <ProjectLifecyclePanel project={project} currentUser={currentUser} onProjectClosed={refreshProjectAfterClosure} />
       )}
 
       {/* ── Tab: HISTORY (Historique) ──────────────────────────── */}

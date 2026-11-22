@@ -381,11 +381,11 @@ public class DemandeService {
                 .clientWorkflowModeleId(request.getClientWorkflowModeleId())
                 .partnerWorkflowModeleIds(request.getPartnerWorkflowModeleIds())
                 .build();
-        return convertir(currentUser, id, projectRequest);
+        return convertirAvecProjet(currentUser, id, projectRequest);
     }
 
     @Transactional
-    public DemandeResponse convertir(Utilisateur currentUser, Long id, ProjectCreateRequest request) {
+    public DemandeResponse convertirAvecProjet(Utilisateur currentUser, Long id, ProjectCreateRequest request) {
         if (currentUser == null || currentUser.getEntreprise() == null) {
             throw new IllegalArgumentException("Authentification requise.");
         }
