@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import NewProjectModal from '../projects/NewProjectModal';
-import {Button,Badge,FormField,Select,EmptyState,Skeleton} from '../../components/ui';
+import {Button,Badge,FormField,Select,EmptyState,Skeleton,Pagination} from '../../components/ui';
 import './DemandesPage.css';
 
 const BESOIN_LABELS = {
@@ -123,6 +123,8 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
   const [dateFrom,setDateFrom]=useState('');
   const [dateTo,setDateTo]=useState('');
   const [sort,setSort]=useState('RECENT');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   // Modals
   const [refusModal, setRefusModal] = useState(null);     // { id }
@@ -197,9 +199,13 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
     return rows.sort((a,b)=>sort==='NOM'?String(a.titre||'').localeCompare(String(b.titre||''),'fr'):sort==='ANCIEN'?new Date(a.createdAt||0)-new Date(b.createdAt||0):new Date(b.createdAt||0)-new Date(a.createdAt||0));
   }, [typeFilteredDemandes, filter, search, clientFilter, dateFrom, dateTo, sort]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filter, typeFilter, clientFilter, selectedProjectId, dateFrom, dateTo, sort]);
+
   const resetFilters = () => {
     setFilter('toutes'); setSearch(''); setClientFilter(''); setDateFrom(''); setDateTo('');
-    setSort('RECENT'); setSelectedProjectId('');
+    setSort('RECENT'); setSelectedProjectId(''); setCurrentPage(1);
   };
 
   const handleAccepter = async (id) => {
@@ -311,8 +317,9 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
       ) : filtered.length === 0 ? (
         <EmptyState title={demandes.length ? 'Aucune demande correspondante' : 'Aucune demande pour le moment'} action={hasActiveFilters ? <Button type="button" variant="secondary" onClick={resetFilters}>Effacer les filtres</Button> : undefined}>{demandes.length ? 'Modifiez ou effacez les filtres pour afficher les demandes.' : 'Les nouvelles demandes apparaîtront ici.'}</EmptyState>
       ) : (
-        <div className="dem-list">
-          {filtered.map((d) => {
+        <>
+          <div className="dem-list">
+          {filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((d) => {
             const st = statusMeta(d.statut);
             const statutUp = (d.statut || '').toUpperCase();
             const type = (d.type || 'NOUVEAU_PROJET').toUpperCase();
@@ -443,7 +450,16 @@ export default function DemandesPage({ user, onPlanifierReunion }) {
               </article>
             );
           })}
-        </div>
+          </div>
+          <Pagination
+            currentPage={currentPage}
+            totalPages={Math.ceil(filtered.length / pageSize)}
+            onPageChange={setCurrentPage}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            label="demandes"
+          />
+        </>
       )}
 
       {refusModal && (

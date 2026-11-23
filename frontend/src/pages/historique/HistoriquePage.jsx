@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Navbar from '../../components/Navbar';
 import api from '../../api/axios';
+import { Pagination } from '../../components/ui';
 import '../projects/projects.css';
 import '../partners/partners.css';
 
@@ -9,6 +10,8 @@ export default function HistoriquePage({ user, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 15;
 
   useEffect(() => {
     api.get('/historique')
@@ -70,7 +73,7 @@ export default function HistoriquePage({ user, onLogout }) {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((r) => (
+                {filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((r) => (
                   <tr key={r.id}>
                     <td>{r.createdAt ? new Date(r.createdAt).toLocaleString('fr-FR') : '—'}</td>
                     <td>
@@ -87,6 +90,16 @@ export default function HistoriquePage({ user, onLogout }) {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && filtered.length > 0 && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={Math.ceil(filtered.length / pageSize)}
+            onPageChange={setCurrentPage}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            label="actions enregistrées"
+          />
         )}
       </main>
     </div>

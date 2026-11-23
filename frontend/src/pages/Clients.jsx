@@ -3,6 +3,8 @@ import Navbar from '../components/Navbar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import api from '../api/axios';
 import Icon from '../components/Icon';
+import ProjetsAssociesModal from '../components/ProjetsAssociesModal';
+import { Pagination } from '../components/ui';
 import './Clients.css';
 
 export default function Clients({ user, onLogout }) {
@@ -17,6 +19,13 @@ export default function Clients({ user, onLogout }) {
 
   // Active row dropdown menu (id of client)
   const [activeMenuId, setActiveMenuId] = useState(null);
+
+  // Projets associés modal
+  const [modalProjets, setModalProjets] = useState(null);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   // Modal Create / Edit
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -397,7 +406,7 @@ export default function Clients({ user, onLogout }) {
                 </tr>
               </thead>
               <tbody>
-                {filteredClients.map((client) => {
+                {filteredClients.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((client) => {
                   const clientCode = `CLI-${String(client.id).padStart(3, '0')}`;
                   const initials = getInitials(client.raisonSociale, client.nom, client.prenom);
                   const isMenuOpen = activeMenuId === client.id;
@@ -430,8 +439,15 @@ export default function Clients({ user, onLogout }) {
                       {/* Portefeuille */}
                       <td>
                         <div className="portfolio-cell">
-                          <span>{`${client.nbProjets ?? 0} projet${(client.nbProjets ?? 0) > 1 ? 's' : ''}`}</span>
-                          {(client.projets || []).map((projet) => <small key={projet.projetId} title="Affectation gérée depuis le projet">{projet.code || projet.nom}</small>)}
+                          <button
+                            type="button"
+                            className="assoc-projects-badge-btn"
+                            onClick={() => setModalProjets(client)}
+                            title="Voir les projets associés"
+                          >
+                            <Icon name="folder" size={13} />
+                            <span>{`${client.nbProjets ?? (client.projets || []).length} projet${(client.nbProjets ?? (client.projets || []).length) > 1 ? 's' : ''}`}</span>
+                          </button>
                         </div>
                       </td>
 
@@ -491,8 +507,30 @@ export default function Clients({ user, onLogout }) {
               </tbody>
             </table>
           )}
+
+          {!loading && filteredClients.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={Math.ceil(filteredClients.length / pageSize)}
+              onPageChange={setCurrentPage}
+              totalItems={filteredClients.length}
+              pageSize={pageSize}
+              label="clients"
+            />
+          )}
         </div>
       </main>
+
+      {/* ── Modal Projets Associés ── */}
+      {modalProjets && (
+        <ProjetsAssociesModal
+          isOpen={Boolean(modalProjets)}
+          onClose={() => setModalProjets(null)}
+          entityName={modalProjets.raisonSociale || `${modalProjets.prenom} ${modalProjets.nom}`}
+          entityType="client"
+          projets={modalProjets.projets || []}
+        />
+      )}
 
       {/* ── Modal Add / Edit Client (Screenshot 2 Faithful Recreation) ─ */}
       {isModalOpen && (

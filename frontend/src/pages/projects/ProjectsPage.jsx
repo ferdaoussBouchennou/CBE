@@ -3,6 +3,7 @@ import Navbar from '../../components/Navbar';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
+import { Pagination } from '../../components/ui';
 import NewProjectModal from './NewProjectModal';
 import ProjectWorkflowModal from './ProjectWorkflowModal';
 import ProjectDetailPage from './ProjectDetailPage';
@@ -52,9 +53,15 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 9;
 
   const filterRef = useRef(null);
   const userMenuRef = useRef(null);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, clientFilter, managerFilter, partnerFilter]);
 
   // Load projects from backend
   const fetchProjects = useCallback(async () => {
@@ -460,24 +467,25 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
 
         {/* Projects View : Cards Grid OR List Table */}
         {filteredProjects.length > 0 ? (
-          viewMode === 'list' ? (
-            <div className="projects-list-wrap">
-              <table className="projects-list-table">
-                <thead>
-                  <tr>
-                    <th>Projet</th>
-                    <th>Client</th>
-                    <th>Managers</th>
-                    <th>Partenaires</th>
-                    <th>Statut</th>
-                    <th>Avancement</th>
-                    <th>Échéance</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredProjects.map((p) => {
-                    const initial = p.nom?.[0]?.toUpperCase() || 'P';
+          <>
+            {viewMode === 'list' ? (
+              <div className="projects-list-wrap">
+                <table className="projects-list-table">
+                  <thead>
+                    <tr>
+                      <th>Projet</th>
+                      <th>Client</th>
+                      <th>Managers</th>
+                      <th>Partenaires</th>
+                      <th>Statut</th>
+                      <th>Avancement</th>
+                      <th>Échéance</th>
+                      <th style={{ textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredProjects.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((p) => {
+                      const initial = p.nom?.[0]?.toUpperCase() || 'P';
                     const managers = uniqueManagerNames(p);
                     const isArchived = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes((p.statut || '').toUpperCase());
                     return (
@@ -559,7 +567,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
             </div>
           ) : (
             <div className="projects-grid">
-              {filteredProjects.map((p) => {
+              {filteredProjects.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((p) => {
                 const initial = p.nom?.[0]?.toUpperCase() || 'P';
                 const managers = uniqueManagerNames(p);
                 const isArchived = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes((p.statut || '').toUpperCase());
@@ -658,8 +666,17 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
                 );
               })}
             </div>
-          )
-        ) : (
+          )}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={Math.ceil(filteredProjects.length / pageSize)}
+            onPageChange={setCurrentPage}
+            totalItems={filteredProjects.length}
+            pageSize={pageSize}
+            label="projets"
+          />
+        </>
+      ) : (
           statusFilter === 'Archivé' ? (
             <div className="projects-empty-state projects-empty-archive">
               <div className="projects-empty-icon archive-icon">

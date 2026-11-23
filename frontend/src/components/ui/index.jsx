@@ -28,6 +28,50 @@ export function StatCard({ icon, value, label, detail, tone = 'blue', className 
 }
 export function Skeleton({ count=1, card=false }) { return <>{Array.from({length:count},(_,i)=><span key={i} className={`ui-skeleton ${card?'ui-skeleton--card':''}`} />)}</>; }
 export function Toast({ message, onClose, type='success' }) { useEffect(()=>{if(!message)return undefined;const timer=setTimeout(onClose,4200);return()=>clearTimeout(timer)},[message,onClose]);return message?<div role="status" aria-live="polite" className={`ui-toast ui-toast--${type}`}>{message}<button type="button" className="ui-toast-close" aria-label="Fermer la notification" onClick={onClose}>×</button></div>:null; }
+
+export function Pagination({ currentPage, totalPages, onPageChange, totalItems, pageSize, label = 'éléments' }) {
+  if (totalPages <= 1 && !totalItems) return null;
+  const startItem = totalItems != null ? Math.min((currentPage - 1) * pageSize + 1, totalItems) : null;
+  const endItem = totalItems != null ? Math.min(currentPage * pageSize, totalItems) : null;
+
+  return (
+    <div className="ui-pagination">
+      <div className="ui-pagination-info">
+        {totalItems != null ? (
+          <span>
+            Affichage de <strong>{totalItems === 0 ? 0 : startItem}</strong> à <strong>{endItem}</strong> sur <strong>{totalItems}</strong> {label}
+          </span>
+        ) : (
+          <span>Page {currentPage} sur {totalPages || 1}</span>
+        )}
+      </div>
+      <div className="ui-pagination-controls">
+        <button
+          type="button"
+          className="ui-pagination-btn"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(currentPage - 1)}
+          aria-label="Page précédente"
+        >
+          ‹ Précédent
+        </button>
+        <span className="ui-pagination-current">
+          {currentPage} / {Math.max(1, totalPages)}
+        </span>
+        <button
+          type="button"
+          className="ui-pagination-btn"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(currentPage + 1)}
+          aria-label="Page suivante"
+        >
+          Suivant ›
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Modal({ open, title, children, footer, onClose, className='' }) {
   const dialog=useRef(null), previouslyFocused=useRef(null);
   const onCloseRef=useRef(onClose);

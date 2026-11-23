@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchPartners, togglePartnerStatus, cancelPartnerInvitation } from '../../api/partners';
 import PartnerModal from './PartnerModal';
 import ResetPasswordModal from './ResetPasswordModal';
+import ProjetsAssociesModal from '../../components/ProjetsAssociesModal';
+import { Pagination } from '../../components/ui';
 import Icon from '../../components/Icon';
 import '../projects/projects.css';
 import './partners.css';
@@ -106,7 +108,12 @@ export default function PartnersPage({ user, onLogout }) {
   const [modalEdit, setModalEdit] = useState(null);
   const [modalToggle, setModalToggle] = useState(null);
   const [modalReset, setModalReset] = useState(null);
+  const [modalProjets, setModalProjets] = useState(null);
   const [toggleLoading, setToggleLoading] = useState(false);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   const menuRef = useRef(null);
   const filterRef = useRef(null);
@@ -334,7 +341,7 @@ export default function PartnersPage({ user, onLogout }) {
                 </tr>
               </thead>
               <tbody>
-                {partners.map((p) => {
+                {partners.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((p) => {
                   const initials = getPartnerInitials(p);
                   const isMenuOpen = activeMenuId === p.id;
                   const partnerCode = `PAR-${String(p.id).padStart(3, '0')}`;
@@ -368,10 +375,15 @@ export default function PartnersPage({ user, onLogout }) {
                       {/* Portefeuille / Téléphone */}
                       <td>
                         <div className="part-portefeuille-cell">
-                          {`Projets associés (${p.nbProjets ?? 0})`}
-                          {(p.projets || []).map((projet) => <small key={`${projet.projetId}-${projet.voletId}`} title={projet.voletStatut === 'FERME' ? 'Volet fermé, historique conservé' : 'Volet actif'}>
-                            {projet.code || projet.nom} · {projet.voletStatut === 'FERME' ? 'Fermé' : 'Actif'}
-                          </small>)}
+                          <button
+                            type="button"
+                            className="assoc-projects-badge-btn"
+                            onClick={() => setModalProjets(p)}
+                            title="Voir les projets associés"
+                          >
+                            <Icon name="folder" size={13} />
+                            <span>{`Projets associés (${p.nbProjets ?? (p.projets || []).length})`}</span>
+                          </button>
                         </div>
                       </td>
 
@@ -453,10 +465,31 @@ export default function PartnersPage({ user, onLogout }) {
               </tbody>
             </table>
           )}
+
+          {!loading && partners.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={Math.ceil(partners.length / pageSize)}
+              onPageChange={setCurrentPage}
+              totalItems={partners.length}
+              pageSize={pageSize}
+              label="partenaires"
+            />
+          )}
         </div>
       </main>
 
       {/* ── Modals ───────────────────────────────────────────── */}
+      {modalProjets && (
+        <ProjetsAssociesModal
+          isOpen={Boolean(modalProjets)}
+          onClose={() => setModalProjets(null)}
+          entityName={modalProjets.raisonSociale || `${modalProjets.prenom} ${modalProjets.nom}`}
+          entityType="partenaire"
+          projets={modalProjets.projets || []}
+        />
+      )}
+
       {modalCreate && (
         <PartnerModal
           onClose={() => setModalCreate(false)}

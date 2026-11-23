@@ -37,3 +37,69 @@ button:not([class]):hover:not(:disabled) { background:var(--ui-subtle); }
 @media(max-width:760px){.ui-toolbar{align-items:stretch}.ui-modal-head,.ui-modal-body,.ui-modal-foot{padding:16px}.ui-modal-foot{flex-wrap:wrap}.ui-file-chip-name{max-width:150px}}
 .ui-document-preview-image{display:block;max-width:100%;max-height:75vh;margin:auto;object-fit:contain}.ui-document-preview-frame{display:block;width:100%;height:min(70vh,760px);border:0;border-radius:8px;background:#f8fafc}
 .ui-toast{display:flex;align-items:center;justify-content:space-between;gap:12px}.ui-toast--error{background:#8f211b}.ui-toast--success{background:#173b2b}.ui-toast-close{flex:none;min-height:28px;width:28px;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;font-size:19px;cursor:pointer}.ui-toast-close:hover{background:rgba(255,255,255,.12)}
+
+/* UI Pagination */
+.ui-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-top: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.ui-pagination-info strong {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.ui-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ui-pagination-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ui-pagination-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.ui-pagination-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: #f1f5f9;
+}
+
+.ui-pagination-current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0284c7;
+  background: #e0f2fe;
+  border-radius: 6px;
+}

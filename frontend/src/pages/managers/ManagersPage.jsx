@@ -5,6 +5,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { fetchManagers, toggleManagerStatus, deleteManager, cancelManagerInvitation } from '../../api/managers';
 import ManagerModal from './ManagerModal';
 import ResetPasswordModal from './ResetPasswordModal';
+import ProjetsAssociesModal from '../../components/ProjetsAssociesModal';
+import { Pagination } from '../../components/ui';
 import Icon from '../../components/Icon';
 import './managers.css';
 
@@ -151,7 +153,12 @@ export default function ManagersPage({ user, onLogout }) {
   const [modalToggle, setModalToggle] = useState(null);
   const [modalDelete, setModalDelete] = useState(null);
   const [modalReset, setModalReset] = useState(null);
+  const [modalProjets, setModalProjets] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
 
   const menuRef = useRef(null);
   const filterRef = useRef(null);
@@ -394,7 +401,7 @@ export default function ManagersPage({ user, onLogout }) {
                 </tr>
               </thead>
               <tbody>
-                {displayedManagers.map((m) => {
+                {displayedManagers.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((m) => {
                   const isMenuOpen = activeMenuId === m.id;
                   const initials = getManagerInitials(m);
                   const fullName = `${m.prenom || ''} ${m.nom || ''}`.trim() || 'Manager';
@@ -427,8 +434,15 @@ export default function ManagersPage({ user, onLogout }) {
                       {/* PORTEFEUILLE */}
                       <td>
                         <div className="mgr-portefeuille-cell">
-                          <span>{portefeuilleText}</span>
-                          {(m.projetsAssocies || []).map((projet) => <small key={projet.projetId}>{projet.code || projet.nom}</small>)}
+                          <button
+                            type="button"
+                            className="assoc-projects-badge-btn"
+                            onClick={() => setModalProjets(m)}
+                            title="Voir les projets associés"
+                          >
+                            <Icon name="folder" size={13} />
+                            <span>{`${m.nbProjets ?? (m.projetsAssocies || []).length} projet${(m.nbProjets ?? (m.projetsAssocies || []).length) > 1 ? 's' : ''}`}</span>
+                          </button>
                         </div>
                       </td>
 
@@ -529,8 +543,30 @@ export default function ManagersPage({ user, onLogout }) {
               </tbody>
             </table>
           )}
+
+          {!loading && displayedManagers.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={Math.ceil(displayedManagers.length / pageSize)}
+              onPageChange={setCurrentPage}
+              totalItems={displayedManagers.length}
+              pageSize={pageSize}
+              label="managers"
+            />
+          )}
         </div>
       </main>
+
+      {/* ── Modal Projets Associés ── */}
+      {modalProjets && (
+        <ProjetsAssociesModal
+          isOpen={Boolean(modalProjets)}
+          onClose={() => setModalProjets(null)}
+          entityName={`${modalProjets.prenom} ${modalProjets.nom}`}
+          entityType="manager"
+          projets={modalProjets.projetsAssocies || []}
+        />
+      )}
 
       {/* ── Modals ── */}
       {modalCreate && (
