@@ -12,6 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -55,6 +59,54 @@ public class JournalAuditService {
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAuditPage(Utilisateur user, String q, Long utilisateurId, String role,
+            String categorie, Long projetId, LocalDate du, LocalDate au, int page, int taille, String tri) {
+        verifyAdmin(user);
+        String query = q == null ? "" : q.trim().toLowerCase(java.util.Locale.ROOT);
+        List<AuditResponse> all = getHistoriqueEntreprise(user);
+        List<AuditResponse> filtered = all.stream()
+                .filter(a -> utilisateurId == null || ("SYSTEME".equalsIgnoreCase(a.getCategorie()) ? utilisateurId == 0 : utilisateurId.equals(a.getUtilisateurId())))
+                .filter(a -> role == null || role.isBlank() || role.equalsIgnoreCase(a.getUtilisateurRoleLabel()))
+                .filter(a -> categorie == null || categorie.isBlank() || categorie.equalsIgnoreCase(a.getCategorie()))
+                .filter(a -> projetId == null || projetId.equals(a.getProjetId()))
+                .filter(a -> du == null || a.getCreatedAt() != null && !a.getCreatedAt().toLocalDate().isBefore(du))
+                .filter(a -> au == null || a.getCreatedAt() != null && !a.getCreatedAt().toLocalDate().isAfter(au))
+                .filter(a -> query.isBlank() || contains(a.getDescription(), query) || contains(a.getUtilisateurNom(), query)
+                        || contains(a.getUtilisateurEmail(), query) || contains(a.getProjetNom(), query) || contains(a.getDetail(), query))
+                .sorted("dateAsc".equalsIgnoreCase(tri) ? Comparator.comparing(AuditResponse::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                        : Comparator.comparing(AuditResponse::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+        int safeSize = Math.max(1, Math.min(100, taille)); int safePage = Math.max(0, page);
+        int from = Math.min(filtered.size(), safePage * safeSize); int to = Math.min(filtered.size(), from + safeSize);
+        List<Map<String, Object>> userOptions = all.stream().filter(a -> a.getUtilisateurId() != null).collect(Collectors.toMap(
+                AuditResponse::getUtilisateurId, a -> Map.<String, Object>of("id", a.getUtilisateurId(), "nom", Objects.toString(a.getUtilisateurNom(), ""), "role", Objects.toString(a.getUtilisateurRoleLabel(), "")), (first, ignored) -> first, java.util.LinkedHashMap::new)).values().stream().toList();
+        List<Map<String, Object>> projectOptions = all.stream().filter(a -> a.getProjetId() != null).collect(Collectors.toMap(
+                AuditResponse::getProjetId, a -> Map.<String, Object>of("id", a.getProjetId(), "nom", Objects.toString(a.getProjetNom(), "")), (first, ignored) -> first, java.util.LinkedHashMap::new)).values().stream().toList();
+        return Map.of("items", filtered.subList(from, to), "total", filtered.size(), "page", safePage, "taille", safeSize,
+                "utilisateurs", userOptions, "projets", projectOptions);
+    }
+
+    @Transactional(readOnly = true)
+    public String exportAuditCsv(Utilisateur user, String q, Long utilisateurId, String role, String categorie,
+            Long projetId, LocalDate du, LocalDate au, String tri) {
+        Map<String, Object> result = getAuditPage(user, q, utilisateurId, role, categorie, projetId, du, au, 0, 100, tri);
+        @SuppressWarnings("unchecked") List<AuditResponse> rows = new java.util.ArrayList<>((List<AuditResponse>) result.get("items"));
+        int total = (Integer) result.get("total");
+        for (int page = 1; page * 100 < total; page++) {
+            @SuppressWarnings("unchecked") List<AuditResponse> more = (List<AuditResponse>) getAuditPage(user, q, utilisateurId, role, categorie, projetId, du, au, page, 100, tri).get("items");
+            rows.addAll(more);
+        }
+        StringBuilder csv = new StringBuilder("Date,Utilisateur,Email,Rôle,Catégorie,Description,Projet,Détail\r\n");
+        rows.forEach(a -> csv.append(csv(a.getCreatedAt())).append(',').append(csv(a.getUtilisateurNom())).append(',')
+                .append(csv(a.getUtilisateurEmail())).append(',').append(csv(a.getUtilisateurRoleLabel())).append(',')
+                .append(csv(a.getCategorie())).append(',').append(csv(a.getDescription())).append(',')
+                .append(csv(a.getProjetNom())).append(',').append(csv(a.getDetail())).append("\r\n"));
+        return csv.toString();
+    }
+    private boolean contains(String value, String q) { return value != null && value.toLowerCase(java.util.Locale.ROOT).contains(q); }
+    private String csv(Object value) { String s = value == null ? "" : String.valueOf(value); return "\"" + s.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\""; }
 
     @Transactional
     public void logUserAction(Utilisateur user, Long projetId, Long voletId,
@@ -113,6 +165,7 @@ public class JournalAuditService {
                     .orElse(null);
         }
 
+        String actorLabel = utilisateurNom == null || utilisateurNom.isBlank() ? "Système" : utilisateurNom;
         return AuditResponse.builder()
                 .id(audit.getId())
                 .action(audit.getAction())
@@ -121,12 +174,80 @@ public class JournalAuditService {
                 .details(audit.getDetails())
                 .utilisateurNom(utilisateurNom)
                 .utilisateurEmail(utilisateurEmail)
-                .utilisateurRoleLabel(roleLabel(actor))
-                .resume(buildResume(audit.getAction(), utilisateurNom, projetNom, audit.getDetails()))
+                .utilisateurRoleLabel(actor == null ? "Système" : roleLabel(actor))
+                .resume(buildResume(audit.getAction(), actorLabel, projetNom, audit.getDetails()))
+                .categorie(category(audit))
+                .description(buildDescription(audit, actorLabel, projetNom))
+                .detail(audit.getDetails())
+                .utilisateurId(audit.getUtilisateurId())
+                .projetId(audit.getProjetId())
                 .projetNom(projetNom)
                 .createdAt(audit.getCreatedAt())
                 .ip(audit.getIp())
                 .build();
+    }
+
+    private String category(JournalAudit a) {
+        String action = a.getAction() == null ? "" : a.getAction().toUpperCase(java.util.Locale.ROOT);
+        if ("EXPORT".equals(action)) return "EXPORT";
+        if (action.contains("CONNEXION") || action.contains("INSCRIPTION")) return "CONNEXION";
+        if (action.contains("TACHE")) return "TACHE";
+        if (action.contains("DOCUMENT") || "UPLOAD".equals(action) || "SUPPRESSION".equals(action) || action.startsWith("LIVRABLE")) return "DOCUMENT";
+        if (action.contains("REUNION")) return "REUNION";
+        if (action.contains("DEMANDE")) return "DEMANDE";
+        if (action.contains("PROJET") || action.contains("WORKFLOW") || action.contains("SUJET")) return "PROJET";
+        if (a.getUtilisateurId() == null || "SYSTEM".equalsIgnoreCase(a.getEntiteType())) return "SYSTEME";
+        return "SYSTEME";
+    }
+
+    private String buildDescription(JournalAudit a, String actor, String project) {
+        String action = a.getAction() == null ? "" : a.getAction().toUpperCase(java.util.Locale.ROOT);
+        String detail = a.getDetails();
+        String safeDetail = detail == null || detail.isBlank() || detail.stripLeading().startsWith("{") || detail.stripLeading().startsWith("[") ? null : detail.trim();
+        if ("TACHE_STATUT".equals(action) && safeDetail != null) safeDetail = translateStatuses(safeDetail);
+        String target = safeDetail == null ? "" : " « " + safeDetail + " »";
+        String projectSuffix = project == null ? "" : " pour le projet « " + project + " »";
+        String verb = switch (action) {
+            case "PROJET_CLOTURE" -> "a clôturé le projet";
+            case "LIVRABLE_SOUMIS", "LIVRABLE_VERSION_SOUMISE" -> "a soumis un livrable";
+            case "LIVRABLE_ACCEPTE" -> "a accepté un livrable";
+            case "LIVRABLE_CORRECTION_DEMANDEE" -> "a demandé une correction de livrable";
+            case "TACHE_CREEE" -> "a créé une tâche";
+            case "TACHE_STATUT" -> "a modifié le statut d’une tâche";
+            case "REUNION_CREEE" -> "a créé une réunion";
+            case "REUNION_MODIFIEE" -> "a modifié une réunion";
+            case "CONNEXION" -> "s’est connecté(e)";
+            case "PROJET_CREE" -> "a créé un projet";
+            case "EXPORT" -> "a exporté des données";
+            case "UPLOAD" -> "a ajouté un document";
+            case "SUPPRESSION" -> "a supprimé un document";
+            case "DEMANDE_CREEE" -> "a créé une demande";
+            default -> humanAction(action);
+        };
+        if ("EXPORT".equals(action)) return actor + " " + describeExport(safeDetail) + ".";
+        return actor + " " + verb + target + projectSuffix + ".";
+    }
+    private String describeExport(String detail) {
+        if (detail == null) return "a exporté des données";
+        String clean = detail.trim();
+        java.util.regex.Matcher export = java.util.regex.Pattern.compile("(?i)Export\\s+(CSV|PDF)\\s+du\\s+(.+?)(?:\\.\\s*Filtres?:|$)").matcher(clean);
+        String summary = export.find() ? "a exporté " + export.group(1).toUpperCase(java.util.Locale.ROOT) + " du " + export.group(2).trim() : "a exporté des données";
+        java.util.regex.Matcher filters = java.util.regex.Pattern.compile("(?i)Filtres?:\\s*(.+)$").matcher(clean);
+        return filters.find() ? summary + " (filtres : " + filters.group(1).trim() + ")" : summary;
+    }
+    private String translateStatuses(String value) {
+        return value.replace("A_FAIRE", "À faire").replace("EN_COURS", "En cours")
+                .replace("TERMINEE", "Terminée").replace("EN_ATTENTE_VALIDATION", "En attente de validation")
+                .replace("ANNULEE", "Annulée").replace("CLOTUREE", "Clôturée").replace("_", " ");
+    }
+    private String humanAction(String action) {
+        if (action.isBlank()) return "a réalisé une action";
+        String normalized = action.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+        if (normalized.endsWith("cree") || normalized.endsWith("creee")) return "a créé un élément";
+        if (normalized.endsWith("modifie") || normalized.endsWith("modifiee")) return "a modifié un élément";
+        if (normalized.endsWith("supprime") || normalized.endsWith("supprimee")) return "a supprimé un élément";
+        if (normalized.startsWith("workflow decision")) return "a pris une décision de validation";
+        return "a réalisé une action";
     }
 
     private String roleLabel(Utilisateur u) {

@@ -7,6 +7,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
+import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface ReunionRepository extends JpaRepository<Reunion, Long> {
@@ -29,4 +31,8 @@ public interface ReunionRepository extends JpaRepository<Reunion, Long> {
     List<Reunion> findByPartenaireIdOrParticipant(@Param("partenaireId") Long partenaireId);
 
     List<Reunion> findByDemandeIdOrderByDateDebutDesc(Long demandeId);
+
+    @Query("SELECT r FROM Reunion r WHERE r.projet.id IN :projectIds AND (:scopeVolets = false OR r.volet.id IN :voletIds) AND (LOWER(r.titre) LIKE :pattern OR LOWER(COALESCE(r.description, '')) LIKE :pattern) ORDER BY r.dateDebut DESC")
+    List<Reunion> searchAccessible(@Param("projectIds") Collection<Long> projectIds, @Param("voletIds") Collection<Long> voletIds,
+            @Param("scopeVolets") boolean scopeVolets, @Param("pattern") String pattern, Pageable pageable);
 }

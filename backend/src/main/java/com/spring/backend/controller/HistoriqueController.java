@@ -8,11 +8,13 @@ import com.spring.backend.service.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/historique")
@@ -26,9 +28,18 @@ public class HistoriqueController {
     @GetMapping
     public ResponseEntity<?> getHistoriqueEntreprise(
             @AuthenticationPrincipal Utilisateur principal,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(required = false) String q, @RequestParam(required = false) Long utilisateurId,
+            @RequestParam(required = false) String role, @RequestParam(required = false) String categorie,
+            @RequestParam(required = false) Long projetId, @RequestParam(required = false) LocalDate du,
+            @RequestParam(required = false) LocalDate au, @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer taille, @RequestParam(required = false) String tri) {
         try {
             Utilisateur user = resolveUser(principal, authHeader);
+            if (page != null || taille != null || q != null || utilisateurId != null || role != null || categorie != null || projetId != null || du != null || au != null || tri != null) {
+                return ResponseEntity.ok(journalAuditService.getAuditPage(user, q, utilisateurId, role, categorie, projetId, du, au,
+                        page == null ? 0 : page, taille == null ? 20 : taille, tri));
+            }
             List<AuditResponse> list = journalAuditService.getHistoriqueEntreprise(user);
             return ResponseEntity.ok(list);
         } catch (SecurityException e) {
@@ -37,6 +48,22 @@ public class HistoriqueController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Erreur: " + e.getMessage()));
         }
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<?> exportCsv(@AuthenticationPrincipal Utilisateur principal,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(required = false) String q, @RequestParam(required = false) Long utilisateurId,
+            @RequestParam(required = false) String role, @RequestParam(required = false) String categorie,
+            @RequestParam(required = false) Long projetId, @RequestParam(required = false) LocalDate du,
+            @RequestParam(required = false) LocalDate au, @RequestParam(required = false) String tri) {
+        try {
+            Utilisateur user = resolveUser(principal, authHeader);
+            String csv = journalAuditService.exportAuditCsv(user, q, utilisateurId, role, categorie, projetId, du, au, tri);
+            return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=journal-audit.csv")
+                    .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8").body(csv);
+        } catch (SecurityException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
+        catch (Exception e) { return ResponseEntity.badRequest().body(Map.of("error", "Filtres invalides.")); }
     }
 
     @GetMapping("/projet/{projetId}")

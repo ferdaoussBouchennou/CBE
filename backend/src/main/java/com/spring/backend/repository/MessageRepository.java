@@ -7,6 +7,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
+import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long> {
@@ -28,4 +30,8 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     @Query("SELECT m FROM Message m WHERE m.projet.id = :projetId ORDER BY m.createdAt ASC")
     List<Message> findConversationHistoryByProjetId(@Param("projetId") Long projetId);
+
+    @Query("SELECT m FROM Message m WHERE m.supprime = false AND m.projet.id IN :projectIds AND (:scopeVolets = false OR m.volet.id IN :voletIds) AND LOWER(m.contenu) LIKE :pattern ORDER BY m.createdAt DESC")
+    List<Message> searchAccessible(@Param("projectIds") Collection<Long> projectIds, @Param("voletIds") Collection<Long> voletIds,
+            @Param("scopeVolets") boolean scopeVolets, @Param("pattern") String pattern, Pageable pageable);
 }
