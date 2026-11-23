@@ -4,8 +4,8 @@
   --color-surface: #ffffff;
   --color-page: #f8fafc;
   --color-border: #dbe3ee;
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
+  --color-primary: #0284c7;
+  --color-primary-hover: #0369a1;
   --color-success: #087443;
   --color-warning: #a15c00;
   --color-danger: #b42318;
@@ -36,7 +36,7 @@
   --profile-border: #dbe3ee;
   --profile-surface: #ffffff;
   --profile-soft: #f4f7fb;
-  --profile-primary: #2563eb;
+  --profile-primary: #0284c7;
   --profile-success: #087443;
   --profile-danger: #b42318;
   --profile-radius: 16px;

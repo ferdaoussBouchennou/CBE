@@ -30,8 +30,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  background-color: #f0f7ff;
-  border: 1px solid #dbeafe;
+  background-color: #f0f9ff;
+  border: 1px solid #bae6fd;
   border-radius: 10px;
   padding: 14px 18px;
   margin-bottom: 24px;
@@ -54,13 +54,13 @@
 .banner-title {
   font-size: 14px;
   font-weight: 700;
-  color: #1e3a8a;
+  color: #075985;
   margin: 0;
 }
 
 .banner-desc {
   font-size: 13px;
-  color: #3b82f6;
+  color: #0284c7;
   margin: 0;
 }
 

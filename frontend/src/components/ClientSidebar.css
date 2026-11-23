@@ -101,10 +101,11 @@
 }
 
 .client-sidebar-item.active {
-  background-color: #163a6e;
+  background-color: #102a4e;
+  border: 1.5px solid #0284c7;
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 10px rgba(2, 132, 199, 0.25);
 }
 
 .client-sidebar-item svg {

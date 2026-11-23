@@ -40,8 +40,8 @@
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #f0f9ff;
+  color: #0284c7;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -207,9 +207,9 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
   border-radius: 8px;
   font-size: 12.5px;
   font-weight: 600;
@@ -218,8 +218,8 @@
 }
 
 .assoc-projects-badge-btn:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
-  color: #1e40af;
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #075985;
   transform: translateY(-1px);
 }

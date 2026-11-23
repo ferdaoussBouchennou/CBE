@@ -1973,7 +1973,7 @@ export default function ProjectDetailPage({
                   <circle
                     cx="65" cy="65" r={radius}
                     fill="none"
-                    stroke="#2563eb"
+                    stroke="#0284c7"
                     strokeWidth="10"
                     strokeLinecap="round"
                     strokeDasharray={circumference}

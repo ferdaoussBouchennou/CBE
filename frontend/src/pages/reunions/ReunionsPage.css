@@ -28,7 +28,7 @@
 .reu-demand-modal footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 .reu-demand-modal button { border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 650; cursor: pointer; }
 .reu-demand-modal button:disabled { opacity: .6; cursor: not-allowed; }
-.reu-demand-modal .projects-btn-primary { color: white; background: #2563eb; }
+.reu-demand-modal .projects-btn-primary { color: white; background: #0284c7; }
 .reu-demand-modal .projects-btn-secondary { color: #475569; background: #f1f5f9; }
 .reu-demand-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
@@ -125,7 +125,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2563eb;
+  background: #0284c7;
   margin-top: 2px;
 }
 
@@ -143,7 +143,7 @@
 }
 
 .reu-week-dots i.client {
-  background: #2563eb;
+  background: #0284c7;
 }
 
 .reu-week-dots i.partner {
@@ -271,9 +271,9 @@
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  background-color: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  background-color: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0369a1;
   font-size: 12px;
   font-weight: 600;
   border-radius: 20px;
@@ -282,7 +282,7 @@
 .reu-day-active-pill button {
   background: none;
   border: none;
-  color: #1d4ed8;
+  color: #0369a1;
   cursor: pointer;
   font-size: 14px;
   padding: 0;
@@ -439,7 +439,7 @@
 .reu-upcoming-time {
   font-size: 12px;
   font-weight: 700;
-  color: #2563eb;
+  color: #0284c7;
   margin-bottom: 4px;
 }
 
@@ -471,8 +471,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #e0f2fe;
+  color: #0284c7;
   font-size: 10px;
   font-weight: 700;
   display: flex;
@@ -523,8 +523,8 @@
 }
 
 .reu-status-pill.attente {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #f0f9ff;
+  color: #0284c7;
 }
 
 .reu-status-pill.annulee {
@@ -654,7 +654,7 @@
 
 .reu-mini-dots i.client,
 .reu-legend i.client {
-  background: #2563eb;
+  background: #0284c7;
 }
 
 .reu-mini-dots i.partner,

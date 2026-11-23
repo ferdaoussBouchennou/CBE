@@ -1,5 +1,5 @@
 :root {
-  --ui-primary: #2563eb; --ui-primary-hover: #1d4ed8; --ui-ink: #172033;
+  --ui-primary: #0284c7; --ui-primary-hover: #0369a1; --ui-ink: #172033;
   --ui-muted: #64748b; --ui-border: #dbe3ee; --ui-surface: #fff;
   --ui-subtle: #f5f7fb; --ui-danger: #b42318; --ui-radius: 12px;
   --ui-shadow: 0 16px 40px rgba(15, 23, 42, .12);

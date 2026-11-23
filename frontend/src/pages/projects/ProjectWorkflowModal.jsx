@@ -158,9 +158,9 @@ export default function ProjectWorkflowModal({
                   style={{
                     padding: '10px 16px',
                     border: 'none',
-                    borderBottom: isActive ? '3px solid #2563eb' : '3px solid transparent',
+                    borderBottom: isActive ? '3px solid #0284c7' : '3px solid transparent',
                     background: 'transparent',
-                    color: isActive ? '#2563eb' : '#64748b',
+                    color: isActive ? '#0284c7' : '#64748b',
                     fontWeight: isActive ? '700' : '500',
                     fontSize: '14px',
                     cursor: 'pointer',
@@ -200,9 +200,9 @@ export default function ProjectWorkflowModal({
                         justifyContent: 'space-between',
                         padding: '16px 20px',
                         borderRadius: '10px',
-                        border: isOpen ? '2px solid #3b82f6' : '1px solid #e2e8f0',
-                        background: isOpen ? '#eff6ff' : '#f8fafc',
-                        boxShadow: isOpen ? '0 4px 12px rgba(59, 130, 246, 0.08)' : 'none'
+                        border: isOpen ? '2px solid #0284c7' : '1px solid #e2e8f0',
+                        background: isOpen ? '#f0f9ff' : '#f8fafc',
+                        boxShadow: isOpen ? '0 4px 12px rgba(2, 132, 199, 0.12)' : 'none'
                       }}
                     >
                       {/* Left: Step Info */}
@@ -217,7 +217,7 @@ export default function ProjectWorkflowModal({
                             justifyContent: 'center',
                             fontWeight: '700',
                             fontSize: '13px',
-                            background: isDone ? '#10b981' : '#3b82f6',
+                            background: isDone ? '#10b981' : '#0284c7',
                             color: '#ffffff'
                           }}
                         >
@@ -235,8 +235,8 @@ export default function ProjectWorkflowModal({
                                 fontWeight: '600',
                                 padding: '3px 8px',
                                 borderRadius: '12px',
-                                background: isDone ? '#dcfce7' : '#dbeafe',
-                                color: isDone ? '#15803d' : '#1d4ed8'
+                                background: isDone ? '#dcfce7' : '#e0f2fe',
+                                color: isDone ? '#15803d' : '#075985'
                               }}
                             >
                               {badge.label}

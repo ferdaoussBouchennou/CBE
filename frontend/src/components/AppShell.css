@@ -10,7 +10,7 @@
 .app-shell-breadcrumb strong { overflow:hidden; color:var(--color-ink); font-weight:650; text-overflow:ellipsis; white-space:nowrap; }
 .app-shell-actions { gap:18px; }
 .app-shell-search { display:flex; align-items:center; gap:9px; width:260px; padding:7px 12px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:#f8fafc; color:var(--color-muted); }
-.app-shell-search:focus-within { border-color:var(--color-primary); background:#fff; box-shadow:0 0 0 3px #2563eb1a; }
+.app-shell-search:focus-within { border-color:var(--color-primary); background:#fff; box-shadow:0 0 0 3px rgba(2, 132, 199, 0.15); }
 .app-shell-search input { min-width:0; width:100%; border:0; outline:0; background:transparent; color:var(--color-ink); font:400 14px/1.4 var(--font-body); }
 .app-shell-search span { flex:none; padding:2px 5px; border:1px solid var(--color-border); border-radius:4px; background:#fff; color:var(--color-muted); font-size:13px; }
 .app-shell-popover-wrap { position:relative; }
