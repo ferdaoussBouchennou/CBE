@@ -172,16 +172,16 @@ export default function App() {
         );
 
       case 'admin_space':
-        return <AdminSpace user={currentUser} onLogout={handleLogout} />;
+        return <AdminSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />;
 
       case 'admin_managers':
-        return <AdminSpace user={currentUser} onLogout={handleLogout} defaultTab="managers" />;
+        return <AdminSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} defaultTab="managers" />;
 
       case 'clients':
-        return <Clients user={currentUser} onLogout={handleLogout} />;
+        return <AdminSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} defaultTab="clients" />;
 
       case 'manager_space':
-        return <ManagerSpace user={currentUser} onLogout={handleLogout} />;
+        return <ManagerSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />;
 
       case 'client_space':
         return <ClientSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />;

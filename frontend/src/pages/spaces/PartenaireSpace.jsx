@@ -28,6 +28,7 @@ export default function PartenaireSpace({ user, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [selectedProject, setSelectedProject] = useState(null);
+  const [selectedProjectTab, setSelectedProjectTab] = useState('overview');
 
   // Reunions state
   const [reunions, setReunions] = useState([]);
@@ -240,6 +241,14 @@ export default function PartenaireSpace({ user, onLogout }) {
   };
 
   const sectionTitles = { overview: "Vue d'ensemble", projects: 'Mes projets', reunions: 'Mes réunions', documents: 'Documents', messages: 'Messages', profil: 'Profil et sécurité' };
+  const handleGlobalSearch = (result) => {
+    if (result.category === 'reunions') { setSelectedProject(null); setActiveNav('reunions'); return; }
+    const projectId = result.category === 'projets' ? result.id : result.projetId;
+    const project = projects.find(item => String(item.id) === String(projectId));
+    if (!project) return;
+    setSelectedProjectTab(({ taches: 'taches', documents: 'documents', messages: 'messages', reunions: 'meetings' })[result.category] || 'overview');
+    setSelectedProject(project);
+  };
   
   const statusCounts = useMemo(() => {
     let actif = 0;
@@ -286,7 +295,7 @@ export default function PartenaireSpace({ user, onLogout }) {
         { id: 'documents', label: 'Documents', icon: 'file' },
         { id: 'messages', label: 'Messages', icon: 'message' },
       ]}
-      onNavigate={(tab) => { setSelectedProject(null); setActiveNav(tab); }}
+      onNavigate={(tab) => { setSelectedProject(null); setSelectedProjectTab('overview'); setActiveNav(tab); }}
       user={user}
       onLogout={onLogout}
       breadcrumbRoot={selectedProject ? 'Mes projets' : 'Espace Partenaire'}
@@ -297,6 +306,7 @@ export default function PartenaireSpace({ user, onLogout }) {
       onMarkAllRead={markAllNotificationsRead}
       searchValue={searchValue}
       onSearch={setSearchValue}
+      onSearchNavigate={handleGlobalSearch}
     >
       <main className="partner-main">
         {selectedProject ? (
@@ -305,8 +315,8 @@ export default function PartenaireSpace({ user, onLogout }) {
             project={selectedProject}
             currentUser={user}
             embeddedInShell
-            initialTab="overview"
-            onBack={() => { setSelectedProject(null); fetchPartnerProjects(); }}
+            initialTab={selectedProjectTab}
+            onBack={() => { setSelectedProject(null); setSelectedProjectTab('overview'); fetchPartnerProjects(); }}
             onProjectUpdated={(updated) => {
               setSelectedProject(updated);
               setProjects((current) => current.map((project) => project.id === updated.id ? updated : project));
@@ -314,24 +324,10 @@ export default function PartenaireSpace({ user, onLogout }) {
           />
         ) : (
           <>
-        {/* Welcome Banner */}
-        {activeNav === 'overview' && <div className="client-welcome-hero">
-          <div className="partner-welcome-text">
-            <h2>Bienvenue, {user?.prenom || 'Cher Partenaire'}</h2>
-            <p>
-              Suivez vos projets, les étapes qui demandent votre attention et vos échanges avec l’équipe CBE.
-            </p>
-          </div>
-          <div className="client-welcome-shield">
-            <Icon name="shield" size={15} />
-            <span>Espace partenaire sécurisé</span>
-          </div>
-        </div>}
-
         {/* ── Navigation Tabs ────────────────────────────────── */}
         {/* ── TAB: PROJETS ───────────────────────────────────── */}
         {activeNav === 'overview' && <section className="partner-overview">
-          <header className="client-page-header-row"><div><div className="client-category-tag">ESPACE PARTENAIRE</div><h1 className="client-page-title">Vue d’ensemble</h1><p className="client-page-subtitle">Vos projets, échéances et échanges au même endroit.</p></div></header>
+          <header className="workspace-greeting"><h1>Bonjour, {user?.prenom || 'Partenaire'}</h1><p>Suivez vos projets, vos échéances et vos échanges avec votre équipe CBE.</p></header>
           <DashboardAnalytics
             loading={loading}
             metrics={[
@@ -349,11 +345,11 @@ export default function PartenaireSpace({ user, onLogout }) {
               { title: 'Tâches selon l’échéance', subtitle: `${dashboardMetrics.openTasks.length} tâche(s) ouverte(s)`, items: dashboardMetrics.deadlineBuckets },
             ]}
             priorities={{ title: 'Priorités de vos projets', subtitle: 'Retards, validations et échéances proches', items: dashboardMetrics.priorityItems, emptyLabel: 'Aucun retard, validation ou échéance dans les 7 prochains jours.' }}
-            onOpenProject={(projectId) => { const project = projects.find((item) => String(item.id) === String(projectId)); if (project) setSelectedProject(project); }}
+            onOpenProject={(projectId) => { const project = projects.find((item) => String(item.id) === String(projectId)); if (project) { setSelectedProjectTab('overview'); setSelectedProject(project); } }}
           />
           <div className="partner-overview-panels">
             <Card className="partner-overview-panel"><header><div><h2>Mes projets récents</h2><p>Accès direct à vos projets partenaires.</p></div><Button variant="ghost" onClick={() => setActiveNav('projects')}>Voir tout →</Button></header>
-              {loading ? <Skeleton count={3} card/> : projectsError ? <EmptyState title="Projets indisponibles">{projectsError}</EmptyState> : visibleProjects.slice(0, 4).map((project) => <button className="partner-overview-row" type="button" key={project.id} onClick={() => setSelectedProject(project)}><span><strong>{project.nom}</strong><small>{project.code || `Projet ${project.id}`} · {project.managerNom || 'Équipe CBE'}</small></span><Badge>{project.avancement || 0}%</Badge></button>)}
+              {loading ? <Skeleton count={3} card/> : projectsError ? <EmptyState title="Projets indisponibles">{projectsError}</EmptyState> : visibleProjects.slice(0, 4).map((project) => <button className="partner-overview-row" type="button" key={project.id} onClick={() => { setSelectedProjectTab('overview'); setSelectedProject(project); }}><span><strong>{project.nom}</strong><small>{project.code || `Projet ${project.id}`} · {project.managerNom || 'Équipe CBE'}</small></span><Badge>{project.avancement || 0}%</Badge></button>)}
               {!loading && !projectsError && projects.length === 0 && <EmptyState title="Aucun projet">Les projets qui vous sont attribués apparaîtront ici.</EmptyState>}
               {!loading && projects.length > 0 && visibleProjects.length === 0 && <EmptyState title="Aucun résultat">Modifiez votre recherche ou vos filtres.</EmptyState>}
             </Card>
@@ -445,7 +441,7 @@ export default function PartenaireSpace({ user, onLogout }) {
                     <div
                       key={p.id}
                       className="prj-card partner-project-card"
-                      onClick={() => setSelectedProject(p)}
+                      onClick={() => { setSelectedProjectTab('overview'); setSelectedProject(p); }}
                     >
                       <div className="prj-card-header">
                         <div className="prj-card-title-group">

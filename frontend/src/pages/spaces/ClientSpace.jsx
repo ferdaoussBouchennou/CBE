@@ -4,12 +4,12 @@ import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import DashboardAnalytics from '../../components/DashboardAnalytics';
 import MeetingsPage from '../../components/MeetingsPage';
-import ClientSidebar from '../../components/ClientSidebar';
+import AppShell from '../../components/AppShell';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
 import { getEffectiveMeetingStatus, parseMeetingDate } from '../../utils/meetings';
 import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} from '../../components/ui';
-import NetworkBanner from '../../components/ui/NetworkBanner';
+
 import DocumentFilters from '../../components/ui/DocumentFilters';
 import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
 import { getClientDemandAnalytics, getWorkspaceAnalytics } from '../../utils/dashboardMetrics';
@@ -106,8 +106,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   const [selectedProject, setSelectedProject] = useState(null);
   const [selectedProjectTab, setSelectedProjectTab] = useState('avancement');
   const [ajoutOrigin, setAjoutOrigin] = useState('projets');
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const notify = useCallback((message, type = 'error') => setToast({ message, type }), []);
   const dismissToast = useCallback(() => setToast(null), []);
@@ -125,7 +123,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
 
   // Calendar & Meetings state
 
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Profile form
   const [profileData, setProfileData] = useState({
@@ -168,15 +165,11 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   useEffect(() => { loadClientProfile(); }, [loadClientProfile]);
 
   const filterRef = useRef(null);
-  const userMenuRef = useRef(null);
-  const notifRef = useRef(null);
 
   // Close menus on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (filterRef.current && !filterRef.current.contains(e.target)) setShowFilterMenu(false);
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) setUserMenuOpen(false);
-      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -446,7 +439,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   };
 
   const openNotification = (n) => {
-    setNotifOpen(false);
     if (!n.lu) {
       api.patch(`/notifications/${encodeURIComponent(n.id)}/lu`)
         .then(() => setNotifications((current) => current.map((item) =>
@@ -556,16 +548,6 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
   };
 
   // ── User display ────────────────────────────────────────────────
-  const clientFullName = user
-    ? `${user.prenom || ''} ${user.nom || ''}`.trim() || user.email || 'Client'
-    : 'Client';
-  const clientInitials = useMemo(() => {
-    if (!user) return 'C';
-    const p = user.prenom?.[0] || '';
-    const n = user.nom?.[0] || '';
-    return (p + n).toUpperCase() || user.email?.[0]?.toUpperCase() || 'C';
-  }, [user]);
-
   // ── Status badge helpers ────────────────────────────────────────
   function getStatusBadge(statut) {
     const norm = (statut || '').toUpperCase();
@@ -627,155 +609,41 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
     setSelectedProjectTab(tab);
     setSelectedProject(project);
   };
+  const handleGlobalSearch = (result) => {
+    if (result.category === 'demandes') { handleSelectTab('demandes'); return; }
+    if (result.category === 'reunions') { handleSelectTab('reunions'); return; }
+    const projectId = result.category === 'projets' ? result.id : result.projetId;
+    const project = projects.find(item => String(item.id) === String(projectId));
+    if (!project) return;
+    const tab = ({ taches: 'taches', documents: 'documents', messages: 'messages' })[result.category] || 'avancement';
+    openProject(project, tab);
+  };
 
   return (
-    <div className="client-space-layout">
-      <NetworkBanner />
-      {/* ── Left Sidebar ─────────────────────────────────────── */}
-      <ClientSidebar
-        activeTab={activeTab}
-        onSelectTab={handleSelectTab}
-        onLogout={onLogout}
-        mobileOpen={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-      />
-
-      {/* ── Main Content ─────────────────────────────────────── */}
-      <div className="client-space-main">
-        {/* ── Topbar ────────────────────────────────────────── */}
-        <header className="client-topbar">
-          <div className="client-topbar-left">
-            <button
-              type="button"
-              className="client-topbar-menu-btn"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Ouvrir le menu"
-            >
-              <Icon name="menu" size={20} />
-            </button>
-            <div className="client-topbar-breadcrumb">
-              {selectedProject ? (
-                <>
-                  <button
-                    type="button"
-                    className="client-crumb-link"
-                    onClick={() => {
-                      setSelectedProject(null);
-                      fetchClientProjects();
-                    }}
-                  >
-                    Mes Projets
-                  </button>
-                  <span className="client-crumb-sep">&gt;</span>
-                  <span className="client-crumb-current">{selectedProject.nom}</span>
-                </>
-              ) : (
-                <>
-                  <span className="client-crumb-root">Espace Client</span>
-                  <span className="client-crumb-sep">&gt;</span>
-                  <span className="client-crumb-current">
-                    {activeTab === 'projets' && 'Projets'}
-                    {activeTab === 'reunions' && 'Réunions'}
-                    {activeTab === 'demandes' && 'Mes demandes'}
-                    {activeTab === 'documents' && 'Documents'}
-                    {activeTab === 'overview' && "Vue d'ensemble"}
-                    {(activeTab === 'profil' || activeTab === 'settings') && 'Profil'}
-                    {activeTab === 'ajout' && "Nouvelle demande"}
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="client-topbar-actions">
-            <div className="client-search-box">
-              <Icon name="search" size={15} />
-              <input
-                type="text"
-                placeholder="Rechercher dans CBE..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <span className="client-search-badge">⌘ K</span>
-            </div>
-
-            <div className="client-notif-wrap" ref={notifRef}>
-              <button
-                type="button"
-                className="client-btn-notification"
-                title="Notifications"
-                onClick={() => setNotifOpen((prev) => !prev)}
-              >
-                <Icon name="bell" size={18} />
-                {notifications.some((notification) => !notification.lu) && <span className="client-notif-dot" />}
-              </button>
-              {notifOpen && (
-                <div className="client-notif-panel">
-                  <div className="client-notif-panel-head">Notifications</div>
-                  {notifications.length === 0 ? (
-                    <p className="client-notif-empty">Aucune notification pour le moment.</p>
-                  ) : (
-                    notifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        className={`client-notif-item ${n.lu ? 'read' : 'unread'}`}
-                        onClick={() => openNotification(n)}
-                      >
-                        <strong>{n.titre}</strong>
-                        <span>{n.message}</span>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="client-profile-dropdown-wrapper" ref={userMenuRef}>
-              <button
-                type="button"
-                className="client-profile-trigger"
-                onClick={() => setUserMenuOpen((prev) => !prev)}
-              >
-                <div className="client-user-avatar-circle">{clientInitials}</div>
-                <div className="client-user-info-text">
-                  <span className="client-user-fullname">{clientFullName}</span>
-                  <span className="client-user-subrole">Client</span>
-                </div>
-                <Icon name="chevron" size={14} />
-              </button>
-
-              {userMenuOpen && (
-                <div className="client-user-menu">
-                  <button
-                    type="button"
-                    className="client-menu-item"
-                    onClick={() => { setActiveTab('profil'); setUserMenuOpen(false); }}
-                  >
-                    <Icon name="user" size={15} />
-                    <span>Mon profil</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="client-menu-item"
-                    onClick={() => { setActiveTab('projets'); setUserMenuOpen(false); }}
-                  >
-                    <Icon name="folder" size={15} />
-                    <span>Mes projets</span>
-                  </button>
-                  <hr style={{ margin: '4px 0', border: 'none', borderTop: '1px solid #f1f5f9' }} />
-                  <button type="button" className="client-menu-item logout" onClick={onLogout}>
-                    <Icon name="logout" size={15} />
-                    <span>Se déconnecter</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* ── Content ───────────────────────────────────────── */}
-        <main className="client-content-view">
+    <AppShell
+      roleLabel="ESPACE CLIENT"
+      activeTab={selectedProject ? 'projets' : activeTab}
+      navItems={[
+        { id: 'overview', label: "Vue d'ensemble", icon: 'grid' },
+        { id: 'projets', label: 'Mes projets', icon: 'folder' },
+        { id: 'reunions', label: 'Mes réunions', icon: 'calendar' },
+        { id: 'demandes', label: 'Mes demandes', icon: 'send' },
+        { id: 'documents', label: 'Documents', icon: 'file' },
+      ]}
+      onNavigate={handleSelectTab}
+      user={user}
+      onLogout={onLogout}
+      breadcrumbRoot={selectedProject ? 'Mes projets' : 'Espace client'}
+      breadcrumbCurrent={selectedProject?.nom || ({ overview: "Vue d'ensemble", projets: 'Mes projets', reunions: 'Mes réunions', demandes: 'Mes demandes', documents: 'Documents', profil: 'Profil', ajout: 'Nouvelle demande' }[activeTab] || 'Espace client')}
+      onBreadcrumbRoot={selectedProject ? () => { setSelectedProject(null); fetchClientProjects(); } : undefined}
+      notifications={notifications}
+      onNotificationClick={openNotification}
+      onMarkAllRead={async () => { try { await api.patch('/notifications/lu'); setNotifications(current => current.map(item => ({ ...item, lu: true }))); } catch {} }}
+      searchValue={search}
+      onSearch={setSearch}
+      onSearchNavigate={handleGlobalSearch}
+    >
+      <main className="client-content-view">
           {selectedProject ? (
             <ClientProjectDetail
               project={selectedProject}
@@ -1249,19 +1117,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               ==================================================== */}
               {activeTab === 'overview' && (
                 <>
-                  <div className="client-welcome-hero">
-                    <div>
-                      <h2>Bienvenue, {clientFullName}</h2>
-                      <p>
-                        Suivez en temps réel vos projets, validez les étapes qui vous sont soumises
-                        et collaborez en toute sécurité avec votre équipe CBE dédiée.
-                      </p>
-                    </div>
-                    <div className="client-welcome-shield">
-                      <Icon name="shield" size={16} />
-                      <span>Espace client sécurisé</span>
-                    </div>
-                  </div>
+                  <header className="workspace-greeting"><h1>Bonjour, {user?.prenom || 'Client'}</h1><p>Suivez vos projets, vos échéances et vos échanges avec votre équipe CBE.</p></header>
 
                   <DashboardAnalytics
                     loading={loading || demandesLoading}
@@ -1458,9 +1314,7 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
             </>
           )}
         </main>
-      </div>
-
       <Toast message={toast?.message} type={toast?.type} onClose={dismissToast}/>
-    </div>
+    </AppShell>
   );
 }

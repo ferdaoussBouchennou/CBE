@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ClientSidebar from './ClientSidebar';
 import Icon from './Icon';
 import NetworkBanner from './ui/NetworkBanner';
+import SearchBox from './ui/SearchBox';
 import './AppShell.css';
 
 export default function AppShell({
@@ -19,6 +20,7 @@ export default function AppShell({
   onMarkAllRead,
   searchValue = '',
   onSearch,
+  onSearchNavigate,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -47,7 +49,7 @@ export default function AppShell({
             <div className="app-shell-breadcrumb">{onBreadcrumbRoot ? <button type="button" onClick={onBreadcrumbRoot}>{breadcrumbRoot}</button> : <span>{breadcrumbRoot}</span>}<b>›</b><strong>{breadcrumbCurrent}</strong></div>
           </div>
           <div className="app-shell-actions">
-            <label className="app-shell-search"><Icon name="search" size={15}/><input aria-label="Rechercher" type="search" placeholder="Rechercher dans CBE..." value={searchValue} onChange={(event) => onSearch?.(event.target.value)}/><span>⌘ K</span></label>
+            <SearchBox onSelect={onSearchNavigate} onQuery={onSearch}/>
             <div className="app-shell-popover-wrap">
               <button className="app-shell-icon-button" type="button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} non lues` : ''}`} onClick={() => { setNotificationsOpen((open) => !open); setProfileOpen(false); }}><Icon name="bell" size={18}/>{unreadCount > 0 && <span className="app-shell-notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}</button>
               {notificationsOpen && <section className="app-shell-notifications"><header><strong>Notifications</strong>{unreadCount > 0 && <button type="button" onClick={onMarkAllRead}>Tout marquer comme lu</button>}</header>{notifications.length ? notifications.map((notification) => <button key={notification.id} type="button" className={`app-shell-notification ${notification.lu ? '' : 'is-unread'}`} onClick={() => { onNotificationClick?.(notification); setNotificationsOpen(false); }}><strong>{notification.titre}</strong><span>{notification.message}</span></button>) : <p>Aucune notification pour le moment.</p>}</section>}
@@ -58,7 +60,7 @@ export default function AppShell({
             </div>
           </div>
         </header>
-        <main className="app-shell-content">{children}</main>
+        <div className="app-shell-content">{children}</div>
       </div>
     </div>
   );
