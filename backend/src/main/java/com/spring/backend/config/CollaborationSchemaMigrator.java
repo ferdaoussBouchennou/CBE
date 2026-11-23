@@ -160,6 +160,53 @@ public class CollaborationSchemaMigrator implements ApplicationRunner {
         runQuiet("ALTER TABLE tache MODIFY COLUMN auteur_id BIGINT UNSIGNED NULL");
         runQuiet("ALTER TABLE tache MODIFY COLUMN responsable_id BIGINT UNSIGNED NULL");
 
+        // Dossier de clôture et livrables
+        runQuiet("CREATE TABLE IF NOT EXISTS dossier_cloture ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "projet_id BIGINT UNSIGNED NOT NULL, "
+                + "cree_par BIGINT UNSIGNED NOT NULL, "
+                + "contenu_json LONGTEXT NOT NULL, "
+                + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "UNIQUE KEY uq_dossier_cloture_projet (projet_id), "
+                + "CONSTRAINT fk_dossier_cloture_projet FOREIGN KEY (projet_id) REFERENCES projet (id), "
+                + "CONSTRAINT fk_dossier_cloture_cree_par FOREIGN KEY (cree_par) REFERENCES utilisateur (id)"
+                + ") ENGINE=InnoDB");
+
+        runQuiet("CREATE TABLE IF NOT EXISTS livrable ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "projet_id BIGINT UNSIGNED NOT NULL, "
+                + "volet_id BIGINT UNSIGNED NOT NULL, "
+                + "titre VARCHAR(255) NOT NULL, "
+                + "description TEXT NULL, "
+                + "statut VARCHAR(50) NOT NULL DEFAULT 'EN_ATTENTE', "
+                + "created_by BIGINT UNSIGNED NOT NULL, "
+                + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "CONSTRAINT fk_livrable_projet FOREIGN KEY (projet_id) REFERENCES projet (id), "
+                + "CONSTRAINT fk_livrable_volet FOREIGN KEY (volet_id) REFERENCES volet (id), "
+                + "CONSTRAINT fk_livrable_created_by FOREIGN KEY (created_by) REFERENCES utilisateur (id)"
+                + ") ENGINE=InnoDB");
+
+        runQuiet("CREATE TABLE IF NOT EXISTS livrable_version ("
+                + "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, "
+                + "livrable_id BIGINT UNSIGNED NOT NULL, "
+                + "numero INT NOT NULL, "
+                + "document_id BIGINT UNSIGNED NOT NULL, "
+                + "soumis_par BIGINT UNSIGNED NOT NULL, "
+                + "commentaire_soumission TEXT NULL, "
+                + "commentaire_reponse TEXT NULL, "
+                + "repondu_par BIGINT UNSIGNED NULL, "
+                + "repondu_le DATETIME NULL, "
+                + "statut VARCHAR(50) NOT NULL DEFAULT 'EN_ATTENTE', "
+                + "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                + "PRIMARY KEY (id), "
+                + "CONSTRAINT fk_livrable_version_livrable FOREIGN KEY (livrable_id) REFERENCES livrable (id), "
+                + "CONSTRAINT fk_livrable_version_document FOREIGN KEY (document_id) REFERENCES document (id), "
+                + "CONSTRAINT fk_livrable_version_soumis_par FOREIGN KEY (soumis_par) REFERENCES utilisateur (id), "
+                + "CONSTRAINT fk_livrable_version_repondu_par FOREIGN KEY (repondu_par) REFERENCES utilisateur (id)"
+                + ") ENGINE=InnoDB");
+
         log.info("Schéma collaboration (sujets d'échange) aligné.");
     }
 

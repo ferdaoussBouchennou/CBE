@@ -42,6 +42,7 @@ public class ProjectService {
     private final JournalAuditService journalAuditService;
     private final WorkflowModeleRepository workflowModeleRepository;
     private final ObjectMapper objectMapper;
+    private final DossierClotureRepository dossierClotureRepository;
 
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy",
             Locale.FRENCH);
@@ -372,6 +373,15 @@ public class ProjectService {
         verifyEnterpriseOnly(currentUser);
         verifyAccess(projet, currentUser);
         String normalized = normalizeProjectStatut(newStatus);
+
+        // Règle métier : On ne peut pas archiver directement un projet s'il n'a pas été clôturé via son dossier de clôture
+        if ("ARCHIVE".equals(normalized) && !"ARCHIVE".equalsIgnoreCase(projet.getStatut())) {
+            boolean isCloture = dossierClotureRepository.findByProjetId(id).isPresent();
+            if (!isCloture) {
+                throw new IllegalStateException("Un projet ne peut pas être archivé directement. Vous devez d'abord le clôturer depuis l'onglet « Livrables et clôture ».");
+            }
+        }
+
         projet.setStatut(normalized);
         Projet saved = projetRepository.save(projet);
         journalAuditService.logUserAction(currentUser, saved.getId(), null, "PROJET_STATUT", "PROJET",

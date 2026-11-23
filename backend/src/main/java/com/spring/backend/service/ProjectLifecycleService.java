@@ -6,6 +6,7 @@ import com.spring.backend.dto.document.DocumentResponse;
 import com.spring.backend.entity.*;
 import com.spring.backend.repository.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -13,7 +14,7 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.*;
 
-@Service @RequiredArgsConstructor
+@Service @RequiredArgsConstructor @Slf4j
 public class ProjectLifecycleService {
     private final ProjetRepository projetRepository;
     private final VoletRepository voletRepository;
@@ -112,7 +113,12 @@ public class ProjectLifecycleService {
         dossier.put("decisions", project.getVolets().stream().flatMap(v -> workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(v.getId()).stream()).map(this::decisionMap).toList());
         dossier.put("documents", documentRepository.findByProjetIdAndSupprimeAndReunionIsNullOrderByCreatedAtDesc(projectId, false).stream().map(this::documentMap).toList());
         String json;
-        try { json = objectMapper.writeValueAsString(dossier); } catch (Exception e) { throw new IllegalStateException("Impossible de générer le dossier de clôture.", e); }
+        try {
+            json = objectMapper.writeValueAsString(dossier);
+        } catch (Exception e) {
+            log.error("Erreur de sérialisation JSON du dossier de clôture pour le projet {}: {}", projectId, e.getMessage(), e);
+            throw new IllegalStateException("Impossible de générer le dossier de clôture : " + e.getMessage(), e);
+        }
         dossierRepository.save(DossierCloture.builder().projet(project).creePar(user).contenuJson(json).build());
         project.setStatut("ARCHIVE"); projetRepository.save(project);
         auditService.logUserAction(user, projectId, null, "PROJET_CLOTURE", "PROJET", projectId, "Dossier de clôture généré et partagé");

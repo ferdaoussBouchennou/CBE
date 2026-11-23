@@ -191,17 +191,21 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
     e.stopPropagation();
     const s = (p.statut || '').toUpperCase();
     const isArchived = ['ARCHIVE', 'CLOTURE', 'TERMINE'].includes(s);
-    const targetStatus = isArchived ? 'ACTIF' : 'ARCHIVE';
-    const confirmMsg = isArchived
-      ? `Voulez-vous réactiver le projet « ${p.nom} » ? Le projet redeviendra Actif.`
-      : `Voulez-vous archiver le projet « ${p.nom} » ? Le projet passera en lecture seule et sera classé dans l'onglet « Archivés ».`;
-    if (!window.confirm(confirmMsg)) return;
 
-    try {
-      const res = await api.patch(`/projects/${p.id}/status`, { statut: targetStatus });
-      handleProjectUpdated(res.data);
-    } catch (err) {
-      alert(err.response?.data?.error || 'Erreur lors du changement de statut du projet');
+    if (isArchived) {
+      if (!window.confirm(`Voulez-vous réactiver le projet « ${p.nom} » ? Le projet redeviendra Actif.`)) return;
+      try {
+        const res = await api.patch(`/projects/${p.id}/status`, { statut: 'ACTIF' });
+        handleProjectUpdated(res.data);
+      } catch (err) {
+        alert(err.response?.data?.error || 'Erreur lors de la réactivation du projet');
+      }
+    } else {
+      // Pour archiver, on redirige vers le détail du projet dans l'onglet Livrables et clôture
+      if (window.confirm(`Pour archiver le projet « ${p.nom} », il doit d'abord être formellement clôturé via la validation de ses livrables et tâches.\n\nSouhaitez-vous ouvrir l'espace de clôture ?`)) {
+        setSelectedProject(null);
+        setSelectedProjectDetail(p);
+      }
     }
   };
 
@@ -527,15 +531,17 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
                         </td>
                         <td style={{ textAlign: 'right' }}>
                           <div className="prj-table-actions" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className={`prj-card-archive-btn ${isArchived ? 'is-archived' : ''}`}
-                              onClick={(e) => handleToggleArchiveProject(e, p)}
-                              title={isArchived ? 'Réactiver le projet' : 'Archiver le projet'}
-                            >
-                              <Icon name={isArchived ? 'refresh' : 'archive'} size={13} />
-                              <span>{isArchived ? 'Réactiver' : 'Archiver'}</span>
-                            </button>
+                            {isArchived && (
+                              <button
+                                type="button"
+                                className="prj-card-archive-btn is-archived"
+                                onClick={(e) => handleToggleArchiveProject(e, p)}
+                                title="Réactiver le projet"
+                              >
+                                <Icon name="refresh" size={13} />
+                                <span>Réactiver</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="projects-btn-table-view"
@@ -583,15 +589,17 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
                           <span className="prj-status-dot" />
                           <span>{getStatusLabel(p.statut)}</span>
                         </span>
-                        <button
-                          type="button"
-                          className={`prj-card-archive-btn ${isArchived ? 'is-archived' : ''}`}
-                          onClick={(e) => handleToggleArchiveProject(e, p)}
-                          title={isArchived ? 'Réactiver le projet' : 'Archiver le projet'}
-                        >
-                          <Icon name={isArchived ? 'refresh' : 'archive'} size={13} />
-                          <span>{isArchived ? 'Réactiver' : 'Archiver'}</span>
-                        </button>
+                        {isArchived && (
+                          <button
+                            type="button"
+                            className="prj-card-archive-btn is-archived"
+                            onClick={(e) => handleToggleArchiveProject(e, p)}
+                            title="Réactiver le projet"
+                          >
+                            <Icon name="refresh" size={13} />
+                            <span>Réactiver</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 

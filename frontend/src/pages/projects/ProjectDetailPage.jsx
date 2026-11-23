@@ -905,13 +905,19 @@ export default function ProjectDetailPage({
   };
 
   const handleProjectStatusChange = async (statut) => {
+    if (statut === 'ARCHIVE' && !isProjectFrozen) {
+      if (window.confirm("Pour archiver et clôturer ce projet, vous devez valider l'ensemble des livrables et la checklist de fin de mission.\n\nSouhaitez-vous vous rendre sur l'onglet « Livrables et clôture » ?")) {
+        setActiveTab('lifecycle');
+      }
+      return;
+    }
     try {
       setIsUpdatingProjectStatus(true);
       const res = await api.patch(`/projects/${project.id}/status`, { statut });
       setProject(res.data);
       if (onProjectUpdated) onProjectUpdated(res.data);
     } catch (err) {
-      alert(err.response?.data?.error || 'Impossible de changer le statut du projet.');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Impossible de changer le statut du projet.');
     } finally {
       setIsUpdatingProjectStatus(false);
     }
@@ -1110,7 +1116,7 @@ export default function ProjectDetailPage({
                 >
                   <option value="ACTIF">Actif</option>
                   <option value="EN_PAUSE">En pause</option>
-                  <option value="ARCHIVE">Archivé</option>
+                  {isProjectFrozen && <option value="ARCHIVE">Archivé</option>}
                 </select>
               )}
             </div>
