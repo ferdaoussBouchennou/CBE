@@ -380,7 +380,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
             </span>
             <input
               type="text"
-              placeholder="Rechercher par nom, code, client, manager..."
+              placeholder="Rechercher par nom, code, client..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -627,7 +627,7 @@ export default function ProjectsPage({ user, onLogout, initialProjectId, initial
                       </div>
                       <div className="prj-meta-item">
                         <span className="prj-meta-label">Échéance</span>
-                        <span className="prj-meta-value">{p.dateEcheance || 'Non définie'}</span>
+                        <span className="prj-meta-value">{fmtDate(p.dateEcheance) || 'Non définie'}</span>
                       </div>
                     </div>
 
