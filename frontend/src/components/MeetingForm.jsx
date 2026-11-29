@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import api from '../api/axios';
 import {Button,FormField,Modal,Select} from './ui';
 import Icon from './Icon';
 import MeetingLocationMap from './MeetingLocationMap';
@@ -8,16 +9,47 @@ const localValue=(d,t)=>d&&t?`${d}T${t}`:'';
 const splitLocal=(value)=>{const [date='',time='']=String(value||'').split('T');return {date,time}};
 const localToday=()=>{const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`};
 const nextLocalMinute=()=>{const next=new Date();next.setSeconds(0,0);next.setMinutes(next.getMinutes()+1);return `${String(next.getHours()).padStart(2,'0')}:${String(next.getMinutes()).padStart(2,'0')}`};
-export default function MeetingForm({mode='project',project,projects=[],demand,data,onChange,onSubmit,onCancel,onProjectChange,loading=false,editing=false,ongoing=false,warning='',initialData,voletType}){
+export default function MeetingForm({mode='project',project,projects=[],demand,data,onChange,onSubmit,onCancel,onProjectChange,loading=false,editing=false,ongoing=false,warning='',initialData,voletType,currentUser,defaultAddress}){
   const [requestData,setRequestData]=useState(initialData||{});
   const [dateWarning,setDateWarning]=useState('');
   const [hasAttemptedSubmit,setHasAttemptedSubmit]=useState(false);
+  const [enterpriseAddress, setEnterpriseAddress] = useState(defaultAddress || currentUser?.adresseEntreprise || '');
+  const [enterpriseNom, setEnterpriseNom] = useState(currentUser?.nomEntreprise || project?.nomEntreprise || '');
+
+  useEffect(() => {
+    if (!enterpriseAddress) {
+      api.get('/auth/me').then(res => {
+        if (res.data?.adresseEntreprise) setEnterpriseAddress(res.data.adresseEntreprise);
+        if (res.data?.nomEntreprise) setEnterpriseNom(res.data.nomEntreprise);
+      }).catch(() => {});
+    }
+  }, [enterpriseAddress]);
+
   useEffect(()=>{if(mode==='request')setRequestData(initialData||{})},[mode,initialData]);
   const isRequest=mode==='request';
   const isClient=mode==='client';
   const isPartner=mode==='partner';
   const value=isRequest?requestData:data;
   const update=(changes)=>isRequest?setRequestData(previous=>({...previous,...changes})):onChange({...value,...changes});
+
+  const handleSelectPresentiel = () => {
+    const fallbackAddr = enterpriseAddress || defaultAddress || currentUser?.adresseEntreprise || '';
+    const fallbackNom = enterpriseNom || currentUser?.nomEntreprise || project?.nomEntreprise || "Siège de l'entreprise";
+    let fallbackVille = value?.lieuVille || '';
+    if (!fallbackVille && fallbackAddr) {
+      const parts = fallbackAddr.split(',').map(s => s.trim());
+      if (parts.length > 1) fallbackVille = parts[parts.length - 1];
+    }
+    update({
+      type: 'PRESENTIEL',
+      lienVisio: '',
+      lieuNom: value?.lieuNom || fallbackNom,
+      lieuAdresse: value?.lieuAdresse || fallbackAddr,
+      lieuVille: fallbackVille,
+      lieuLatitude: value?.lieuLatitude ?? null,
+      lieuLongitude: value?.lieuLongitude ?? null,
+    });
+  };
   const volets=(project?.volets||[]).filter((volet)=>!voletType||volet.type===voletType);
   const selectedVolet=volets.find(v=>String(v.id)===String(value?.voletId))||null;
   const participantOptions=useMemo(()=>{
@@ -84,7 +116,7 @@ export default function MeetingForm({mode='project',project,projects=[],demand,d
         <section className="meeting-form-time-card"><strong>Début de la réunion *</strong><FormField label="Date"><input className="ui-field-control" type="date" required min={localToday()} value={startParts.date} onChange={e=>updateDateTime('start','date',e.target.value)} disabled={ongoing}/></FormField><FormField label="Heure"><input className="ui-field-control" type="time" required step="60" min={startParts.date===localToday()?nextLocalMinute():undefined} value={startParts.time} onChange={e=>updateDateTime('start','time',e.target.value)} disabled={ongoing}/></FormField></section>
         <section className="meeting-form-time-card"><strong>Fin de la réunion (facultative)</strong><FormField label="Date"><input className="ui-field-control" type="date" min={startParts.date||localToday()} value={endParts.date} onChange={e=>updateDateTime('end','date',e.target.value)}/></FormField><FormField label="Heure"><input className="ui-field-control" type="time" step="60" min={endParts.date===startParts.date&&startParts.time?startParts.time:undefined} value={endParts.time} onChange={e=>updateDateTime('end','time',e.target.value)}/></FormField><small>Sans heure de fin, la durée par défaut est d'une heure.</small></section>
       </div>
-      <fieldset className="meeting-form-format"><legend>Format de la réunion *</legend><label><input type="radio" name="meeting-format" checked={(value?.type||'EN_LIGNE')==='EN_LIGNE'} onChange={()=>update({type:'EN_LIGNE',lienVisio:value?.lienVisio||'',lieuNom:'',lieuAdresse:'',lieuVille:'',lieuComplement:'',lieuLatitude:null,lieuLongitude:null})}/>En ligne (Visio)</label><label><input type="radio" name="meeting-format" checked={value?.type==='PRESENTIEL'} onChange={()=>update({type:'PRESENTIEL',lienVisio:'',lieuLatitude:value?.lieuLatitude??null,lieuLongitude:value?.lieuLongitude??null})}/>Présentiel</label></fieldset>
+      <fieldset className="meeting-form-format"><legend>Format de la réunion *</legend><label><input type="radio" name="meeting-format" checked={(value?.type||'EN_LIGNE')==='EN_LIGNE'} onChange={()=>update({type:'EN_LIGNE',lienVisio:value?.lienVisio||'',lieuNom:'',lieuAdresse:'',lieuVille:'',lieuComplement:'',lieuLatitude:null,lieuLongitude:null})}/>En ligne (Visio)</label><label><input type="radio" name="meeting-format" checked={value?.type==='PRESENTIEL'} onChange={handleSelectPresentiel}/>Présentiel</label></fieldset>
       {value?.type==='EN_LIGNE'?<FormField label="Lien visio"><input className="ui-field-control" type="url" required placeholder="https://…" value={value?.lienVisio||''} onChange={e=>update({lienVisio:e.target.value})}/></FormField>:<><FormField label="Lieu"><input className="ui-field-control" required value={value?.lieuNom||''} onChange={e=>update({lieuNom:e.target.value})}/></FormField><FormField label="Ville"><input className="ui-field-control" required value={value?.lieuVille||''} onChange={e=>update({lieuVille:e.target.value,lieuLatitude:null,lieuLongitude:null})}/></FormField><p className="meeting-location-guidance">Saisissez le lieu et la ville, puis cliquez sur « Rechercher le lieu » : l’adresse et le repère seront proposés automatiquement. Vous pourrez corriger l’adresse si nécessaire.</p><FormField label="Adresse"><input className="ui-field-control" required value={value?.lieuAdresse||''} onChange={e=>update({lieuAdresse:e.target.value,lieuLatitude:null,lieuLongitude:null})}/></FormField><MeetingLocationMap editable place={value?.lieuNom||''} address={value?.lieuAdresse||''} city={value?.lieuVille||''} latitude={value?.lieuLatitude} longitude={value?.lieuLongitude} onAddressChange={lieuAdresse=>update({lieuAdresse,lieuLatitude:null,lieuLongitude:null})} onCityChange={lieuVille=>update({lieuVille,lieuLatitude:null,lieuLongitude:null})} onPositionChange={({lat,lng})=>update({lieuLatitude:lat,lieuLongitude:lng})} onLocationSelect={({address,city,lat,lng})=>update({lieuAdresse:address||value?.lieuAdresse||'',lieuVille:city||value?.lieuVille||'',lieuLatitude:lat,lieuLongitude:lng})}/></>}
       {(mode==='project'||isClient||isPartner)&&<FormField label="Rappel"><Select value={value?.rappelMinutes||60} onChange={e=>update({rappelMinutes:Number(e.target.value)})}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 heure</option><option value={120}>2 heures</option><option value={1440}>24 heures</option></Select></FormField>}
       <FormField label="Ordre du jour / Précisions (optionnel)"><textarea className="ui-field-control" rows={3} placeholder="Points à aborder et ordre du jour…" value={value?.description||''} onChange={e=>update({description:e.target.value})}/></FormField>

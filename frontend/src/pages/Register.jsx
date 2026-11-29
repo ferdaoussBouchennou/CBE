@@ -21,6 +21,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
     secteur: '',
     taille: '1-10',
     pays: 'MA',
+    adresse: '',
     prenom: '',
     nom: '',
     email: '',
@@ -62,6 +63,7 @@ export default function Register({ onComplete, onLogin, onHome }) {
         secteur: formData.secteur || 'Services & conseil',
         taille: formData.taille,
         pays: formData.pays,
+        adresse: formData.adresse?.trim() || null,
         prenom: formData.prenom.trim(),
         nom: formData.nom.trim(),
         email: formData.email.trim(),
@@ -212,6 +214,19 @@ export default function Register({ onComplete, onLogin, onHome }) {
                 <option value="BE">Belgique</option>
                 <option value="Autre">Autre</option>
               </select>
+            </label>
+
+            <label>
+              Adresse de l’entreprise
+              <div>
+                <Icon name="home" size={16} />
+                <input
+                  name="adresse"
+                  value={formData.adresse}
+                  onChange={handleChange}
+                  placeholder="Ex. 120 Boulevard Zerktouni, Casablanca"
+                />
+              </div>
             </label>
 
             <button type="submit" className="btn btn-primary">

@@ -162,6 +162,11 @@ public class AuthService {
             applyNotificationPreferences(user, request.getPreferencesNotifications());
             changed = true;
         }
+        if (request.getAdresseEntreprise() != null && user.getEntreprise() != null) {
+            user.getEntreprise().setAdresse(request.getAdresseEntreprise().trim());
+            entrepriseRepository.save(user.getEntreprise());
+            changed = true;
+        }
         if (!changed) return toUserDto(user);
         Utilisateur saved = utilisateurRepository.save(user);
         journalAuditService.logUserAction(saved, null, null, "MODIFICATION_PROFIL", "UTILISATEUR",
@@ -285,6 +290,7 @@ public class AuthService {
                 .raisonSociale(u.getRaisonSociale())
                 .entrepriseId(u.getEntreprise() != null ? u.getEntreprise().getId() : null)
                 .nomEntreprise(u.getEntreprise() != null ? u.getEntreprise().getNom() : null)
+                .adresseEntreprise(u.getEntreprise() != null ? u.getEntreprise().getAdresse() : null)
                 .derniereConnexion(u.getDerniereConnexion())
                 .passwordChangedAt(u.getPasswordChangedAt())
                 .preferencesNotifications(notificationPreferences(u))

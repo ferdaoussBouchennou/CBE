@@ -252,10 +252,10 @@ export default function ProjectDetailPage({
   // Documents state
   const [documents, setDocuments] = useState([]);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
-  const [documentTotal,setDocumentTotal]=useState(0);
-  const [documentError,setDocumentError]=useState('');
-  const [documentPreview,setDocumentPreview]=useState(null);
-  const [documentFilters,setDocumentFilters]=useState({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0});
+  const [documentTotal, setDocumentTotal] = useState(0);
+  const [documentError, setDocumentError] = useState('');
+  const [documentPreview, setDocumentPreview] = useState(null);
+  const [documentFilters, setDocumentFilters] = useState({ q: '', projetId: '', du: '', au: '', origine: '', tacheId: '', deposePar: '', type: '', size: '', sujetId: '', tri: 'RECENT', page: 0 });
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
   const [selectedDocFile, setSelectedDocFile] = useState(null);
   const [docVoletId, setDocVoletId] = useState('');
@@ -336,19 +336,19 @@ export default function ProjectDetailPage({
     try {
       setLoadingDocuments(true);
       setDocumentError('');
-      const params={...documentFilters,projetId:effectiveProjectId,page:documentFilters.page,taille:20};delete params.size;
-      if(documentFilters.size==='LT1')params.tailleMax=1024*1024-1;
-      if(documentFilters.size==='1_5'){params.tailleMin=1024*1024;params.tailleMax=5*1024*1024;}
-      if(documentFilters.size==='GT5')params.tailleMin=5*1024*1024+1;
-      Object.keys(params).forEach(key=>{if(params[key]===''||params[key]==null)delete params[key]});
-      const res = await api.get('/documents',{params});
-      setDocuments(Array.isArray(res.data?.items)?res.data.items:[]);setDocumentTotal(Number(res.data?.total)||0);
+      const params = { ...documentFilters, projetId: effectiveProjectId, page: documentFilters.page, taille: 20 }; delete params.size;
+      if (documentFilters.size === 'LT1') params.tailleMax = 1024 * 1024 - 1;
+      if (documentFilters.size === '1_5') { params.tailleMin = 1024 * 1024; params.tailleMax = 5 * 1024 * 1024; }
+      if (documentFilters.size === 'GT5') params.tailleMin = 5 * 1024 * 1024 + 1;
+      Object.keys(params).forEach(key => { if (params[key] === '' || params[key] == null) delete params[key] });
+      const res = await api.get('/documents', { params });
+      setDocuments(Array.isArray(res.data?.items) ? res.data.items : []); setDocumentTotal(Number(res.data?.total) || 0);
     } catch (err) {
-      setDocumentError(err.response?.data?.error||'Impossible de charger les documents.');
+      setDocumentError(err.response?.data?.error || 'Impossible de charger les documents.');
     } finally {
       setLoadingDocuments(false);
     }
-  }, [effectiveProjectId,documentFilters]);
+  }, [effectiveProjectId, documentFilters]);
 
   const fetchHistory = useCallback(async () => {
     if (!effectiveProjectId) return;
@@ -695,8 +695,8 @@ export default function ProjectDetailPage({
 
   const handleDownloadDoc = async (doc) => {
     try {
-      const res = doc.resourceType==='DEMANDE'
-        ? await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'})
+      const res = doc.resourceType === 'DEMANDE'
+        ? await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`, { responseType: 'blob' })
         : await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
@@ -710,8 +710,8 @@ export default function ProjectDetailPage({
     }
   };
 
-  const previewDocument=async(doc)=>{if(!isDocumentPreviewable(doc))return;try{const response=doc.resourceType==='DEMANDE'?await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`,{responseType:'blob'}):await api.get(`/documents/${doc.id}/download`,{responseType:'blob'});const preview=await createDocumentPreview(response.data,doc);setDocumentError('');setDocumentPreview({...preview,name:doc.nom})}catch{setDocumentError('Aperçu indisponible pour ce fichier.')}};
-  const closePreview=()=>{if(documentPreview?.url)URL.revokeObjectURL(documentPreview.url);setDocumentPreview(null)};
+  const previewDocument = async (doc) => { if (!isDocumentPreviewable(doc)) return; try { const response = doc.resourceType === 'DEMANDE' ? await api.get(`/demandes/${doc.demandeId}/pieces-jointes/${doc.pieceJointeId}/telechargement`, { responseType: 'blob' }) : await api.get(`/documents/${doc.id}/download`, { responseType: 'blob' }); const preview = await createDocumentPreview(response.data, doc); setDocumentError(''); setDocumentPreview({ ...preview, name: doc.nom }) } catch { setDocumentError('Aperçu indisponible pour ce fichier.') } };
+  const closePreview = () => { if (documentPreview?.url) URL.revokeObjectURL(documentPreview.url); setDocumentPreview(null) };
 
   const handleDeleteDoc = async (docId) => {
     if (!window.confirm('Voulez-vous supprimer ce document ?')) return;
@@ -866,9 +866,11 @@ export default function ProjectDetailPage({
     if (!newSujetNom.trim() || !activeVolet) return;
     try {
       setIsSubmittingSujet(true);
-      const payload = { nom: newSujetNom.trim(), description: newSujetDescription.trim(), roleAutorise: newSujetRole,
+      const payload = {
+        nom: newSujetNom.trim(), description: newSujetDescription.trim(), roleAutorise: newSujetRole,
         ordre: Number(newSujetOrder) || selectedSujet?.ordre || voletSteps.length + 1,
-        actionsPossibles: selectedSujet?.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR' };
+        actionsPossibles: selectedSujet?.actionsPossibles || 'APPROUVER,REJETER,DEMANDER_MODIFICATION,ROUVRIR'
+      };
       const created = editingWorkflowStepId
         ? await api.put(`/workflow-modeles/volets/${activeVolet.id}/steps/${editingWorkflowStepId}`, payload)
         : await api.post(`/projects/${project.id}/volets/${activeVolet.id}/sujets`, payload);
@@ -1755,15 +1757,15 @@ export default function ProjectDetailPage({
                       )}
                       {isEntreprise && selectedStatut === 'EN_COURS' && !isProjectLocked
                         && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) && (
-                        <div style={{ marginTop: 16 }}>
-                          <p style={{ margin: '0 0 8px', fontSize: 13, color: '#64748b' }}>
-                            L’étape sera transmise au {validationRecipient}. Il pourra l’approuver ou demander une correction selon les décisions autorisées.
-                          </p>
-                          <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', `Étape envoyée au ${validationRecipient} pour validation.`)}>
-                            Envoyer au {validationRecipient} pour validation
-                          </button>
-                        </div>
-                      )}
+                          <div style={{ marginTop: 16 }}>
+                            <p style={{ margin: '0 0 8px', fontSize: 13, color: '#64748b' }}>
+                              L’étape sera transmise au {validationRecipient}. Il pourra l’approuver ou demander une correction selon les décisions autorisées.
+                            </p>
+                            <button type="button" className="prj-btn-primary-action" onClick={() => runWorkflowAction(selectedSujet, 'SOUMETTRE_VALIDATION', `Étape envoyée au ${validationRecipient} pour validation.`)}>
+                              Envoyer au {validationRecipient} pour validation
+                            </button>
+                          </div>
+                        )}
                       {isProjectLocked ? (
                         <div style={{ marginTop: '16px', padding: '14px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', textAlign: 'center', fontSize: '13px', color: '#64748b' }}>
                           Les validations et renvois d'étape sont verrouillés (projet {isProjectPaused ? 'en pause' : 'archivé'}).
@@ -1840,16 +1842,16 @@ export default function ProjectDetailPage({
                             ) : (
                               isEntreprise && selectedStatut === 'EN_COURS'
                                 && ['CLIENT', 'PARTENAIRE'].some((role) => (selectedSujet.roleAutorise || '').toUpperCase().includes(role)) ? (
-                                  <span>
-                                    Cette étape est attribuée au <strong>{(selectedSujet.validateur || selectedSujet.roleAutorise || 'Client').toLowerCase()}</strong>, mais ne lui a pas encore été envoyée. Cliquez sur « Soumettre à validation » ; les boutons apparaîtront ensuite dans son espace.
-                                  </span>
-                                ) : (
-                                  <span>
-                                    Cette étape est en attente d'approbation par : <strong>{
-                                      (selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise')
-                                    }</strong>. Vous serez notifié dès la prise de décision.
-                                  </span>
-                                )
+                                <span>
+                                  Cette étape est attribuée au <strong>{(selectedSujet.validateur || selectedSujet.roleAutorise || 'Client').toLowerCase()}</strong>, mais ne lui a pas encore été envoyée. Cliquez sur « Soumettre à validation » ; les boutons apparaîtront ensuite dans son espace.
+                                </span>
+                              ) : (
+                                <span>
+                                  Cette étape est en attente d'approbation par : <strong>{
+                                    (selectedSujet.validateur || selectedSujet.roleAutorise || 'Entreprise')
+                                  }</strong>. Vous serez notifié dès la prise de décision.
+                                </span>
+                              )
                             )}
                           </div>
                         </div>
@@ -1990,7 +1992,7 @@ export default function ProjectDetailPage({
 
               {/* Card 2: Project info table */}
               <div className="ov-card">
-                  <div className="ov-card-title">Informations</div>
+                <div className="ov-card-title">Informations</div>
                 <table className="ov-info-table">
                   <tbody>
                     {!isPartenaire && <tr>
@@ -2346,10 +2348,10 @@ export default function ProjectDetailPage({
               || (meetingFilterPeriode === 'UPCOMING' && (meeting.statut || '').toUpperCase() !== 'ANNULEE' && getMeetingEndDate(meeting) > new Date())
               || (meetingFilterPeriode === 'PAST' && ((meeting.statut || '').toUpperCase() === 'ANNULEE' || getMeetingEndDate(meeting) <= new Date())))
           )) && (
-            <div className="prj-meeting-filter-notice" role="status">
-              La réunion a bien été créée, mais elle est masquée par les filtres actifs.
-            </div>
-          )}
+              <div className="prj-meeting-filter-notice" role="status">
+                La réunion a bien été créée, mais elle est masquée par les filtres actifs.
+              </div>
+            )}
 
           {isPartenaire ? (
             <MeetingsCompactList meetings={meetings} loading={loadingMeetings} currentUserId={currentUser?.id} onRespond={handleRespondMeeting} readOnly={isProjectFrozen} />
@@ -2407,183 +2409,183 @@ export default function ProjectDetailPage({
             return (
               <div className="prj-meeting-groups">
                 {groups.map((group) => group.items.length > 0 && (
-                <section className="prj-meeting-group" key={group.label}>
-                  <h4 className="prj-meeting-group-title">{group.label}<span>{group.items.length}</span></h4>
-                  <div className="prj-tasks-list">
-                {group.items.map((m) => {
-                  // Le statut peut être resté CLOTUREE en base après une ancienne
-                  // clôture prématurée. Les dates font foi pour afficher les actions.
-                  const isPlanifiee = isMeetingPlanned(m);
-                  const isAnnulee = (m.statut || '').toUpperCase() === 'ANNULEE';
-                  const isInProgressMeeting = isInProgress(m);
+                  <section className="prj-meeting-group" key={group.label}>
+                    <h4 className="prj-meeting-group-title">{group.label}<span>{group.items.length}</span></h4>
+                    <div className="prj-tasks-list">
+                      {group.items.map((m) => {
+                        // Le statut peut être resté CLOTUREE en base après une ancienne
+                        // clôture prématurée. Les dates font foi pour afficher les actions.
+                        const isPlanifiee = isMeetingPlanned(m);
+                        const isAnnulee = (m.statut || '').toUpperCase() === 'ANNULEE';
+                        const isInProgressMeeting = isInProgress(m);
 
-                  const isAdminUser = (currentUser?.profil || '').toUpperCase() === 'ADMIN'
-                    || (currentUser?.role || '').toUpperCase() === 'ADMIN';
-                  const isManagerUser = (currentUser?.profil || '').toUpperCase() === 'MANAGER'
-                    || (currentUser?.role || '').toUpperCase() === 'MANAGER';
-                  const isAssignedManager = isManagerUser && (project.managerIds || (project.managerId ? [project.managerId] : []))
-                    .some((managerId) => String(managerId) === String(currentUser?.id));
-                  const isMeetingAuthor = m.auteurId != null && String(m.auteurId) === String(currentUser?.id);
-                  const canManage = !isProjectFrozen && !isAnnulee && (isAdminUser || isAssignedManager || isMeetingAuthor);
-                  const canEdit = canManage && isPlanifiee;
-                  const isExpanded = expandedMeetingId === m.id;
+                        const isAdminUser = (currentUser?.profil || '').toUpperCase() === 'ADMIN'
+                          || (currentUser?.role || '').toUpperCase() === 'ADMIN';
+                        const isManagerUser = (currentUser?.profil || '').toUpperCase() === 'MANAGER'
+                          || (currentUser?.role || '').toUpperCase() === 'MANAGER';
+                        const isAssignedManager = isManagerUser && (project.managerIds || (project.managerId ? [project.managerId] : []))
+                          .some((managerId) => String(managerId) === String(currentUser?.id));
+                        const isMeetingAuthor = m.auteurId != null && String(m.auteurId) === String(currentUser?.id);
+                        const canManage = !isProjectFrozen && !isAnnulee && (isAdminUser || isAssignedManager || isMeetingAuthor);
+                        const canEdit = canManage && isPlanifiee;
+                        const isExpanded = expandedMeetingId === m.id;
 
-                  return (
-                    <div key={m.id} className={`prj-meeting-card ${highlightedMeetingId === m.id ? 'highlighted' : ''} ${closed(m) ? 'finished' : ''}`}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
-                        <div className="prj-meeting-summary-wrap">
-                          <MeetingCardSummary meeting={m} isEnterprise={isEntreprise} inProgress={isInProgressMeeting} />
-                          {isAnnulee && m.motifAnnulation && (
-                            <div style={{ fontSize: '13px', color: '#991b1b', marginTop: '5px' }}>
-                              <strong>Motif d’annulation :</strong> {m.motifAnnulation}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Actions à droite */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          {(() => {
-                            const me = (m.participants || []).find((p) => String(p.userId) === String(currentUser?.id));
-                            if (!me || !isPlanifiee || isProjectFrozen) return null;
-                            const response = (me.reponse || 'EN_ATTENTE').toUpperCase();
-                            return (
-                              <div className="prj-meeting-rsvp-panel">
-                                <span className={`prj-meeting-rsvp-badge ${response === 'ACCEPTE' ? 'accepted' : response === 'REFUSE' ? 'declined' : 'pending'}`}>
-                                  {response === 'ACCEPTE' ? 'Votre réponse : acceptée' : response === 'REFUSE' ? 'Votre réponse : déclinée' : 'Réponse attendue'}
-                                </span>
-                                {response === 'REFUSE' && (
-                                  <p className="meeting-refusal-note"><strong>Votre motif :</strong> {me.motifRefus || 'Motif non renseigné.'}</p>
+                        return (
+                          <div key={m.id} className={`prj-meeting-card ${highlightedMeetingId === m.id ? 'highlighted' : ''} ${closed(m) ? 'finished' : ''}`}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                              <div className="prj-meeting-summary-wrap">
+                                <MeetingCardSummary meeting={m} isEnterprise={isEntreprise} inProgress={isInProgressMeeting} />
+                                {isAnnulee && m.motifAnnulation && (
+                                  <div style={{ fontSize: '13px', color: '#991b1b', marginTop: '5px' }}>
+                                    <strong>Motif d’annulation :</strong> {m.motifAnnulation}
+                                  </div>
                                 )}
-                                <MeetingResponseActions meetingId={m.id} response={response} onRespond={handleRespondMeeting} />
                               </div>
-                            );
-                          })()}
 
-                          <button
-                            type="button"
-                            className="prj-btn-outline"
-                            style={{ fontSize: '13px', padding: '4px 10px' }}
-                            onClick={() => setExpandedMeetingId(isExpanded ? null : m.id)}
-                          >
-                            <span>{isExpanded ? 'Réduire' : 'Détails & CR'}</span>
-                          </button>
+                              {/* Actions à droite */}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                {(() => {
+                                  const me = (m.participants || []).find((p) => String(p.userId) === String(currentUser?.id));
+                                  if (!me || !isPlanifiee || isProjectFrozen) return null;
+                                  const response = (me.reponse || 'EN_ATTENTE').toUpperCase();
+                                  return (
+                                    <div className="prj-meeting-rsvp-panel">
+                                      <span className={`prj-meeting-rsvp-badge ${response === 'ACCEPTE' ? 'accepted' : response === 'REFUSE' ? 'declined' : 'pending'}`}>
+                                        {response === 'ACCEPTE' ? 'Votre réponse : acceptée' : response === 'REFUSE' ? 'Votre réponse : déclinée' : 'Réponse attendue'}
+                                      </span>
+                                      {response === 'REFUSE' && (
+                                        <p className="meeting-refusal-note"><strong>Votre motif :</strong> {me.motifRefus || 'Motif non renseigné.'}</p>
+                                      )}
+                                      <MeetingResponseActions meetingId={m.id} response={response} onRespond={handleRespondMeeting} />
+                                    </div>
+                                  );
+                                })()}
 
-                          {canEdit && (
-                            <button
-                              type="button"
-                              className="prj-btn-outline"
-                              style={{ fontSize: '13px', padding: '4px 10px', color: '#0284c7', borderColor: '#bae6fd' }}
-                              onClick={() => handleOpenEditMeeting(m)}
-                              title="Modifier la réunion"
-                            >
-                              Modifier
-                            </button>
-                          )}
-
-                          {canEdit && (
-                            <button
-                              type="button"
-                              className="prj-btn-outline"
-                              style={{ fontSize: '13px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
-                              onClick={() => { setCancellingMeetingId(m.id); setCancellationReason(''); }}
-                              title="Annuler la réunion"
-                            >
-                              Annuler
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Description courte si présente */}
-                      {m.description && !isExpanded && (
-                        <div style={{ fontSize: '13px', color: '#475569', marginTop: '2px', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
-                          {m.description}
-                        </div>
-                      )}
-
-                      {/* Panneau de détail dépliable : Participants & Réponses + Compte-rendu */}
-                      {isExpanded && (
-                        <div className="prj-meeting-detail-card">
-                          {m.description && (
-                            <div style={{ marginBottom: '12px' }}>
-                              <strong style={{ color: '#334155', display: 'block', marginBottom: '2px' }}>Ordre du jour :</strong>
-                              <p style={{ margin: 0, color: '#475569', whiteMount: 'pre-wrap' }}>{m.description}</p>
-                            </div>
-                          )}
-
-                          {/* Participants et leurs réponses (Règle 6) */}
-                          <div style={{ marginBottom: '14px' }}>
-                            <strong style={{ color: '#334155', display: 'block', marginBottom: '4px' }}>
-                              Participants invités ({m.participants?.length || 0}) :
-                            </strong>
-                            <div className="prj-participants-chips">
-                              {m.participants?.map((p) => {
-                                const st = (p.reponse || 'EN_ATTENTE').toUpperCase();
-                                const chipCls = st === 'ACCEPTE' ? 'accept' : (st === 'REFUSE' ? 'refuse' : 'pending');
-                                const repLabel = st === 'ACCEPTE' ? 'Accepté' : (st === 'REFUSE' ? 'Refusé' : 'En attente');
-                                return (
-                                  <span key={p.userId} className={`prj-participant-chip ${chipCls}`}>
-                                    <span>{p.prenom} {p.nom}</span>
-                                    <strong>· {repLabel}</strong>
-                                    {st === 'REFUSE' && (
-                                      <small className="meeting-refusal-note"><strong>Motif :</strong> {p.motifRefus || 'Motif non renseigné.'}</small>
-                                    )}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Compte-rendu de réunion (Règle 3 & 7) */}
-                          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
-                            <strong style={{ color: '#0f172a', display: 'block', marginBottom: '4px' }}>
-                              Compte rendu de la réunion
-                            </strong>
-
-                            {m.compteRendu ? (
-                              <div className="prj-meeting-cr-box">
-                                {m.compteRendu}
-                              </div>
-                            ) : (
-                              <p style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic', margin: '4px 0' }}>
-                                Aucun compte rendu rédigé pour le moment.
-                              </p>
-                            )}
-
-                            <MeetingMinutesFiles
-                              meetingId={m.id}
-                              canUpload={!isProjectFrozen && !isAnnulee && canManage}
-                            />
-
-                            {/* Formulaire d'ajout / mise à jour du compte rendu (réservé à l'auteur ou Admin) */}
-                            {!isProjectFrozen && !isAnnulee && canManage && (
-                              <div style={{ marginTop: '10px' }}>
-                                <textarea
-                                  rows={3}
-                                  placeholder="Rédigez ou complétez le compte rendu de réunion..."
-                                  value={compteRenduDrafts[m.id] !== undefined ? compteRenduDrafts[m.id] : (m.compteRendu || '')}
-                                  onChange={(e) => setCompteRenduDrafts({ ...compteRenduDrafts, [m.id]: e.target.value })}
-                                  style={{ width: '100%', padding: '8px 10px', fontSize: '13px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                                />
                                 <button
                                   type="button"
-                                  className="prj-btn-primary-action"
-                                  style={{ marginTop: '6px', fontSize: '13px', padding: '5px 12px' }}
-                                  disabled={savingCompteRendu}
-                                  onClick={() => handleSaveCompteRendu(m.id)}
+                                  className="prj-btn-outline"
+                                  style={{ fontSize: '13px', padding: '4px 10px' }}
+                                  onClick={() => setExpandedMeetingId(isExpanded ? null : m.id)}
                                 >
-                                  {savingCompteRendu ? 'Enregistrement...' : 'Enregistrer le compte-rendu'}
+                                  <span>{isExpanded ? 'Réduire' : 'Détails & CR'}</span>
                                 </button>
+
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    className="prj-btn-outline"
+                                    style={{ fontSize: '13px', padding: '4px 10px', color: '#0284c7', borderColor: '#bae6fd' }}
+                                    onClick={() => handleOpenEditMeeting(m)}
+                                    title="Modifier la réunion"
+                                  >
+                                    Modifier
+                                  </button>
+                                )}
+
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    className="prj-btn-outline"
+                                    style={{ fontSize: '13px', padding: '4px 8px', color: '#dc2626', borderColor: '#fecaca' }}
+                                    onClick={() => { setCancellingMeetingId(m.id); setCancellationReason(''); }}
+                                    title="Annuler la réunion"
+                                  >
+                                    Annuler
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Description courte si présente */}
+                            {m.description && !isExpanded && (
+                              <div style={{ fontSize: '13px', color: '#475569', marginTop: '2px', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
+                                {m.description}
+                              </div>
+                            )}
+
+                            {/* Panneau de détail dépliable : Participants & Réponses + Compte-rendu */}
+                            {isExpanded && (
+                              <div className="prj-meeting-detail-card">
+                                {m.description && (
+                                  <div style={{ marginBottom: '12px' }}>
+                                    <strong style={{ color: '#334155', display: 'block', marginBottom: '2px' }}>Ordre du jour :</strong>
+                                    <p style={{ margin: 0, color: '#475569', whiteMount: 'pre-wrap' }}>{m.description}</p>
+                                  </div>
+                                )}
+
+                                {/* Participants et leurs réponses (Règle 6) */}
+                                <div style={{ marginBottom: '14px' }}>
+                                  <strong style={{ color: '#334155', display: 'block', marginBottom: '4px' }}>
+                                    Participants invités ({m.participants?.length || 0}) :
+                                  </strong>
+                                  <div className="prj-participants-chips">
+                                    {m.participants?.map((p) => {
+                                      const st = (p.reponse || 'EN_ATTENTE').toUpperCase();
+                                      const chipCls = st === 'ACCEPTE' ? 'accept' : (st === 'REFUSE' ? 'refuse' : 'pending');
+                                      const repLabel = st === 'ACCEPTE' ? 'Accepté' : (st === 'REFUSE' ? 'Refusé' : 'En attente');
+                                      return (
+                                        <span key={p.userId} className={`prj-participant-chip ${chipCls}`}>
+                                          <span>{p.prenom} {p.nom}</span>
+                                          <strong>· {repLabel}</strong>
+                                          {st === 'REFUSE' && (
+                                            <small className="meeting-refusal-note"><strong>Motif :</strong> {p.motifRefus || 'Motif non renseigné.'}</small>
+                                          )}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                {/* Compte-rendu de réunion (Règle 3 & 7) */}
+                                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
+                                  <strong style={{ color: '#0f172a', display: 'block', marginBottom: '4px' }}>
+                                    Compte rendu de la réunion
+                                  </strong>
+
+                                  {m.compteRendu ? (
+                                    <div className="prj-meeting-cr-box">
+                                      {m.compteRendu}
+                                    </div>
+                                  ) : (
+                                    <p style={{ fontSize: '13px', color: '#94a3b8', fontStyle: 'italic', margin: '4px 0' }}>
+                                      Aucun compte rendu rédigé pour le moment.
+                                    </p>
+                                  )}
+
+                                  <MeetingMinutesFiles
+                                    meetingId={m.id}
+                                    canUpload={!isProjectFrozen && !isAnnulee && canManage}
+                                  />
+
+                                  {/* Formulaire d'ajout / mise à jour du compte rendu (réservé à l'auteur ou Admin) */}
+                                  {!isProjectFrozen && !isAnnulee && canManage && (
+                                    <div style={{ marginTop: '10px' }}>
+                                      <textarea
+                                        rows={3}
+                                        placeholder="Rédigez ou complétez le compte rendu de réunion..."
+                                        value={compteRenduDrafts[m.id] !== undefined ? compteRenduDrafts[m.id] : (m.compteRendu || '')}
+                                        onChange={(e) => setCompteRenduDrafts({ ...compteRenduDrafts, [m.id]: e.target.value })}
+                                        style={{ width: '100%', padding: '8px 10px', fontSize: '13px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="prj-btn-primary-action"
+                                        style={{ marginTop: '6px', fontSize: '13px', padding: '5px 12px' }}
+                                        disabled={savingCompteRendu}
+                                        onClick={() => handleSaveCompteRendu(m.id)}
+                                      >
+                                        {savingCompteRendu ? 'Enregistrement...' : 'Enregistrer le compte-rendu'}
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             )}
                           </div>
-                        </div>
-                      )}
+                        );
+                      })}
                     </div>
-                  );
-                })}
-                  </div>
-                </section>
+                  </section>
                 ))}
               </div>
             );
@@ -2605,16 +2607,16 @@ export default function ProjectDetailPage({
               <span>Déposer un document</span>
             </button>
           </div>
-          <DocumentFilters filters={documentFilters} onChange={setDocumentFilters} onReset={()=>setDocumentFilters({q:'',projetId:'',du:'',au:'',origine:'',tacheId:'',deposePar:'',type:'',size:'',sujetId:'',tri:'RECENT',page:0})} projects={[project]} tasks={tasks} steps={[...new Set(documents.map(d=>d.sujetId).filter(Boolean))].map(id=>({id,nom:`Étape ${id}`}))} clients={project?.clientId?[{id:project.clientId,nom:project.clientNom||'Client'}]:[]} showClient showTask={false} />
-          <div className="prj-doc-result-count">{documentTotal} résultat{documentTotal>1?'s':''}</div>
-          {documentError&&<div className="prj-task-status-error" role="alert">{documentError}<button type="button" onClick={fetchDocuments}>Réessayer</button></div>}
-          {loadingDocuments?<div className="ui-skeleton prj-doc-skeleton"/>:documents.length>0?<>
-            <div className="prj-doc-table-wrap"><table className="prj-table"><thead><tr>{['Nom','Projet','Origine','Déposé par','Date','Taille','Actions'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{documents.map(doc=><tr key={`${doc.resourceType||'DOC'}-${doc.id}`}>
-              <td><span className="prj-doc-table-name"><Icon name="file" size={15}/>{doc.nom}</span></td><td>{doc.projetNom||project?.nom}</td><td><span className="ui-badge">{doc.origine==='DEMANDE'?'Demande':doc.origine==='TACHE'?'Tâche':'Projet'}</span></td><td>{doc.deposeParNom||'Utilisateur'}</td><td>{doc.createdAt?new Date(doc.createdAt).toLocaleDateString('fr-FR'):'—'}</td><td>{doc.taille?`${Math.max(1,Math.round(doc.taille/1024))} Ko`:'—'}</td><td><div className="prj-doc-actions"><button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={()=>handleDownloadDoc(doc)}>Télécharger</button><button type="button" className="ui-button ui-button--ghost ui-button--sm" disabled={!isDocumentPreviewable(doc)} onClick={()=>previewDocument(doc)}>Aperçu</button>{doc.resourceType!=='DEMANDE'&&!(doc.tacheId&&tasks.some(t=>String(t.id)===String(doc.tacheId)&&['TERMINEE','ANNULEE'].includes(String(t.statut).toUpperCase())))&&!isProjectFrozen&&<button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={()=>handleDeleteDoc(doc.id)}>Supprimer</button>}</div></td>
+          <DocumentFilters filters={documentFilters} onChange={setDocumentFilters} onReset={() => setDocumentFilters({ q: '', projetId: '', du: '', au: '', origine: '', tacheId: '', deposePar: '', type: '', size: '', sujetId: '', tri: 'RECENT', page: 0 })} projects={[project]} tasks={tasks} steps={[...new Set(documents.map(d => d.sujetId).filter(Boolean))].map(id => ({ id, nom: `Étape ${id}` }))} clients={project?.clientId ? [{ id: project.clientId, nom: project.clientNom || 'Client' }] : []} showClient showTask={false} />
+          <div className="prj-doc-result-count">{documentTotal} résultat{documentTotal > 1 ? 's' : ''}</div>
+          {documentError && <div className="prj-task-status-error" role="alert">{documentError}<button type="button" onClick={fetchDocuments}>Réessayer</button></div>}
+          {loadingDocuments ? <div className="ui-skeleton prj-doc-skeleton" /> : documents.length > 0 ? <>
+            <div className="prj-doc-table-wrap"><table className="prj-table"><thead><tr>{['Nom', 'Projet', 'Origine', 'Déposé par', 'Date', 'Taille', 'Actions'].map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{documents.map(doc => <tr key={`${doc.resourceType || 'DOC'}-${doc.id}`}>
+              <td><span className="prj-doc-table-name"><Icon name="file" size={15} />{doc.nom}</span></td><td>{doc.projetNom || project?.nom}</td><td><span className="ui-badge">{doc.origine === 'DEMANDE' ? 'Demande' : doc.origine === 'TACHE' ? 'Tâche' : 'Projet'}</span></td><td>{doc.deposeParNom || 'Utilisateur'}</td><td>{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('fr-FR') : '—'}</td><td>{doc.taille ? `${Math.max(1, Math.round(doc.taille / 1024))} Ko` : '—'}</td><td><div className="prj-doc-actions"><button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={() => handleDownloadDoc(doc)}>Télécharger</button><button type="button" className="ui-button ui-button--ghost ui-button--sm" disabled={!isDocumentPreviewable(doc)} onClick={() => previewDocument(doc)}>Aperçu</button>{doc.resourceType !== 'DEMANDE' && !(doc.tacheId && tasks.some(t => String(t.id) === String(doc.tacheId) && ['TERMINEE', 'ANNULEE'].includes(String(t.statut).toUpperCase()))) && !isProjectFrozen && <button type="button" className="ui-button ui-button--ghost ui-button--sm" onClick={() => handleDeleteDoc(doc.id)}>Supprimer</button>}</div></td>
             </tr>)}</tbody></table></div>
-            <div className="prj-doc-pagination"><button type="button" className="ui-button ui-button--secondary ui-button--sm" disabled={documentFilters.page<=0} onClick={()=>setDocumentFilters(p=>({...p,page:p.page-1}))}>Précédent</button><span>Page {documentFilters.page+1} · {documentTotal} résultats</span><button type="button" className="ui-button ui-button--secondary ui-button--sm" disabled={(documentFilters.page+1)*20>=documentTotal} onClick={()=>setDocumentFilters(p=>({...p,page:p.page+1}))}>Suivant</button></div>
-          </>:<div className="ui-empty"><h3>Aucun document pour ces filtres</h3><p>Réinitialisez ou ajustez les critères pour afficher les documents.</p></div>}
-          {documentPreview&&<div className="ui-modal-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closePreview()}}><section className="ui-modal" role="dialog" aria-modal="true"><header className="ui-modal-head"><h2>{documentPreview.name}</h2></header><div className="ui-modal-body">{documentPreview.type.startsWith('image/')?<img className="ui-document-preview-image" src={documentPreview.url} alt={documentPreview.name}/>:<iframe className="ui-document-preview-frame" src={documentPreview.url} title={documentPreview.name}/>}</div><footer className="ui-modal-foot"><button type="button" className="ui-button ui-button--secondary" onClick={closePreview}>Fermer</button></footer></section></div>}
+            <div className="prj-doc-pagination"><button type="button" className="ui-button ui-button--secondary ui-button--sm" disabled={documentFilters.page <= 0} onClick={() => setDocumentFilters(p => ({ ...p, page: p.page - 1 }))}>Précédent</button><span>Page {documentFilters.page + 1} · {documentTotal} résultats</span><button type="button" className="ui-button ui-button--secondary ui-button--sm" disabled={(documentFilters.page + 1) * 20 >= documentTotal} onClick={() => setDocumentFilters(p => ({ ...p, page: p.page + 1 }))}>Suivant</button></div>
+          </> : <div className="ui-empty"><h3>Aucun document pour ces filtres</h3><p>Réinitialisez ou ajustez les critères pour afficher les documents.</p></div>}
+          {documentPreview && <div className="ui-modal-overlay" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) closePreview() }}><section className="ui-modal" role="dialog" aria-modal="true"><header className="ui-modal-head"><h2>{documentPreview.name}</h2></header><div className="ui-modal-body">{documentPreview.type.startsWith('image/') ? <img className="ui-document-preview-image" src={documentPreview.url} alt={documentPreview.name} /> : <iframe className="ui-document-preview-frame" src={documentPreview.url} title={documentPreview.name} />}</div><footer className="ui-modal-foot"><button type="button" className="ui-button ui-button--secondary" onClick={closePreview}>Fermer</button></footer></section></div>}
         </div>
       )}
 
@@ -2666,6 +2668,7 @@ export default function ProjectDetailPage({
         onCancel={() => { setIsMeetingModalOpen(false); setEditingMeetingId(null); }}
         loading={isSubmittingMeeting} editing={Boolean(editingMeetingId)}
         ongoing={isMeetingOngoing} warning={dateTimeWarning}
+        currentUser={currentUser} defaultAddress={currentUser?.adresseEntreprise}
       />}
 
 
@@ -2782,7 +2785,7 @@ export default function ProjectDetailPage({
                   />
                 </div>
 
-                <FileDropzone file={taskForm.file} onChange={(file)=>setTaskForm({...taskForm,file})} />
+                <FileDropzone file={taskForm.file} onChange={(file) => setTaskForm({ ...taskForm, file })} />
               </div>
               <div className="prj-detail-modal-footer">
                 <button

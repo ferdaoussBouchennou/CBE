@@ -643,7 +643,7 @@ export default function ReunionsPage({ user, onLogout, initialDemandeReunion, on
       </main>
       <Toast message={toast} onClose={()=>setToast('')} />
       {demandeForm&&demandeCreated?<Modal open title="Réunion planifiée" onClose={closeDemandeMeeting} footer={<Button type="button" onClick={closeDemandeMeeting}>Retour aux demandes</Button>}><p>La demande « {demandeForm.titre} » est au statut « Réunion planifiée ».</p></Modal>:null}
-      {demandeForm&&!demandeCreated&&demandeFormData&&<MeetingForm mode="request" project={demandeProject} demand={demandeForm} initialData={demandeFormData} onSubmit={submitDemandeMeeting} onCancel={closeDemandeMeeting} warning={demandeFormError} loading={false} />}
+      {demandeForm&&!demandeCreated&&demandeFormData&&<MeetingForm mode="request" project={demandeProject} demand={demandeForm} initialData={demandeFormData} onSubmit={submitDemandeMeeting} onCancel={closeDemandeMeeting} warning={demandeFormError} loading={false} currentUser={user} defaultAddress={user?.adresseEntreprise} />}
     </div>
   );
 }

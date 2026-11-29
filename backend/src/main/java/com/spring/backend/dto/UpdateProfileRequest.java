@@ -10,5 +10,6 @@ public class UpdateProfileRequest {
     private String prenom;
     private String nom;
     private String telephone;
+    private String adresseEntreprise;
     private Map<String, Boolean> preferencesNotifications;
 }

@@ -20,6 +20,7 @@ public class UserDto {
     private String raisonSociale;
     private Long entrepriseId;
     private String nomEntreprise;
+    private String adresseEntreprise;
     private LocalDateTime derniereConnexion;
     private LocalDateTime passwordChangedAt;
     private Map<String, Boolean> preferencesNotifications;

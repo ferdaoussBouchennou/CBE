@@ -540,6 +540,22 @@ export default function AccountProfilePage({
                       </FormField>
 
                       <FormField
+                        label="Adresse de l’entreprise"
+                        htmlFor="profile-address"
+                      >
+                        <div className="account-profile-locked-field">
+                          <Icon name="home" size={15} />
+                          <input
+                            id="profile-address"
+                            className="account-profile-input"
+                            value={profileInfo.adresseEntreprise || user?.adresseEntreprise || 'Siège social non renseigné'}
+                            readOnly
+                            disabled
+                          />
+                        </div>
+                      </FormField>
+
+                      <FormField
                         label="Rôle"
                         htmlFor="profile-role"
                       >
