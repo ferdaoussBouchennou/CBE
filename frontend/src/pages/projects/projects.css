@@ -1,7 +1,16 @@
 /* ============================================================
-   CBE â€“ Projets & Workflows Management
+   CBE – Projets & Workflows Management
    Design faithful to the CBE Enterprise Workspace mockups
    ============================================================ */
+
+:root {
+  --color-border-input: #cbd5e1;
+  --color-border-light: #e2e8f0;
+  --color-subtle: #f1f5f9;
+  --color-muted-light: #94a3b8;
+  --color-ink-soft: #1e293b;
+  --topbar-h: 64px;
+}
 
 /* â”€â”€ Container Layout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .projects-page-container {
@@ -1008,12 +1017,13 @@
 .prj-form-group select,
 .prj-form-group textarea {
   width: 100%;
+  box-sizing: border-box;
   padding: 9px 12px;
-  border: 1px solid var(--color-border-input);
+  border: 1px solid var(--color-border-input, #cbd5e1);
   border-radius: 7px;
   font-size: 13.5px;
-  color: var(--color-ink);
-  background: var(--color-surface);
+  color: var(--color-ink, #172033);
+  background: var(--color-surface, #ffffff);
   transition: all 0.15s ease;
   font-family: inherit;
 }

@@ -1,9 +1,14 @@
 :root {
   --color-ink: #172033;
+  --color-ink-soft: #1e293b;
   --color-muted: #64748b;
+  --color-muted-light: #94a3b8;
   --color-surface: #ffffff;
   --color-page: #f8fafc;
+  --color-subtle: #f1f5f9;
   --color-border: #dbe3ee;
+  --color-border-light: #e2e8f0;
+  --color-border-input: #cbd5e1;
   --color-primary: #0284c7;
   --color-primary-hover: #0369a1;
   --color-success: #087443;
