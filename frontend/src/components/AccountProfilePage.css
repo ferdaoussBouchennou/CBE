@@ -1,1 +1,599 @@
-.account-profile{display:grid;gap:16px;max-width:800px;margin:0 auto;color:#172033;font-size:14px}.account-profile>header h1{margin:0 0 5px;font-size:24px}.account-profile>header p{margin:0;color:#64748b;font-size:14px}.account-profile-card{padding:22px}.account-profile-card form{display:grid;grid-template-columns:1fr 1fr;gap:16px}.account-profile-card .ui-field label{font-size:13px}.account-profile-card .ui-field-control{font-size:14px}.account-profile-actions{grid-column:1/-1;display:flex;justify-content:flex-end}.account-profile-error,.account-profile-success{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:8px;font-size:14px}.account-profile-error{background:#fef2f2;color:#991b1b}.account-profile-success{background:#f0fdf4;color:#166534}.account-profile-card input[readonly]{background:#f8fafc;color:#64748b}@media(max-width:600px){.account-profile-card{padding:15px}.account-profile-card form{grid-template-columns:1fr}.account-profile-card form>*{grid-column:1}}
+/* AccountProfilePage.css ── Design unifié et moderne pour tous les profils (Client, Partenaire, Manager, Admin) */
+
+.account-profile-page {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 36px);
+  box-sizing: border-box;
+  color: #0f172a;
+}
+
+/* ── Header ── */
+.account-profile-header {
+  margin-bottom: 24px;
+}
+
+.account-profile-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0284c7;
+  margin-bottom: 4px;
+}
+
+.account-profile-title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  font-weight: 750;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.account-profile-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* ── Feedback Banner ── */
+.account-profile-feedback {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  margin-bottom: 22px;
+  position: relative;
+  animation: profileFadeIn 0.2s ease-out;
+}
+
+.account-profile-feedback.is-success {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.account-profile-feedback.is-error {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.account-profile-feedback-close {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  font-size: 20px;
+  line-height: 1;
+  color: currentColor;
+  opacity: 0.6;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.account-profile-feedback-close:hover {
+  opacity: 1;
+}
+
+@keyframes profileFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Navigation Tabs ── */
+.account-profile-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 24px;
+  overflow-x: auto;
+}
+
+.account-profile-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #64748b;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  border-radius: 6px 6px 0 0;
+}
+
+.account-profile-tab:hover {
+  color: #0f172a;
+  background-color: #f8fafc;
+}
+
+.account-profile-tab.is-active {
+  color: #0284c7;
+  border-bottom-color: #0284c7;
+  background-color: #f0f9ff;
+}
+
+/* ── Tab Content Grid ── */
+.account-profile-grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .account-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Aside & Main columns ── */
+.account-profile-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.account-profile-main {
+  min-width: 0;
+}
+
+/* ── Card Styling ── */
+.account-profile-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 22px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.account-profile-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #0284c7;
+  margin-bottom: 14px;
+}
+
+.account-profile-panel-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: #0f172a;
+}
+
+.account-profile-muted {
+  margin: 0;
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* ── Identity Summary Card ── */
+.account-profile-identity-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 28px 20px 22px;
+}
+
+.account-profile-avatar-wrap {
+  margin-bottom: 14px;
+}
+
+.account-profile-avatar {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0369a1;
+  border: 4px solid #f0f9ff;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12);
+}
+
+.account-profile-user-name {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.account-profile-role-wrap {
+  margin-bottom: 10px;
+}
+
+.account-profile-role-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.account-profile-role-pill.is-client {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
+.account-profile-role-pill.is-partner {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+}
+
+.account-profile-role-pill.is-manager {
+  background-color: #ecfdf5;
+  color: #047857;
+}
+
+.account-profile-role-pill.is-admin {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
+.account-profile-role-pill.is-default {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+.account-profile-company {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+/* ── Interlocuteur Body ── */
+.account-profile-interlocuteur-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-profile-interlocuteur-body strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.account-profile-interlocuteur-body span {
+  font-size: 12.5px;
+  color: #0284c7;
+  word-break: break-all;
+}
+
+.account-profile-interlocuteur-body small {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+/* ── Activity Item ── */
+.account-profile-activity-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-profile-activity-item span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.account-profile-activity-item strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+/* ── Security Card Info ── */
+.account-profile-security-badge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-profile-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  width: fit-content;
+}
+
+.account-profile-status-pill.is-secure {
+  background-color: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.account-profile-tips-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* ── Form Section Heading ── */
+.account-profile-section-heading {
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.account-profile-section-heading h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.account-profile-section-heading p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+/* ── Grid Inputs ── */
+.account-profile-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 20px;
+}
+
+@media (max-width: 640px) {
+  .account-profile-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.account-profile-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #ffffff;
+  color: #0f172a;
+  font: 400 14px/1.4 Inter, system-ui, sans-serif;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.account-profile-input:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+}
+
+.account-profile-input[aria-invalid="true"] {
+  border-color: #ef4444;
+}
+
+.account-profile-input:disabled {
+  background-color: #f8fafc;
+  border-color: #e2e8f0;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.account-profile-locked-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.account-profile-locked-field > svg {
+  position: absolute;
+  left: 12px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.account-profile-locked-field .account-profile-input {
+  padding-left: 36px;
+}
+
+/* ── Password Inputs & Eye Button ── */
+.account-profile-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.account-profile-password-wrap .account-profile-input {
+  padding-right: 42px;
+}
+
+.account-profile-eye-btn {
+  position: absolute;
+  right: 6px;
+  background: transparent;
+  border: none;
+  padding: 6px;
+  border-radius: 6px;
+  color: #64748b;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.account-profile-eye-btn:hover {
+  color: #0f172a;
+  background-color: #f1f5f9;
+}
+
+/* ── Password Strength Bar ── */
+.account-profile-strength-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.account-profile-strength-meters {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  flex: 1;
+}
+
+.account-profile-meter-segment {
+  height: 6px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  transition: background-color 0.2s ease;
+}
+
+.account-profile-meter-segment.is-active.strength-1 {
+  background-color: #ef4444;
+}
+
+.account-profile-meter-segment.is-active.strength-2,
+.account-profile-meter-segment.is-active.strength-3 {
+  background-color: #f59e0b;
+}
+
+.account-profile-meter-segment.is-active.strength-4,
+.account-profile-meter-segment.is-active.strength-5 {
+  background-color: #10b981;
+}
+
+.account-profile-strength-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: #64748b;
+  min-width: 44px;
+  text-align: right;
+}
+
+/* ── Password Criteria List ── */
+.account-profile-criteria-list {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+}
+
+@media (max-width: 600px) {
+  .account-profile-criteria-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.account-profile-criteria-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #64748b;
+  transition: color 0.15s ease;
+}
+
+.account-profile-criteria-list li.is-valid {
+  color: #059669;
+  font-weight: 550;
+}
+
+.criteria-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.account-profile-criteria-list li.is-valid .criteria-check {
+  color: #10b981;
+}
+
+/* ── Notification Preferences Group ── */
+.account-profile-prefs-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-profile-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #f8fafc;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.account-profile-pref-row:hover {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.account-profile-pref-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-profile-pref-info strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.account-profile-pref-info span {
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.account-profile-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+
+/* ── Form Footer ── */
+.account-profile-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.account-profile-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #64748b;
+  font-size: 14px;
+}

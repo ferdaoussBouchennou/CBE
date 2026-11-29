@@ -7,6 +7,7 @@ import MeetingsPage from '../../components/MeetingsPage';
 import AppShell from '../../components/AppShell';
 import ClientProjectDetail from '../projects/client/ClientProjectDetail';
 import ClientAddRequestForm from '../../components/ClientAddRequestForm';
+import AccountProfilePage from '../../components/AccountProfilePage';
 import { getEffectiveMeetingStatus, parseMeetingDate } from '../../utils/meetings';
 import {Button,Badge,FormField,Select,Toolbar,EmptyState,Skeleton,Modal,Toast} from '../../components/ui';
 
@@ -1229,87 +1230,21 @@ export default function ClientSpace({ user, onLogout, onUserUpdated }) {
               )}
 
               {/* ====================================================
-              TAB: PARAMÈTRES
+              TAB: PARAMÈTRES / PROFIL
               ==================================================== */}
               {(activeTab === 'profil' || activeTab === 'settings') && (
-                <section className="client-profile-page client-profile-page--client" aria-labelledby="client-profile-title">
-                  <header className="client-profile-heading">
-                    <div><div className="client-category-tag">COMPTE</div><h1 className="client-page-title" id="client-profile-title">Mon profil</h1><p>Gérez vos informations, votre sécurité et vos préférences.</p></div>
-                  </header>
-                  {profileLoadError && <div className="client-profile-load-error" role="alert"><span>{profileLoadError}</span><Button type="button" variant="secondary" size="sm" onClick={loadClientProfile}>Réessayer</Button></div>}
-                  {profileLoading ? <div className="client-profile-loading" role="status"><Skeleton count={4} card/><span>Chargement du profil…</span></div> : (
-                    <div className="client-profile-layout client-profile-layout--client">
-                      <aside className="client-profile-aside">
-                        <section className="client-profile-identity client-profile-panel">
-                          <div className="client-profile-avatar" aria-hidden="true">{profileInitials || 'C'}</div>
-                          <h2>{profileFullName}</h2>
-                          <Badge className="client-profile-role-badge">Client</Badge>
-                          <p className="client-profile-company">{profileInfo.raisonSociale || profileInfo.nomEntreprise || user?.raisonSociale || 'Entreprise non renseignée'}</p>
-                        </section>
-                        <section className="client-profile-panel">
-                          <div className="client-profile-panel-title"><Icon name="users" size={17}/><h2>Votre interlocuteur</h2></div>
-                          {managerContact ? <div className="client-profile-contact"><strong>{managerContact.managerNom || 'Manager principal'}</strong><span>{managerContact.managerEmail || 'Adresse e-mail non renseignée'}</span><small>{managerContact.nom || 'Projet associé'}</small></div> : <p className="client-profile-muted">Votre interlocuteur sera indiqué dès qu’un manager sera affecté à un projet.</p>}
-                        </section>
-                        <section className="client-profile-panel client-profile-activity">
-                          <div className="client-profile-panel-title"><Icon name="clock" size={17}/><h2>Activité du compte</h2></div>
-                          <span>Dernière connexion</span><strong>{formatProfileDate(profileInfo.derniereConnexion)}</strong>
-                        </section>
-                      </aside>
-
-                      <div className="client-profile-content">
-                        <form className="client-profile-panel client-profile-form" onSubmit={handleSaveProfile} noValidate>
-                          <div className="client-profile-section-heading"><div><h2>Informations personnelles</h2><p>Les champs de contact peuvent être mis à jour à tout moment.</p></div></div>
-                          <div className="client-profile-fields">
-                            <FormField label="Prénom" htmlFor="client-profile-first-name" error={profileErrors.prenom}>
-                              <input id="client-profile-first-name" className="client-profile-input" type="text" autoComplete="given-name" minLength={2} maxLength={50} value={profileData.prenom} aria-invalid={Boolean(profileErrors.prenom)} onChange={(event) => setProfileData((previous) => ({ ...previous, prenom: event.target.value }))}/>
-                            </FormField>
-                            <FormField label="Nom" htmlFor="client-profile-last-name" error={profileErrors.nom}>
-                              <input id="client-profile-last-name" className="client-profile-input" type="text" autoComplete="family-name" minLength={2} maxLength={50} value={profileData.nom} aria-invalid={Boolean(profileErrors.nom)} onChange={(event) => setProfileData((previous) => ({ ...previous, nom: event.target.value }))}/>
-                            </FormField>
-                            <FormField label="Téléphone" htmlFor="client-profile-phone" error={profileErrors.telephone} help="Format international, par exemple +33123456789.">
-                              <input id="client-profile-phone" className="client-profile-input" type="tel" autoComplete="tel" inputMode="tel" placeholder="+33123456789" value={profileData.telephone} aria-invalid={Boolean(profileErrors.telephone)} onChange={(event) => setProfileData((previous) => ({ ...previous, telephone: event.target.value }))}/>
-                            </FormField>
-                            <FormField label="Adresse e-mail" htmlFor="client-profile-email" help="Pour modifier votre email, contactez votre interlocuteur.">
-                              <div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="client-profile-email" className="client-profile-input" type="email" value={profileInfo.email || '—'} readOnly disabled/></div>
-                            </FormField>
-                            <FormField label="Entreprise" htmlFor="client-profile-company">
-                              <div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="client-profile-company" className="client-profile-input" value={profileInfo.raisonSociale || profileInfo.nomEntreprise || '—'} readOnly disabled/></div>
-                            </FormField>
-                            <FormField label="Rôle" htmlFor="client-profile-role">
-                              <div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="client-profile-role" className="client-profile-input" value="Client" readOnly disabled/></div>
-                            </FormField>
-                          </div>
-                          <div className="client-profile-form-footer"><Button type="submit" disabled={!profileHasChanges || !profileValid || savingProfile} loading={savingProfile}>{savingProfile ? 'Enregistrement…' : 'Enregistrer'}</Button></div>
-                        </form>
-
-                        <form className="client-profile-panel client-profile-form" onSubmit={handleChangePassword} noValidate>
-                          <div className="client-profile-section-heading"><div><h2>Sécurité</h2><p>Choisissez un mot de passe distinct de celui utilisé actuellement.</p></div></div>
-                          <FormField label="Mot de passe actuel" htmlFor="client-password-current" error={passwordFieldError.current}>
-                            <div className="client-profile-password-wrap"><input id="client-password-current" className="client-profile-input" type={passwordVisibility.current ? 'text' : 'password'} autoComplete="current-password" value={passwordData.motDePasseActuel} aria-invalid={Boolean(passwordFieldError.current)} onChange={(event) => { setPasswordData((previous) => ({ ...previous, motDePasseActuel: event.target.value })); setPasswordFieldError((previous) => ({ ...previous, current: '' })); }}/><Button type="button" variant="ghost" size="sm" aria-label={passwordVisibility.current ? 'Masquer le mot de passe actuel' : 'Afficher le mot de passe actuel'} onClick={() => setPasswordVisibility((previous) => ({ ...previous, current: !previous.current }))}><Icon name={passwordVisibility.current ? 'eyeOff' : 'eye'} size={17}/></Button></div>
-                          </FormField>
-                          <FormField label="Nouveau mot de passe" htmlFor="client-password-next" error={passwordFieldError.next}>
-                            <div className="client-profile-password-wrap"><input id="client-password-next" className="client-profile-input" type={passwordVisibility.next ? 'text' : 'password'} autoComplete="new-password" value={passwordData.nouveauMotDePasse} aria-invalid={Boolean(passwordFieldError.next)} onChange={(event) => { setPasswordData((previous) => ({ ...previous, nouveauMotDePasse: event.target.value })); setPasswordFieldError((previous) => ({ ...previous, next: '' })); }}/><Button type="button" variant="ghost" size="sm" aria-label={passwordVisibility.next ? 'Masquer le nouveau mot de passe' : 'Afficher le nouveau mot de passe'} onClick={() => setPasswordVisibility((previous) => ({ ...previous, next: !previous.next }))}><Icon name={passwordVisibility.next ? 'eyeOff' : 'eye'} size={17}/></Button></div>
-                          </FormField>
-                          <div className={`client-password-strength client-password-strength--${passwordStrength}`} aria-label={`Force du mot de passe : ${passwordStrength} sur 5`}><div>{[0,1,2,3,4].map((index) => <span className={index < passwordStrength ? 'active' : ''} key={index}/>)}</div><small>{passwordStrength < 2 ? 'Faible' : passwordStrength < 4 ? 'Moyen' : passwordStrength === 4 ? 'Bon' : 'Fort'}</small></div>
-                          <ul className="client-password-criteria" aria-label="Critères du mot de passe">
-                            {[[passwordCriteria.length, '8 caractères minimum'], [passwordCriteria.uppercase, 'Une lettre majuscule'], [passwordCriteria.lowercase, 'Une lettre minuscule'], [passwordCriteria.number, 'Un chiffre'], [passwordCriteria.different, 'Différent de l’ancien mot de passe']].map(([valid, label]) => <li className={valid ? 'valid' : ''} key={label}><span aria-hidden="true">{valid ? '✓' : '○'}</span>{label}</li>)}
-                          </ul>
-                          <FormField label="Confirmer le nouveau mot de passe" htmlFor="client-password-confirm" error={passwordFieldError.confirm || (passwordData.confirmation && passwordData.confirmation !== passwordData.nouveauMotDePasse ? 'La confirmation ne correspond pas.' : '')}>
-                            <div className="client-profile-password-wrap"><input id="client-password-confirm" className="client-profile-input" type={passwordVisibility.confirm ? 'text' : 'password'} autoComplete="new-password" value={passwordData.confirmation} aria-invalid={Boolean(passwordFieldError.confirm || (passwordData.confirmation && passwordData.confirmation !== passwordData.nouveauMotDePasse))} onChange={(event) => { setPasswordData((previous) => ({ ...previous, confirmation: event.target.value })); setPasswordFieldError((previous) => ({ ...previous, confirm: '' })); }}/><Button type="button" variant="ghost" size="sm" aria-label={passwordVisibility.confirm ? 'Masquer la confirmation' : 'Afficher la confirmation'} onClick={() => setPasswordVisibility((previous) => ({ ...previous, confirm: !previous.confirm }))}><Icon name={passwordVisibility.confirm ? 'eyeOff' : 'eye'} size={17}/></Button></div>
-                          </FormField>
-                          <p className="client-profile-muted">Dernière modification : {formatProfileDate(profileInfo.passwordChangedAt)}</p>
-                          <div className="client-profile-form-footer"><Button type="submit" disabled={!passwordValid || savingPassword} loading={savingPassword}>{savingPassword ? 'Mise à jour…' : 'Mettre à jour le mot de passe'}</Button></div>
-                        </form>
-
-                        <form className="client-profile-panel client-profile-form client-profile-notification-form" onSubmit={handleSaveNotificationPreferences}>
-                          <div className="client-profile-section-heading"><div><h2>Préférences de notification</h2><p>Choisissez les événements pour lesquels vous souhaitez être informé.</p></div></div>
-                          <div className="client-profile-preferences">{NOTIFICATION_PREFERENCE_ITEMS.map(([key, label]) => <label className="client-profile-preference" key={key}><input type="checkbox" checked={Boolean(notificationPreferences[key])} onChange={(event) => setNotificationPreferences((previous) => ({ ...previous, [key]: event.target.checked }))}/><span>{label}</span></label>)}</div>
-                          <div className="client-profile-form-footer"><Button type="submit" disabled={!notificationPreferencesChanged || savingPreferences} loading={savingPreferences}>{savingPreferences ? 'Enregistrement…' : 'Enregistrer les préférences'}</Button></div>
-                        </form>
-                      </div>
-                    </div>
-                  )}
-                </section>
+                <AccountProfilePage
+                  user={user}
+                  onUserUpdated={onUserUpdated}
+                  interlocuteur={managerContact ? {
+                    nom: managerContact.managerNom,
+                    email: managerContact.managerEmail,
+                    projet: managerContact.nom,
+                    role: 'Manager CBE'
+                  } : null}
+                  showNotifications={true}
+                  role="CLIENT"
+                />
               )}
             </>
           )}

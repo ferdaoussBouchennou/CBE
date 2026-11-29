@@ -7,6 +7,7 @@ import MeetingsCompactList from '../../components/MeetingsCompactList';
 import MeetingsPage from '../../components/MeetingsPage';
 import MessagesVoletPanel from '../messages/MessagesVoletPanel';
 import ProjectDetailPage from '../projects/ProjectDetailPage';
+import AccountProfilePage from '../../components/AccountProfilePage';
 import { Button, Card, Badge, EmptyState, FormField, Skeleton } from '../../components/ui';
 import DashboardAnalytics from '../../components/DashboardAnalytics';
 import { getWorkspaceAnalytics } from '../../utils/dashboardMetrics';
@@ -22,7 +23,7 @@ const fmtDate = (d) => {
   return dt.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
 };
 
-export default function PartenaireSpace({ user, onLogout }) {
+export default function PartenaireSpace({ user, onLogout, onUserUpdated }) {
   const [activeNav, setActiveNav] = useState(() => new URLSearchParams(window.location.search).has('meetingId') ? 'reunions' : 'overview');
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -519,34 +520,20 @@ export default function PartenaireSpace({ user, onLogout }) {
           {projects.length ? <><label className="partner-project-select">Projet<select value={messageProjectId || String(projects[0].id)} onChange={(event) => setMessageProjectId(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.nom}</option>)}</select></label>{(() => { const project = projects.find((item) => String(item.id) === String(messageProjectId || projects[0].id)); const volet = (project?.volets || []).find((item) => item.type === 'PARTENAIRE'); return volet ? <MessagesVoletPanel key={`${project.id}-${volet.id}`} projetId={project.id} voletId={volet.id} currentUserId={user?.id} isParticipant title={`Discussion — ${project.nom}`} subtitle="Fil privé de votre volet partenaire"/> : <div className="partner-empty-box"><p>Le fil de discussion sera disponible dès l’activation de votre volet.</p></div>; })()}</> : <div className="partner-empty-box"><h4>Aucun projet associé</h4><p>Les discussions apparaîtront dès qu’un volet partenaire vous sera attribué.</p></div>}
         </section>}
 
-        {activeNav === 'profil' && <section className="client-profile-page" aria-labelledby="partner-profile-title">
-          <header className="client-profile-heading"><div><div className="client-category-tag">COMPTE</div><h1 className="client-page-title" id="partner-profile-title">Mon profil</h1><p>Gérez vos coordonnées et votre sécurité.</p></div></header>
-          {profileError && <div className="client-profile-load-error" role="alert"><span>{profileError}</span><Button type="button" variant="secondary" size="sm" onClick={() => setProfileRefresh((value) => value + 1)}>Réessayer</Button></div>}
-          {feedback && <p className="partner-feedback" role="status">{feedback}<button type="button" onClick={() => setFeedback('')} aria-label="Fermer">×</button></p>}
-          {profileLoading ? <div className="client-profile-loading" role="status"><Skeleton count={4} card/><span>Chargement du profil…</span></div> : <div className="client-profile-layout">
-            <aside className="client-profile-aside">
-              <Card className="client-profile-identity client-profile-panel"><div className="client-profile-avatar">{`${profileForm.prenom?.[0] || 'P'}${profileForm.nom?.[0] || ''}`.toUpperCase()}</div><h2>{`${profileForm.prenom} ${profileForm.nom}`.trim() || 'Partenaire'}</h2><Badge className="client-profile-role-badge">Partenaire</Badge><p className="client-profile-company">{profile.raisonSociale || profile.nomEntreprise || 'Entreprise non renseignée'}</p></Card>
-              <Card className="client-profile-panel"><div className="client-profile-panel-title"><Icon name="users" size={17}/><h2>Votre interlocuteur</h2></div>{projects[0]?.managerNom ? <div className="client-profile-contact"><strong>{projects[0].managerNom}</strong><span>Équipe CBE</span><small>{projects[0].nom}</small></div> : <p className="client-profile-muted">Votre interlocuteur sera indiqué dès qu’un projet vous sera attribué.</p>}</Card>
-              <Card className="client-profile-panel client-profile-activity"><div className="client-profile-panel-title"><Icon name="clock" size={17}/><h2>Activité du compte</h2></div><span>Dernière connexion</span><strong>{profile.derniereConnexion ? new Date(profile.derniereConnexion).toLocaleString('fr-FR') : 'Non renseignée'}</strong></Card>
-            </aside>
-            <div className="client-profile-content">
-              <form className="client-profile-panel client-profile-form" onSubmit={saveProfile}><div className="client-profile-section-heading"><div><h2>Informations personnelles</h2><p>Vos informations de contact et d’accès.</p></div></div><div className="client-profile-fields">
-                <FormField label="Prénom" htmlFor="partner-profile-first"><input id="partner-profile-first" className="client-profile-input" required minLength={2} maxLength={50} value={profileForm.prenom} onChange={(event) => setProfileForm((current) => ({ ...current, prenom: event.target.value }))}/></FormField>
-                <FormField label="Nom" htmlFor="partner-profile-last"><input id="partner-profile-last" className="client-profile-input" required minLength={2} maxLength={50} value={profileForm.nom} onChange={(event) => setProfileForm((current) => ({ ...current, nom: event.target.value }))}/></FormField>
-                <FormField label="Téléphone" htmlFor="partner-profile-phone" help="Format international, par exemple +212612345678."><input id="partner-profile-phone" className="client-profile-input" type="tel" placeholder="+212612345678" pattern="(\\+[1-9][0-9]{7,14})?" value={profileForm.telephone} onChange={(event) => setProfileForm((current) => ({ ...current, telephone: event.target.value }))}/></FormField>
-                <FormField label="Adresse e-mail" htmlFor="partner-profile-email"><div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="partner-profile-email" className="client-profile-input" value={profile.email || user?.email || '—'} readOnly disabled/></div></FormField>
-                <FormField label="Entreprise" htmlFor="partner-profile-company"><div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="partner-profile-company" className="client-profile-input" value={profile.raisonSociale || profile.nomEntreprise || '—'} readOnly disabled/></div></FormField>
-                <FormField label="Rôle" htmlFor="partner-profile-role"><div className="client-profile-locked-field"><Icon name="lock" size={15}/><input id="partner-profile-role" className="client-profile-input" value="Partenaire" readOnly disabled/></div></FormField>
-              </div><div className="client-profile-form-footer"><Button type="submit" loading={profileSaving}>{profileSaving ? 'Enregistrement…' : 'Enregistrer le profil'}</Button></div></form>
-              <form className="client-profile-panel client-profile-form" onSubmit={changePassword}><div className="client-profile-section-heading"><div><h2>Sécurité</h2><p>Choisissez un mot de passe distinct de celui utilisé actuellement.</p></div></div>
-                <FormField label="Mot de passe actuel" htmlFor="partner-current-password"><input id="partner-current-password" className="client-profile-input" type="password" autoComplete="current-password" required value={passwordForm.motDePasseActuel} onChange={(event) => setPasswordForm((current) => ({ ...current, motDePasseActuel: event.target.value }))}/></FormField>
-                <FormField label="Nouveau mot de passe" htmlFor="partner-new-password"><input id="partner-new-password" className="client-profile-input" type="password" autoComplete="new-password" minLength={8} required value={passwordForm.nouveauMotDePasse} onChange={(event) => setPasswordForm((current) => ({ ...current, nouveauMotDePasse: event.target.value }))}/></FormField>
-                <FormField label="Confirmer le nouveau mot de passe" htmlFor="partner-confirm-password" error={passwordForm.confirmation && passwordForm.confirmation !== passwordForm.nouveauMotDePasse ? 'La confirmation ne correspond pas.' : ''}><input id="partner-confirm-password" className="client-profile-input" type="password" autoComplete="new-password" required value={passwordForm.confirmation} onChange={(event) => setPasswordForm((current) => ({ ...current, confirmation: event.target.value }))}/></FormField>
-                <div className="client-profile-form-footer"><Button type="submit" loading={passwordSaving}>{passwordSaving ? 'Mise à jour…' : 'Mettre à jour le mot de passe'}</Button></div>
-              </form>
-            </div>
-          </div>}
-        </section>}
+        {activeNav === 'profil' && (
+          <AccountProfilePage
+            user={user}
+            onUserUpdated={onUserUpdated}
+            interlocuteur={projects[0]?.managerNom ? {
+              nom: projects[0].managerNom,
+              email: 'contact@cbe.com',
+              projet: projects[0].nom,
+              role: 'Équipe CBE'
+            } : null}
+            showNotifications={false}
+            role="PARTENAIRE"
+          />
+        )}
           </>
         )}
       </main>

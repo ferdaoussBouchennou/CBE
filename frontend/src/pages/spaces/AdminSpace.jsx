@@ -141,7 +141,7 @@ export default function AdminSpace({ user, onLogout, onUserUpdated, defaultTab =
         {activeTab === 'audit' && (
           <HistoriquePage user={user} onOpenProject={(projectId) => { setProjectNavigation({ projectId }); setActiveTab('projets'); }} />
         )}
-        {activeTab === 'profil' && <AccountProfilePage user={user} onUserUpdated={onUserUpdated} />}
+        {activeTab === 'profil' && <AccountProfilePage user={user} onUserUpdated={onUserUpdated} role="ADMIN" />}
     </AppShell>
   );
 }

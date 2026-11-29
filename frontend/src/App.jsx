@@ -187,7 +187,7 @@ export default function App() {
         return <ClientSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />;
 
       case 'partenaire_space':
-        return <PartenaireSpace user={currentUser} onLogout={handleLogout} />;
+        return <PartenaireSpace user={currentUser} onLogout={handleLogout} onUserUpdated={handleUserUpdated} />;
 
       default:
         return (

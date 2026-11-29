@@ -135,7 +135,7 @@ export default function ManagerSpace({ user, onLogout, onUserUpdated, defaultTab
             onNavigateTab={setActiveTab}
           />
         )}
-        {activeTab === 'profil' && <AccountProfilePage user={user} onUserUpdated={onUserUpdated} />}
+        {activeTab === 'profil' && <AccountProfilePage user={user} onUserUpdated={onUserUpdated} role="MANAGER" />}
     </AppShell>
   );
 }
