@@ -44,6 +44,81 @@ public class ProjectService {
     private final ObjectMapper objectMapper;
     private final DossierClotureRepository dossierClotureRepository;
 
+    @Transactional
+    public ProjectResponseDto replacePartner(Long projectId, Long voletId, PartnerChangeRequest request, Utilisateur user) {
+        Volet old = validatePartnerChange(projectId, voletId, request, user);
+        if (isProjectStarted(old)) throw new IllegalStateException("Le projet a démarré : le changement de partenaire nécessite un nouveau workflow");
+        return completePartnerChange(old, request, user, false);
+    }
+
+    @Transactional
+    public ProjectResponseDto changePartnerWorkflow(Long projectId, Long voletId, PartnerChangeRequest request, Utilisateur user) {
+        Volet old = validatePartnerChange(projectId, voletId, request, user);
+        if (!isProjectStarted(old)) throw new IllegalStateException("Le projet n'a pas démarré : utilisez le remplacement simple.");
+        if ((request.getWorkflow() == null || request.getWorkflow().isEmpty()) && request.getWorkflowModeleId() == null)
+            throw new IllegalArgumentException("Un nouveau workflow est obligatoire.");
+        if (!Set.of("REAFFECTER", "ANNULER").contains(Objects.toString(request.getRepriseTaches(), "").toUpperCase(Locale.ROOT)))
+            throw new IllegalArgumentException("Choisissez de réaffecter ou d'annuler les tâches ouvertes.");
+        return completePartnerChange(old, request, user, true);
+    }
+
+    private Volet validatePartnerChange(Long projectId, Long voletId, PartnerChangeRequest request, Utilisateur user) {
+        if (request == null || request.getMotif() == null || request.getMotif().trim().length() < 20)
+            throw new IllegalArgumentException("Le motif doit contenir au moins 20 caractères.");
+        if (user == null || !"ENTREPRISE".equalsIgnoreCase(user.getRole()) || !("ADMIN".equalsIgnoreCase(user.getProfil()) || "MANAGER".equalsIgnoreCase(user.getProfil())))
+            throw new SecurityException("Seuls un administrateur ou un manager assigné peuvent changer le partenaire.");
+        Projet project = projetRepository.findByIdAndEntrepriseId(projectId, user.getEntreprise().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Projet introuvable."));
+        if ("MANAGER".equalsIgnoreCase(user.getProfil()) && !project.hasManager(user.getId())) throw new SecurityException("Ce projet ne vous est pas assigné.");
+        if (Set.of("CLOTURE", "TERMINE", "ARCHIVE").contains(Objects.toString(project.getStatut(), "").toUpperCase(Locale.ROOT)))
+            throw new IllegalStateException("Un projet clôturé ne peut pas changer de partenaire.");
+        Volet old = voletRepository.findById(voletId).filter(v -> projectId.equals(v.getProjet().getId()) && "PARTENAIRE".equalsIgnoreCase(v.getType()) && "ACTIF".equalsIgnoreCase(v.getStatut()))
+                .orElseThrow(() -> new IllegalArgumentException("Volet partenaire actif introuvable."));
+        Utilisateur next = utilisateurRepository.findByIdAndEntrepriseIdAndRole(request.getNouveauPartenaireId(), user.getEntreprise().getId(), "PARTENAIRE")
+                .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable dans votre entreprise."));
+        if (!Boolean.TRUE.equals(next.getActif())) throw new IllegalArgumentException("Le partenaire doit être actif.");
+        if (next.getId().equals(old.getPartenaire().getId()) || voletRepository.findAllByProjetIdAndType(projectId, "PARTENAIRE").stream()
+                .anyMatch(existing -> existing.getPartenaire() != null && next.getId().equals(existing.getPartenaire().getId())))
+            throw new DuplicatePartnerAssociationException("Ce partenaire est déjà associé à ce projet.");
+        return old;
+    }
+
+    private boolean isProjectStarted(Volet volet) {
+        return !"PLANIFIE".equalsIgnoreCase(volet.getProjet().getStatut())
+                || workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(volet.getId()).stream().anyMatch(e -> "VALIDEE".equalsIgnoreCase(e.getStatut()))
+                || tacheRepository.findByVoletIdOrderByCreatedAtDesc(volet.getId()).stream().anyMatch(t -> "TERMINEE".equalsIgnoreCase(t.getStatut()));
+    }
+
+    private ProjectResponseDto completePartnerChange(Volet old, PartnerChangeRequest request, Utilisateur user, boolean started) {
+        Projet project = old.getProjet();
+        Utilisateur partner = utilisateurRepository.findById(request.getNouveauPartenaireId()).orElseThrow();
+        old.setStatut("FERME"); old.setClosedAt(LocalDateTime.now()); old.setPartenaireActifId(null);
+        workflowInstanceRepository.findByVoletIdAndStatut(old.getId(), "ACTIF").ifPresent(w -> { w.setStatut("FERME"); workflowInstanceRepository.save(w); });
+        if (started && "ANNULER".equalsIgnoreCase(request.getRepriseTaches())) {
+            tacheRepository.findByVoletIdOrderByCreatedAtDesc(old.getId()).stream().filter(t -> !"TERMINEE".equalsIgnoreCase(t.getStatut())).forEach(t -> { t.setStatut("ANNULEE"); tacheRepository.save(t); });
+        }
+        Volet next = Volet.builder().projet(project).type("PARTENAIRE").partenaire(partner).partenaireActifId(partner.getId()).statut("ACTIF").build();
+        WorkflowModele model = request.getWorkflowModeleId() == null ? null : findActiveModel(request.getWorkflowModeleId(), user.getEntreprise().getId());
+        List<StepDto> steps = request.getWorkflow();
+        if ((steps == null || steps.isEmpty()) && model != null) steps = stepsFromModel(model, "PARTENAIRE");
+        if (steps == null || steps.isEmpty()) steps = List.of(StepDto.builder().nom("Brief technique").roleAutorise("ENTREPRISE").build(), StepDto.builder().nom("Livraison").roleAutorise("ENTREPRISE").build(), StepDto.builder().nom("Approbation").roleAutorise("PARTENAIRE").build());
+        for (int i = 0; i < steps.size(); i++) {
+            StepDto s = steps.get(i); next.addEtape(WorkflowEtape.builder().ordre(i + 1).nom(s.getNom()).roleAutorise(normalizeRole(s.getValidateur(), s.getRoleAutorise(), "ENTREPRISE")).actionsPossibles(Objects.toString(s.getActionsPossibles(), "APPROUVER,REJETER")).statut(i == 0 ? "EN_COURS" : "A_VENIR").build());
+        }
+        project.addVolet(next); voletRepository.save(next);
+        List<WorkflowEtape> savedSteps = workflowEtapeRepository.findByVoletIdOrderByOrdreAsc(next.getId());
+        WorkflowInstance instance = workflowInstanceRepository.save(WorkflowInstance.builder().volet(next).modeleId(model == null ? null : model.getId()).nom(model == null ? "Workflow du changement de partenaire" : model.getNom()).statut("ACTIF").activeVoletId(next.getId()).createdBy(user).build());
+        savedSteps.forEach(s -> s.setWorkflowInstance(instance)); workflowEtapeRepository.saveAll(savedSteps);
+        if (started && "REAFFECTER".equalsIgnoreCase(request.getRepriseTaches())) tacheRepository.findByVoletIdOrderByCreatedAtDesc(old.getId()).stream().filter(t -> !"TERMINEE".equalsIgnoreCase(t.getStatut())).forEach(t -> { t.setVolet(next); t.setResponsable(partner); tacheRepository.save(t); });
+        journalAuditService.logUserAction(user, project.getId(), old.getId(), started ? "CHANGEMENT_PARTENAIRE" : "PARTENAIRE_REMPLACE", "VOLET", next.getId(), request.getMotif().trim());
+        Map<String, String> partnerNotice = new LinkedHashMap<>();
+        partnerNotice.put("projectId", String.valueOf(project.getId())); partnerNotice.put("projectName", project.getNom());
+        partnerNotice.put("oldPartnerEmail", old.getPartenaire().getEmail()); partnerNotice.put("newPartnerEmail", partner.getEmail());
+        partnerNotice.put("reason", request.getMotif().trim()); partnerNotice.put("workflowChange", Boolean.toString(started));
+        notifyN8n("partner-changed", partnerNotice);
+        return getProjectById(project.getId(), user);
+    }
+
     private static final DateTimeFormatter DISPLAY_DATE_FORMAT = DateTimeFormatter.ofPattern("dd MMMM yyyy",
             Locale.FRENCH);
 
@@ -396,6 +471,8 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Projet introuvable ou accès non autorisé."));
 
         LinkedHashSet<Long> requestedManagerIds = distinctIds(request.getManagerIds(), "Un manager ne peut être assigné qu'une seule fois au projet.");
+        // Keep the legacy primary manager selected when a stale UI list omits it.
+        if (projet.getManager() != null) requestedManagerIds.add(projet.getManager().getId());
         if (requestedManagerIds.isEmpty()) {
             throw new IllegalArgumentException("Un projet doit conserver au moins un manager assigné.");
         }
@@ -413,9 +490,11 @@ public class ProjectService {
         projet.setManager(managers.isEmpty() ? null : managers.get(0)); // legacy compatibility column
 
         LinkedHashSet<Long> requestedPartnerIds = distinctIds(request.getPartnerIds(), "Un partenaire ne peut être associé qu'une seule fois au projet.");
+        List<Utilisateur> assignedPartners = new ArrayList<>();
         for (Volet volet : voletRepository.findAllByProjetIdAndType(projectId, "PARTENAIRE")) {
             Long partnerId = volet.getPartenaire() == null ? null : volet.getPartenaire().getId();
             if (partnerId != null && !requestedPartnerIds.contains(partnerId) && "ACTIF".equalsIgnoreCase(volet.getStatut())) {
+                if (isProjectStarted(volet)) throw new IllegalStateException("Le projet a démarré : utilisez Changer de partenaire pour conserver l'historique.");
                 volet.setStatut("FERME");
                 volet.setClosedAt(LocalDateTime.now());
                 volet.setPartenaireActifId(null);
@@ -425,6 +504,7 @@ public class ProjectService {
         for (Long partnerId : requestedPartnerIds) {
             Utilisateur partner = utilisateurRepository.findByIdAndEntrepriseIdAndRole(partnerId, currentUser.getEntreprise().getId(), "PARTENAIRE")
                     .orElseThrow(() -> new IllegalArgumentException("Partenaire introuvable ou rattaché à une autre entreprise."));
+            assignedPartners.add(partner);
             Volet volet = voletRepository.findFirstByProjetIdAndPartenaireIdAndStatutOrderByCreatedAtDesc(projectId, partnerId, "ACTIF")
                     .or(() -> voletRepository.findFirstByProjetIdAndPartenaireIdOrderByCreatedAtDesc(projectId, partnerId))
                     .orElseGet(() ->
@@ -436,9 +516,19 @@ public class ProjectService {
             voletRepository.save(volet);
         }
         Projet saved = projetRepository.save(projet);
+        String managerNames = managers.isEmpty() ? "aucun" : managers.stream().map(this::auditUserName).collect(Collectors.joining(", "));
+        String partnerNames = assignedPartners.isEmpty() ? "aucun" : assignedPartners.stream().map(this::auditPartnerName).collect(Collectors.joining(", "));
         journalAuditService.logUserAction(currentUser, projectId, null, "PROJET_INTERVENANTS_MODIFIES", "PROJET", projectId,
-                "Managers=" + requestedManagerIds + "; partenaires=" + requestedPartnerIds);
+                "Responsables : " + managerNames + " ; partenaires : " + partnerNames);
         return mapToDto(saved, currentUser);
+    }
+
+    private String auditUserName(Utilisateur user) {
+        return ((user.getPrenom() == null ? "" : user.getPrenom()) + " " + (user.getNom() == null ? "" : user.getNom())).trim();
+    }
+
+    private String auditPartnerName(Utilisateur user) {
+        return user.getRaisonSociale() == null || user.getRaisonSociale().isBlank() ? auditUserName(user) : user.getRaisonSociale();
     }
 
     private LinkedHashSet<Long> distinctIds(List<Long> ids, String duplicateMessage) {

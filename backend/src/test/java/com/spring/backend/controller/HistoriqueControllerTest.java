@@ -36,7 +36,7 @@ class HistoriqueControllerTest {
     private Utilisateur manager;
 
     @BeforeEach void setUp() {
-        JournalAuditService service = new JournalAuditService(auditRepository, projectRepository, users);
+        JournalAuditService service = new JournalAuditService(auditRepository, projectRepository, users, new com.spring.backend.service.AuditMessageFormatter());
         HandlerMethodArgumentResolver principalResolver = new HandlerMethodArgumentResolver() {
             public boolean supportsParameter(MethodParameter parameter) { return parameter.hasParameterAnnotation(AuthenticationPrincipal.class); }
             public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container, NativeWebRequest request, org.springframework.web.bind.support.WebDataBinderFactory binderFactory) {
@@ -66,7 +66,28 @@ class HistoriqueControllerTest {
                         .param("utilisateurId", "1").param("role", "Administrateur").param("categorie", "PROJET")
                         .param("projetId", "11").param("du", "2026-11-22").param("au", "2026-11-23").param("page", "0").param("taille", "10"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].description").value("Ada Admin a clôturé le projet pour le projet « Projet Alpha »."))
-                .andExpect(jsonPath("$.items[0].detail").value("{\"status\":\"ARCHIVE\"}"));
+                .andExpect(jsonPath("$.items[0].description").value("Ada Admin a clôturé le projet « Statut : Archivé » (projet « Projet Alpha »)."))
+                .andExpect(jsonPath("$.items[0].detail").value("Statut : Archivé"));
+    }
+
+    @Test void oldAssignmentAuditShowsNamesInsteadOfNumericIds() throws Exception {
+        Utilisateur assignedManager = Utilisateur.builder().id(5L).prenom("Oumaima").nom("Zerbouhi")
+                .role("ENTREPRISE").profil("MANAGER").entreprise(admin.getEntreprise()).build();
+        Utilisateur partner = Utilisateur.builder().id(3L).prenom("AWS").nom("Team").raisonSociale("AWS")
+                .role("PARTENAIRE").profil("PARTENAIRE").entreprise(admin.getEntreprise()).build();
+        JournalAudit audit = JournalAudit.builder().id(6L).entrepriseId(3L).utilisateurId(1L).projetId(11L)
+                .action("PROJET_INTERVENANTS_MODIFIES").entiteType("PROJET").details("Managers=[5]; partenaires=[3]")
+                .createdAt(LocalDateTime.of(2026, 11, 22, 11, 0)).build();
+        when(auditRepository.findByEntrepriseIdOrderByCreatedAtDesc(3L)).thenReturn(List.of(audit));
+        when(users.findById(1L)).thenReturn(Optional.of(admin));
+        when(users.findById(5L)).thenReturn(Optional.of(assignedManager));
+        when(users.findById(3L)).thenReturn(Optional.of(partner));
+        when(projectRepository.findById(11L)).thenReturn(Optional.of(Projet.builder().id(11L).entreprise(admin.getEntreprise()).nom("Projet Alpha").build()));
+
+        mvc.perform(get("/api/historique").requestAttr("testUser", admin).param("q", "responsables"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].description").value("Ada Admin a mis à jour les responsables et partenaires (projet « Projet Alpha »)."))
+                .andExpect(jsonPath("$.items[0].detail").value("Responsables : Oumaima Zerbouhi ; partenaires : AWS"))
+                .andExpect(jsonPath("$.items[0].details").value("Responsables : Oumaima Zerbouhi ; partenaires : AWS"));
     }
 }
