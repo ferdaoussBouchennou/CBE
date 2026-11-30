@@ -1,13 +1,13 @@
 // src/pages/projects/ProjectDetailPage.jsx
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import TaskAttachments from '../../components/ui/TaskAttachments';
 import MeetingForm from '../../components/MeetingForm';
 import DocumentFilters from '../../components/ui/DocumentFilters';
 import { createDocumentPreview, isDocumentPreviewable } from '../../components/ui/documentPreview';
-import { FileDropzone } from '../../components/ui';
-import { Tabs } from '../../components/ui';
+import { Button, FileDropzone, Tabs } from '../../components/ui';
+import WorkflowModelCreateModal from '../../components/ui/WorkflowModelCreateModal';
 import MeetingCardSummary from '../../components/MeetingCardSummary';
 import MeetingsCompactList from '../../components/MeetingsCompactList';
 import MeetingMinutesFiles from '../../components/MeetingMinutesFiles';
@@ -200,11 +200,42 @@ export default function ProjectDetailPage({
   const [isUpdatingAssignments, setIsUpdatingAssignments] = useState(false);
   const [assignmentMessage, setAssignmentMessage] = useState('');
   const [assignmentMessageType, setAssignmentMessageType] = useState('success');
+  const [partnerChangeVolet, setPartnerChangeVolet] = useState(null);
+  const [partnerChangeId, setPartnerChangeId] = useState('');
+  const [partnerChangeReason, setPartnerChangeReason] = useState('');
+  const [partnerChangeWorkflowModelId, setPartnerChangeWorkflowModelId] = useState('');
+  const [isWorkflowCreateModalOpen, setIsWorkflowCreateModalOpen] = useState(false);
+  const [workflowCreateTarget, setWorkflowCreateTarget] = useState('activeVolet');
+  const [partnerChangeTasks, setPartnerChangeTasks] = useState('REAFFECTER');
+  const [partnerChangeStep, setPartnerChangeStep] = useState(1);
+  const [partnerChangeConfirmed, setPartnerChangeConfirmed] = useState(false);
+  const [partnerChangeBusy, setPartnerChangeBusy] = useState(false);
+  const [partnerChangeError, setPartnerChangeError] = useState('');
+  const partnerChangeDialogRef = useRef(null);
   const [workflowModels, setWorkflowModels] = useState([]);
   const [workflowModelId, setWorkflowModelId] = useState('');
   const [workflowBusy, setWorkflowBusy] = useState(false);
   const [editingWorkflowStepId, setEditingWorkflowStepId] = useState(null);
   const [newSujetOrder, setNewSujetOrder] = useState('');
+
+  useEffect(() => {
+    if (!partnerChangeVolet) return undefined;
+    const previousFocus = document.activeElement;
+    const dialog = partnerChangeDialogRef.current;
+    dialog?.querySelector('select, textarea, button')?.focus();
+    const onKeyDown = (event) => {
+      if (event.target.closest?.('[role="dialog"]') !== dialog) return;
+      if (event.key === 'Escape') { event.preventDefault(); setPartnerChangeVolet(null); return; }
+      if (event.key !== 'Tab' || !dialog) return;
+      const focusable = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')];
+      if (!focusable.length) return;
+      const first = focusable[0]; const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('keydown', onKeyDown); previousFocus?.focus?.(); };
+  }, [partnerChangeVolet]);
 
 
   // Meetings state
@@ -778,12 +809,24 @@ export default function ProjectDetailPage({
     finally { setWorkflowBusy(false); }
   };
 
-  const createEmptyWorkflow = async () => {
+  const handleWorkflowModelCreated = async (model) => {
+    setWorkflowModels((models) => [...models.filter((item) => String(item.id) !== String(model.id)), model]);
+    if (workflowCreateTarget === 'partnerChange') {
+      setPartnerChangeWorkflowModelId(String(model.id));
+      return;
+    }
     if (!activeVolet) return;
+    setWorkflowModelId(String(model.id));
+    const hasCurrent = Boolean(activeVolet.workflowActif) || (activeVolet.etapes || []).length > 0;
+    const confirmReplacement = hasCurrent && window.confirm('Le workflow actuel sera conservé dans l’historique. Appliquer le nouveau workflow ?');
+    if (hasCurrent && !confirmReplacement) return;
+    setWorkflowBusy(true);
     try {
-      await api.post(`/workflow-modeles/volets/${activeVolet.id}/empty`);
+      await api.post(`/workflow-modeles/${model.id}/apply`, { voletId: activeVolet.id, confirmReplacement });
       await refreshWorkflowProject();
-    } catch (err) { alert(err.response?.data?.message || err.response?.data?.error || 'Impossible de créer le workflow.'); }
+    } catch (err) {
+      alert(err.response?.data?.message || err.response?.data?.error || 'Workflow créé, mais impossible de l’appliquer au volet.');
+    } finally { setWorkflowBusy(false); }
   };
 
   const closeWorkflow = async () => {
@@ -1023,7 +1066,7 @@ export default function ProjectDetailPage({
   }, [isAdminUser, project?.id]);
 
   useEffect(() => {
-    setAssignmentManagerIds((project?.managerIds || (project?.managerId ? [project.managerId] : [])).map(Number));
+    setAssignmentManagerIds([...new Set([...(project?.managerIds || []), ...(project?.managerId ? [project.managerId] : [])].map(Number))]);
     setAssignmentPartnerIds((project?.volets || []).filter((v) => v.type === 'PARTENAIRE' && v.statut === 'ACTIF').map((v) => Number(v.partenaireId)));
   }, [project?.id, project?.managerIds, project?.managerId, project?.volets]);
 
@@ -1056,6 +1099,11 @@ export default function ProjectDetailPage({
   const managerNames = getUniqueManagerNames(project);
   const managerName = managerNames.join(', ') || 'Aucun manager assigné';
   const uniqueAvailableManagers = [...new Map(availableManagers.map((manager) => [String(manager.id), manager])).values()];
+  const associatedPartnerIds = new Set((project?.volets || []).filter((v) => v.type === 'PARTENAIRE').map((v) => Number(v.partenaireId)));
+  const availableChangePartners = availablePartners.filter((p) => p.actif === true && !associatedPartnerIds.has(Number(p.id)));
+  const alreadyAssociatedPartnerNames = availablePartners.filter((p) => p.actif === true && associatedPartnerIds.has(Number(p.id))).map((p) => p.raisonSociale || `${p.prenom} ${p.nom}`);
+  const inactivePartnerNames = availablePartners.filter((p) => p.actif !== true).map((p) => p.raisonSociale || `${p.prenom} ${p.nom}`);
+  const projectStarted = (project?.statut || '').toUpperCase() !== 'PLANIFIE';
 
   const saveAssignments = async () => {
     setIsUpdatingAssignments(true);
@@ -1182,7 +1230,7 @@ export default function ProjectDetailPage({
           <section>
             <h3>Managers assignés</h3>
             {uniqueAvailableManagers.map((manager) => <label key={manager.id}>
-              <input type="checkbox" disabled={!manager.actif && !assignmentManagerIds.includes(Number(manager.id))} checked={assignmentManagerIds.includes(Number(manager.id))}
+              <input className="prj-assignment-checkbox" type="checkbox" disabled={!manager.actif && !assignmentManagerIds.includes(Number(manager.id))} checked={assignmentManagerIds.includes(Number(manager.id))}
                 onChange={(e) => setAssignmentManagerIds((ids) => e.target.checked ? [...ids, Number(manager.id)] : ids.filter((id) => id !== Number(manager.id)))} />
               {manager.nom}
             </label>)}
@@ -1190,14 +1238,45 @@ export default function ProjectDetailPage({
           </section>
           <section>
             <h3>Partenaires du projet</h3>
-            {availablePartners.map((partner) => <label key={partner.id}>
-              <input type="checkbox" checked={assignmentPartnerIds.includes(Number(partner.id))}
+            {availablePartners.map((partner) => {
+              const partnerVolet = (project?.volets || []).find((v) => v.type === 'PARTENAIRE' && Number(v.partenaireId) === Number(partner.id) && v.statut === 'ACTIF');
+              const cannotRemove = Boolean(partnerVolet) && (projectStarted || (partnerVolet.etapes || []).some((e) => ['VALIDEE', 'APPROUVEE'].includes((e.statut || '').toUpperCase())) || (partnerVolet.taches || []).some((t) => (t.statut || '').toUpperCase() === 'TERMINEE'));
+              const checked = assignmentPartnerIds.includes(Number(partner.id));
+              return <label key={partner.id} title={cannotRemove ? 'Utilisez Changer de partenaire' : undefined}>
+              <input className="prj-assignment-checkbox" type="checkbox" checked={checked} disabled={partner.actif !== true || (checked && cannotRemove)} title={partner.actif !== true ? 'Partenaire inactif : activez-le avant de l’affecter' : checked && cannotRemove ? 'Utilisez Changer de partenaire' : undefined}
                 onChange={(e) => setAssignmentPartnerIds((ids) => e.target.checked ? [...ids, Number(partner.id)] : ids.filter((id) => id !== Number(partner.id)))} />
-              {partner.raisonSociale || `${partner.prenom} ${partner.nom}`}
-            </label>)}
+              {partner.raisonSociale || `${partner.prenom} ${partner.nom}`}{partner.actif !== true && <small className="prj-partner-inactive-label"> · Inactif</small>}
+            </label>;})}
             {!assignmentOptionsError && !availablePartners.length && <small>Aucun partenaire disponible.</small>}
           </section>
         </div>
+        <section className="prj-partner-change-list">
+          <h3>Changer de partenaire</h3>
+          {availableChangePartners.length === 0 && <p>Aucun partenaire de remplacement admissible.{alreadyAssociatedPartnerNames.length > 0 ? ` Partenaire(s) déjà associé(s) à ce projet : ${alreadyAssociatedPartnerNames.join(', ')}.` : ''}{inactivePartnerNames.length > 0 ? ` Partenaire(s) inactif(s) à activer : ${inactivePartnerNames.join(', ')}.` : ''}</p>}
+          {(project?.volets || []).filter((v) => v.type === 'PARTENAIRE' && v.statut === 'ACTIF').map((volet) => <div className="prj-partner-change-row" key={volet.id}>
+            <span>{volet.partenaireNom || 'Partenaire'}</span>
+            <Button type="button" variant="secondary" size="sm" disabled={availableChangePartners.length === 0} title={availableChangePartners.length === 0 ? 'Aucun partenaire de remplacement admissible' : undefined} onClick={() => { setPartnerChangeVolet(volet); setPartnerChangeId(''); setPartnerChangeReason(''); setPartnerChangeWorkflowModelId(workflowModels[0]?.id ? String(workflowModels[0].id) : ''); setPartnerChangeStep(1); setPartnerChangeConfirmed(false); setPartnerChangeError(''); }}>Changer de partenaire</Button>
+          </div>)}
+        </section>
+        {partnerChangeVolet && <div className="prj-partner-change-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setPartnerChangeVolet(null); }}><div className="prj-partner-change-panel" ref={partnerChangeDialogRef} role="dialog" aria-modal="true" aria-label="Changer de partenaire" tabIndex={-1}>
+          <h3>Changer le partenaire · {partnerChangeVolet.partenaireNom || 'Volet partenaire'}</h3>
+          {(() => { const started = (project?.statut || '').toUpperCase() !== 'PLANIFIE' || (partnerChangeVolet.etapes || []).some((e) => ['VALIDEE', 'APPROUVEE'].includes((e.statut || '').toUpperCase())) || (partnerChangeVolet.taches || []).some((t) => (t.statut || '').toUpperCase() === 'TERMINEE'); return <>
+            <p className="prj-partner-change-notice"><Icon name="alertCircle" size={18} />{started ? 'Le projet a démarré. Un nouveau workflow et une décision de reprise sont nécessaires.' : 'Le projet n’a pas démarré. Le volet actuel sera conservé dans l’historique.'}</p>
+            <label>Nouveau partenaire<select value={partnerChangeId} onChange={(e) => setPartnerChangeId(e.target.value)}><option value="">Sélectionner</option>{availableChangePartners.map((p) => <option key={p.id} value={p.id}>{p.raisonSociale || `${p.prenom} ${p.nom}`}</option>)}</select>{availableChangePartners.length === 0 && <small>Aucun partenaire disponible.</small>}</label>
+            <label>Motif<textarea minLength={20} maxLength={2000} value={partnerChangeReason} onChange={(e) => setPartnerChangeReason(e.target.value)} placeholder="Expliquez le changement" aria-describedby="partner-change-reason-help partner-change-reason-error" aria-invalid={partnerChangeReason.trim().length < 20} /><small id="partner-change-reason-help">{partnerChangeReason.trim().length}/20 caractères minimum</small>{partnerChangeReason.trim().length < 20 && <small id="partner-change-reason-error" className="prj-partner-change-error">Le motif doit contenir au moins 20 caractères.</small>}</label>
+            {(!started || partnerChangeStep === 2) && <section className="prj-partner-workflow-picker">
+              <label htmlFor="partner-change-workflow-model">Workflow du nouveau volet</label>
+              <select id="partner-change-workflow-model" value={partnerChangeWorkflowModelId} onChange={(e) => setPartnerChangeWorkflowModelId(e.target.value)}><option value="">Choisir un workflow existant</option>{workflowModels.map((model) => <option key={model.id} value={model.id}>{model.nom}</option>)}</select>
+              <Button type="button" variant="secondary" size="sm" onClick={() => { setWorkflowCreateTarget('partnerChange'); setIsWorkflowCreateModalOpen(true); }}>Créer un workflow</Button>
+            </section>}
+            {started && <>
+              <ol className="prj-partner-change-steps" aria-label="Étapes du changement">{['Partenaire et motif', 'Workflow', 'Reprise'].map((label, index) => <li key={label} className={partnerChangeStep >= index + 1 ? 'is-current' : ''} aria-current={partnerChangeStep === index + 1 ? 'step' : undefined}><span>{index + 1}</span>{label}</li>)}</ol>
+              {partnerChangeStep === 3 && <><label>Reprise des tâches ouvertes<select value={partnerChangeTasks} onChange={(e) => setPartnerChangeTasks(e.target.value)}><option value="REAFFECTER">Réaffecter au nouveau partenaire</option><option value="ANNULER">Annuler</option></select></label><p>Les étapes validées restent dans l’ancien volet et les documents sont conservés.</p><label className="prj-partner-change-check"><input className="prj-assignment-checkbox" type="checkbox" checked={partnerChangeConfirmed} onChange={(e) => setPartnerChangeConfirmed(e.target.checked)} /> Je confirme le changement et ses conséquences.</label></>}
+            </>}
+            {partnerChangeError && <p role="alert" className="prj-assignment-error">{partnerChangeError}</p>}
+            <div className="prj-partner-change-actions"><Button type="button" variant="secondary" size="sm" onClick={() => setPartnerChangeVolet(null)}>Annuler</Button>{started && partnerChangeStep < 3 && <Button type="button" variant="primary" size="sm" disabled={!partnerChangeId || availableChangePartners.length === 0 || partnerChangeReason.trim().length < 20 || (partnerChangeStep === 2 && !partnerChangeWorkflowModelId)} onClick={() => setPartnerChangeStep((s) => s + 1)}>Continuer</Button>}{started && partnerChangeStep === 3 && <Button type="button" variant="secondary" size="sm" onClick={() => setPartnerChangeStep(2)}>Retour</Button>}{(!started || (partnerChangeStep === 3 && partnerChangeConfirmed)) && <Button type="button" variant="primary" size="sm" disabled={partnerChangeBusy || !partnerChangeId || availableChangePartners.length === 0 || partnerChangeReason.trim().length < 20 || !partnerChangeWorkflowModelId} onClick={async () => { setPartnerChangeBusy(true); setPartnerChangeError(''); try { await api.post(`/projects/${project.id}/volets/${partnerChangeVolet.id}/${started ? 'changement-partenaire' : 'remplacer-partenaire'}`, { nouveauPartenaireId: Number(partnerChangeId), motif: partnerChangeReason.trim(), workflowModeleId: Number(partnerChangeWorkflowModelId), ...(started ? { repriseTaches: partnerChangeTasks } : {}) }); const refreshed = await api.get(`/projects/${project.id}`); setProject(refreshed.data); setAssignmentPartnerIds((refreshed.data.volets || []).filter((v) => v.type === 'PARTENAIRE' && v.statut === 'ACTIF').map((v) => Number(v.partenaireId))); setPartnerChangeVolet(null); } catch (e) { setPartnerChangeError(e.response?.data?.error || 'Impossible de changer le partenaire.'); } finally { setPartnerChangeBusy(false); } }}>{partnerChangeBusy ? 'Enregistrement…' : 'Confirmer le changement'}</Button>}</div>
+          </>; })()}
+        </div></div>}
         <p>Le client reste inchangé. Retirer un partenaire ferme son volet et conserve son historique ; le réassocier rouvre ce volet.</p>
         <button type="button" onClick={saveAssignments} disabled={isUpdatingAssignments || Boolean(assignmentOptionsError)}>
           {isUpdatingAssignments ? 'Enregistrement…' : 'Enregistrer les affectations'}
@@ -1423,7 +1502,7 @@ export default function ProjectDetailPage({
                   <button type="button" className="prj-btn-outline" disabled={!workflowModelId || workflowBusy} onClick={applyWorkflowModel}>
                     {workflowBusy ? 'Application…' : (workflowIsActive ? 'Changer de workflow' : 'Appliquer un modèle')}
                   </button>
-                  {!workflowIsActive && <button type="button" className="prj-btn-outline" onClick={createEmptyWorkflow}>Créer un workflow vide</button>}
+                  {!workflowIsActive && <button type="button" className="prj-btn-outline" disabled={workflowBusy} onClick={() => { setWorkflowCreateTarget('activeVolet'); setIsWorkflowCreateModalOpen(true); }}>Créer un workflow</button>}
                   {workflowIsActive && <button type="button" className="prj-btn-outline" onClick={closeWorkflow}>Clôturer le workflow</button>}
                   {workflowIsActive && <span className="text-muted">{activeVolet.workflowNom || 'Workflow actif'}</span>}
                 </div>
@@ -2637,18 +2716,20 @@ export default function ProjectDetailPage({
             <div className="prj-history-timeline">
               {historyList.map((item) => {
                 const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleString('fr-FR') : 'N/D';
+                const relative = item.createdAt ? new Intl.RelativeTimeFormat('fr', { numeric: 'auto' }).format(Math.round((new Date(item.createdAt) - Date.now()) / 86400000), 'day') : 'Date inconnue';
                 return (
                   <div key={item.id} className="prj-history-item">
-                    <div className="prj-history-time">{dateStr}</div>
+                      <div className="prj-history-time" title={dateStr}>{relative}</div>
                     <div className="prj-history-content">
                       <div className="prj-history-action">
-                        {item.resume || item.details || item.action}
+                        <Icon name="clock" size={14} /> {item.description || item.resume || 'Action enregistrée'}
                       </div>
                       <div className="prj-history-desc">
                         {item.utilisateurRoleLabel ? `${item.utilisateurRoleLabel} · ` : ''}
                         <strong>{item.utilisateurNom || 'Système'}</strong>
                         {item.utilisateurEmail ? ` (${item.utilisateurEmail})` : ''}
                       </div>
+                      {(item.detail || item.details) && <details className="audit-detail"><summary>Détail</summary><p>{item.detail || item.details}</p></details>}
                     </div>
                   </div>
                 );
@@ -3034,6 +3115,11 @@ export default function ProjectDetailPage({
           </section>
         </div>
       )}
+      <WorkflowModelCreateModal
+        isOpen={isWorkflowCreateModalOpen}
+        onClose={() => setIsWorkflowCreateModalOpen(false)}
+        onCreated={handleWorkflowModelCreated}
+      />
     </div>
   );
 }

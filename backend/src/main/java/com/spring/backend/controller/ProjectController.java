@@ -208,6 +208,8 @@ public class ProjectController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (com.spring.backend.service.DuplicatePartnerAssociationException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (Exception e) {
@@ -215,6 +217,28 @@ public class ProjectController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Impossible d’enregistrer les affectations pour le moment. Réessayez plus tard."));
         }
+    }
+
+    @PostMapping("/{projectId}/volets/{voletId}/remplacer-partenaire")
+    public ResponseEntity<?> replacePartner(@PathVariable Long projectId, @PathVariable Long voletId,
+            @Valid @RequestBody com.spring.backend.dto.project.PartnerChangeRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try { return ResponseEntity.ok(projectService.replacePartner(projectId, voletId, request, resolveUser(principalUser, authHeader))); }
+        catch (SecurityException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
+        catch (com.spring.backend.service.DuplicatePartnerAssociationException | IllegalStateException e) { return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage())); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
+    }
+
+    @PostMapping("/{projectId}/volets/{voletId}/changement-partenaire")
+    public ResponseEntity<?> changePartnerWorkflow(@PathVariable Long projectId, @PathVariable Long voletId,
+            @Valid @RequestBody com.spring.backend.dto.project.PartnerChangeRequest request,
+            @AuthenticationPrincipal Utilisateur principalUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try { return ResponseEntity.ok(projectService.changePartnerWorkflow(projectId, voletId, request, resolveUser(principalUser, authHeader))); }
+        catch (SecurityException e) { return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage())); }
+        catch (com.spring.backend.service.DuplicatePartnerAssociationException | IllegalStateException e) { return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage())); }
+        catch (IllegalArgumentException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
     }
 
     /**

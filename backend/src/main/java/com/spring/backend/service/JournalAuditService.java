@@ -26,6 +26,7 @@ public class JournalAuditService {
     private final JournalAuditRepository journalAuditRepository;
     private final ProjetRepository projetRepository;
     private final UtilisateurRepository utilisateurRepository;
+    private final AuditMessageFormatter auditMessageFormatter;
 
     @Transactional(readOnly = true)
     public List<AuditResponse> getHistoriqueByProject(Utilisateur currentUser, Long projetId) {
@@ -166,25 +167,49 @@ public class JournalAuditService {
         }
 
         String actorLabel = utilisateurNom == null || utilisateurNom.isBlank() ? "Système" : utilisateurNom;
+        String displayDetail = readableAuditDetails(audit);
         return AuditResponse.builder()
                 .id(audit.getId())
                 .action(audit.getAction())
                 .entiteType(audit.getEntiteType())
                 .entiteId(audit.getEntiteId())
-                .details(audit.getDetails())
+                .details(displayDetail)
                 .utilisateurNom(utilisateurNom)
                 .utilisateurEmail(utilisateurEmail)
                 .utilisateurRoleLabel(actor == null ? "Système" : roleLabel(actor))
-                .resume(buildResume(audit.getAction(), actorLabel, projetNom, audit.getDetails()))
+                .resume(buildResume(audit.getAction(), actorLabel, projetNom, displayDetail))
                 .categorie(category(audit))
-                .description(buildDescription(audit, actorLabel, projetNom))
-                .detail(audit.getDetails())
+                .description(auditMessageFormatter.format(audit.getAction(), actorLabel, displayDetail, projetNom))
+                .detail(displayDetail)
                 .utilisateurId(audit.getUtilisateurId())
                 .projetId(audit.getProjetId())
                 .projetNom(projetNom)
                 .createdAt(audit.getCreatedAt())
                 .ip(audit.getIp())
                 .build();
+    }
+
+    private String readableAuditDetails(JournalAudit audit) {
+        if (audit == null || audit.getDetails() == null) return null;
+        if ("PROJET_INTERVENANTS_MODIFIES".equalsIgnoreCase(audit.getAction())) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?i)Managers=\\[([^]]*)];\\s*partenaires=\\[([^]]*)]").matcher(audit.getDetails());
+            if (matcher.matches()) {
+                return "Responsables : " + namesForIds(matcher.group(1), false)
+                        + " ; partenaires : " + namesForIds(matcher.group(2), true);
+            }
+        }
+        return auditMessageFormatter.readableDetail(audit.getDetails());
+    }
+
+    private String namesForIds(String rawIds, boolean partnerNames) {
+        if (rawIds == null || rawIds.isBlank()) return "aucun";
+        return java.util.Arrays.stream(rawIds.split(","))
+                .map(String::trim).filter(value -> value.matches("\\d+"))
+                .map(Long::valueOf).map(utilisateurRepository::findById).flatMap(java.util.Optional::stream)
+                .map(user -> {
+                    if (partnerNames && user.getRaisonSociale() != null && !user.getRaisonSociale().isBlank()) return user.getRaisonSociale();
+                    return ((user.getPrenom() == null ? "" : user.getPrenom()) + " " + (user.getNom() == null ? "" : user.getNom())).trim();
+                }).filter(name -> !name.isBlank()).collect(Collectors.collectingAndThen(Collectors.toList(), names -> names.isEmpty() ? "aucun" : String.join(", ", names)));
     }
 
     private String category(JournalAudit a) {
@@ -195,7 +220,7 @@ public class JournalAuditService {
         if (action.contains("DOCUMENT") || "UPLOAD".equals(action) || "SUPPRESSION".equals(action) || action.startsWith("LIVRABLE")) return "DOCUMENT";
         if (action.contains("REUNION")) return "REUNION";
         if (action.contains("DEMANDE")) return "DEMANDE";
-        if (action.contains("PROJET") || action.contains("WORKFLOW") || action.contains("SUJET")) return "PROJET";
+        if (action.contains("PROJET") || action.contains("WORKFLOW") || action.contains("SUJET") || action.contains("PARTENAIRE")) return "PROJET";
         if (a.getUtilisateurId() == null || "SYSTEM".equalsIgnoreCase(a.getEntiteType())) return "SYSTEME";
         return "SYSTEME";
     }
