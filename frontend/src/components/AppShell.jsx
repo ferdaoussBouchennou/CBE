@@ -29,6 +29,7 @@ export default function AppShell({
   const unreadCount = notifications.filter((notification) => !notification.lu).length;
   const fullName = `${user?.prenom || ''} ${user?.nom || ''}`.trim() || 'Mon compte';
   const initials = `${user?.prenom?.[0] || ''}${user?.nom?.[0] || ''}`.toUpperCase() || 'P';
+  const handleBreadcrumbRoot = onBreadcrumbRoot || (() => onNavigate?.('overview'));
 
   return (
     <div className="app-shell">
@@ -46,7 +47,7 @@ export default function AppShell({
         <header className="app-shell-topbar">
           <div className="app-shell-topbar-left">
             <button className="app-shell-menu" type="button" onClick={() => setSidebarOpen(true)} aria-label="Ouvrir le menu"><Icon name="menu" size={20}/></button>
-            <div className="app-shell-breadcrumb">{onBreadcrumbRoot ? <button type="button" onClick={onBreadcrumbRoot}>{breadcrumbRoot}</button> : <span>{breadcrumbRoot}</span>}<b>›</b><strong>{breadcrumbCurrent}</strong></div>
+            <div className="app-shell-breadcrumb"><button type="button" onClick={handleBreadcrumbRoot} aria-label={`Retour à ${breadcrumbRoot}`}>{breadcrumbRoot}</button><b>›</b><strong>{breadcrumbCurrent}</strong></div>
           </div>
           <div className="app-shell-actions">
             <SearchBox onSelect={onSearchNavigate} onQuery={onSearch}/>
