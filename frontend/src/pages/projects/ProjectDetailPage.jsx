@@ -2005,7 +2005,7 @@ export default function ProjectDetailPage({
         const nextStep = clientSteps.find(s => (s.statut || '').toUpperCase() === 'EN_ATTENTE_VALIDATION')
           || clientSteps.find(s => (s.statut || '').toUpperCase() === 'EN_REVISION')
           || clientSteps.find(s => (s.statut || '').toUpperCase() === 'EN_COURS');
-        const nextDeadlineDate = project.dateEcheance;
+        const nextDeadlineDate = project.dateFin;
 
         // Format date helper
         const fmtDate = (dateStr) => {
@@ -2016,7 +2016,7 @@ export default function ProjectDetailPage({
         };
         const fmtDayMonth = (dateStr) => {
           if (!dateStr) return { day: '--', month: '---' };
-          const d = new Date(dateStr);
+          const d = new Date(`${dateStr}T00:00:00`);
           if (isNaN(d.getTime())) return { day: '--', month: '---' };
           return {
             day: d.getDate(),
@@ -2158,7 +2158,7 @@ export default function ProjectDetailPage({
 
               {/* Next deadline */}
               <div className="ov-card ov-card-deadline">
-                <div className="ov-card-title">Prochaine échéance</div>
+                <div className="ov-card-title">Échéance du projet</div>
                 {nextDeadlineDate ? (
                   <div className="ov-deadline-content">
                     <div className="ov-deadline-date">
@@ -2167,7 +2167,7 @@ export default function ProjectDetailPage({
                     </div>
                     <div className="ov-deadline-info">
                       <div className="ov-deadline-title">
-                        {nextStep ? nextStep.nom : 'Échéance du projet'}
+                        {nextStep ? `Étape en cours · ${nextStep.nom}` : 'Fin prévue'}
                       </div>
                       <div className="ov-deadline-sub">
                         {isPartenaire ? 'Mon volet partenaire' : `${clientName} · ${clientVoletForOverview?.type === 'CLIENT' ? (isClient ? 'Mon Volet' : 'Volet client') : 'Volet partenaire'}`}

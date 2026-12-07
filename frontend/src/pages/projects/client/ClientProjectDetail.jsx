@@ -413,7 +413,7 @@ export default function ClientProjectDetail({
 
   const fmtDayMonth = (dateStr) => {
     if (!dateStr) return { day: '--', month: '---' };
-    const d = new Date(dateStr);
+    const d = new Date(`${dateStr}T00:00:00`);
     if (isNaN(d.getTime())) return { day: '--', month: '---' };
     return {
       day: d.getDate(),
@@ -477,7 +477,7 @@ export default function ClientProjectDetail({
     allSteps.find((s) => s.statut === 'EN_COURS') ||
     allSteps.find((s) => s.statut === 'A_VENIR');
 
-  const { day: dDay, month: dMonth } = fmtDayMonth(project?.dateEcheance);
+  const { day: dDay, month: dMonth } = fmtDayMonth(project?.dateFin);
 
   if (loading && !project) {
     return (
@@ -604,7 +604,7 @@ export default function ClientProjectDetail({
             interlocuteurName={interlocuteurName}
             fmtDate={fmtDate}
             nextStep={nextStep}
-            nextDeadlineDate={project.dateEcheance}
+            nextDeadlineDate={project.dateFin}
             dDay={dDay}
             dMonth={dMonth}
             steps={allSteps}

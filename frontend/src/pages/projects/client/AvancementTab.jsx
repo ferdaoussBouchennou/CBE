@@ -114,10 +114,10 @@ export default function AvancementTab({
           </div>
         </div>
 
-        {/* Carte 3 : Prochaine échéance */}
+        {/* Carte 3 : Échéance du projet */}
         <div className="client-card client-info-card">
           <div className="client-card-caption client-deadline-caption">
-            Prochaine échéance
+            Échéance du projet
           </div>
           {nextDeadlineDate ? (
             <div className="client-deadline">
@@ -127,7 +127,7 @@ export default function AvancementTab({
               </div>
               <div className="client-deadline-content">
                 <div className="client-deadline-title">
-                  {nextStep ? nextStep.nom : 'Jalon du projet'}
+                  {nextStep && nextStep.statut !== 'A_VENIR' ? `Étape en cours · ${nextStep.nom}` : 'Fin prévue'}
                 </div>
                 <div className="client-deadline-sub">
                   Échéance prévue pour {clientName}
