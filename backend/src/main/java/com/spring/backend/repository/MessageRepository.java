@@ -12,6 +12,8 @@ import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long> {
+    long countByProjetIdAndVoletIdInAndSupprimeFalse(Long projetId, Collection<Long> voletIds);
+
 
     @Query("SELECT m FROM Message m WHERE m.projet.id = :projetId AND m.supprime = false ORDER BY m.createdAt ASC")
     List<Message> findByProjetId(@Param("projetId") Long projetId);

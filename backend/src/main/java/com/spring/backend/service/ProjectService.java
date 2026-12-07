@@ -37,6 +37,7 @@ public class ProjectService {
     private final WorkflowInstanceRepository workflowInstanceRepository;
     private final UtilisateurRepository utilisateurRepository;
     private final TacheRepository tacheRepository;
+    private final MessageRepository messageRepository;
     private final EchangeEvenementRepository echangeEvenementRepository;
     private final PasswordEncoder passwordEncoder;
     private final JournalAuditService journalAuditService;
@@ -1359,6 +1360,9 @@ public class ProjectService {
         }
 
         int avancement = totalSteps > 0 ? (int) Math.round(((double) validatedSteps / totalSteps) * 100) : 0;
+        List<Long> visibleVoletIds = voletDtos.stream().map(VoletDto::getId).toList();
+        int messagesCount = visibleVoletIds.isEmpty() ? 0 : Math.toIntExact(
+                messageRepository.countByProjetIdAndVoletIdInAndSupprimeFalse(projet.getId(), visibleVoletIds));
 
         return ProjectResponseDto.builder()
                 .id(projet.getId())
@@ -1381,7 +1385,7 @@ public class ProjectService {
                         : managers.stream().map(m -> (m.getPrenom() + " " + m.getNom()).trim()).toList())
                 .managerIds(managers.stream().map(Utilisateur::getId).toList())
                 .tachesCount(totalProjectTasks)
-                .messagesCount(0)
+                .messagesCount(messagesCount)
                 .sujetsTotal(totalSteps)
                 .sujetsApprouves(validatedSteps)
                 .sujetsEnAttente(waitingSteps)
