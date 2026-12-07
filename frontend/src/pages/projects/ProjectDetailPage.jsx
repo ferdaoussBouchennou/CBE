@@ -1292,6 +1292,10 @@ export default function ProjectDetailPage({
         onChange={setActiveTab}
         items={[
           { value: 'overview', label: 'Avancement' },
+          ...voletsPartenaire.map((volet) => ({
+            value: `volet-partenaire-${volet.id}`,
+            label: voletsPartenaire.length === 1 ? 'Workflow' : (volet.partenaireNom || 'Workflow'),
+          })),
           { value: 'taches', label: 'Tâches' },
           { value: 'meetings', label: 'Réunions' },
           { value: 'messages', label: 'Messages' },
@@ -2106,7 +2110,7 @@ export default function ProjectDetailPage({
                       <div
                         key={v.id}
                         className="ov-volet-row"
-                        onClick={() => { if (!isPartenaire) setActiveTab(isClient ? 'volet-client' : `volet-partenaire-${v.id}`); }}
+                        onClick={() => setActiveTab(isClient ? 'volet-client' : `volet-partenaire-${v.id}`)}
                         style={{ cursor: 'pointer' }}
                       >
                         <div className="ov-volet-row-left">
