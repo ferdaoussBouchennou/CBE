@@ -83,6 +83,38 @@ Depuis `backend/` :
 mvn clean test
 ```
 
+## Préparer la démonstration
+
+Le jeu de données prêt à importer se trouve dans [`database/demo_seed.sql`](database/demo_seed.sql). Il présente une entreprise marocaine, les quatre rôles, un projet de portail de réservation, une demande d’évolution, un workflow, des tâches, des messages et une réunion à venir. Les dates sont calculées à partir du jour d’import.
+
+1. Démarrez MySQL et créez la base `cbe` si nécessaire.
+2. Depuis la racine du dépôt, initialisez le schéma puis démarrez le backend une première fois pour appliquer les migrations :
+
+   ```bash
+   mysql -u root -p < cbe_schema.sql
+   cd backend
+   mvn spring-boot:run
+   ```
+
+3. Une fois le backend démarré et les migrations terminées, arrêtez-le puis, depuis la racine, importez les données :
+
+   ```bash
+   mysql -u root -p cbe < database/demo_seed.sql
+   ```
+
+4. Redémarrez le backend et connectez-vous depuis l’interface avec l’un des comptes ci-dessous. Le mot de passe de démonstration est `DemoCBE2026!` pour chacun.
+
+| Rôle | Email |
+| --- | --- |
+| Administratrice | `admin@atlas-demo.ma` |
+| Manager | `manager@atlas-demo.ma` |
+| Cliente | `client@atlas-demo.ma` |
+| Partenaire | `partenaire@atlas-demo.ma` |
+
+**Scénario oral (3–5 min)** : la cliente Riad Santé demande un portail de rendez-vous. L’administratrice présente les indicateurs et les comptes. Le manager montre le projet actif et le cadrage déjà validé, puis l’échange client et la demande d’ajout de rappels SMS. Le partenaire consulte la maquette qui lui est assignée. Enfin, revenez au compte client pour montrer la validation du prototype en attente et la réunion de revue prévue dans deux jours.
+
+Le script réserve les identifiants `91001` à `91111` à cette démo et ne supprime aucune donnée. Il peut être réimporté pour réinitialiser les éléments de démonstration.
+
 ## Principales routes API
 
 Les routes sont préfixées par `/api`. Parmi les ressources principales :
