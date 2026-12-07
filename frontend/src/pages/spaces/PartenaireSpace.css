@@ -165,6 +165,7 @@
 }
 
 .partner-project-card .prj-meta-value {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 

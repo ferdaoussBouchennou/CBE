@@ -470,11 +470,11 @@ export default function PartenaireSpace({ user, onLogout, onUserUpdated }) {
                       </p>
 
                       <div className="prj-card-meta-grid partner-project-meta">
-                        <div>
+                        <div className="prj-meta-item">
                           <span className="prj-meta-label">Échéance</span>
                           <span className="prj-meta-value">{fmtDate(p.dateEcheance) || 'Non renseignée'}</span>
                         </div>
-                        <div><span className="prj-meta-label">Avancement</span><span className="prj-meta-value">{p.avancement || 0}%</span></div>
+                        <div className="prj-meta-item"><span className="prj-meta-label">Avancement</span><span className="prj-meta-value">{p.avancement || 0}%</span></div>
                       </div>
 
                       {/* Progress bar */}
