@@ -348,6 +348,7 @@ export default function NewProjectModal({
         return {
           ordre: idx + 1,
           nom: s.nom,
+          description: s.description?.trim() || '',
           validateur: s.validateur,
           roleAutorise: role,
           actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
@@ -366,6 +367,7 @@ export default function NewProjectModal({
           return {
             ordre: idx + 1,
             nom: s.nom,
+            description: s.description?.trim() || '',
             validateur: s.validateur,
             roleAutorise: role,
             actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
@@ -823,6 +825,13 @@ export default function NewProjectModal({
                           onChange={(e) => updateClientStep(idx, 'nom', e.target.value)}
                           placeholder="Nom de l'étape"
                         />
+                        <input
+                          type="text"
+                          aria-label={`Description facultative de l’étape ${idx + 1}`}
+                          value={st.description || ''}
+                          onChange={(e) => updateClientStep(idx, 'description', e.target.value)}
+                          placeholder="Description de l’étape (facultative)"
+                        />
                       </div>
 
                       <div className="prj-wf-step-validator-select">
@@ -905,6 +914,13 @@ export default function NewProjectModal({
                               value={st.nom}
                               onChange={(e) => updatePartnerStep(p.id, idx, 'nom', e.target.value)}
                               placeholder="Nom de l'étape"
+                            />
+                            <input
+                              type="text"
+                              aria-label={`Description facultative de l’étape ${idx + 1}`}
+                              value={st.description || ''}
+                              onChange={(e) => updatePartnerStep(p.id, idx, 'description', e.target.value)}
+                              placeholder="Description de l’étape (facultative)"
                             />
                           </div>
 

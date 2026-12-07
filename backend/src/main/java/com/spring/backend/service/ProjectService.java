@@ -220,6 +220,7 @@ public class ProjectService {
                 WorkflowEtape etape = WorkflowEtape.builder()
                         .ordre(order)
                         .nom(stepDto.getNom() != null ? stepDto.getNom().trim() : "Étape " + order)
+                        .description(stepDescription(stepDto, request.getClientWorkflow(), i))
                         .roleAutorise(role)
                         .actionsPossibles(stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles()
                                 : "APPROUVER,REJETER")
@@ -283,6 +284,8 @@ public class ProjectService {
                             WorkflowEtape etape = WorkflowEtape.builder()
                                     .ordre(order)
                                     .nom(stepDto.getNom() != null ? stepDto.getNom().trim() : "Étape " + order)
+                                    .description(stepDescription(stepDto, request.getPartnerWorkflows() == null
+                                            ? null : request.getPartnerWorkflows().get(partnerId), i))
                                     .roleAutorise(role)
                                     .actionsPossibles(
                                             stepDto.getActionsPossibles() != null ? stepDto.getActionsPossibles()
@@ -377,6 +380,16 @@ public class ProjectService {
                 .orElseThrow(() -> new IllegalArgumentException("Modèle de workflow introuvable ou rattaché à une autre entreprise."));
         if (Boolean.TRUE.equals(model.getArchive())) throw new IllegalArgumentException("Un modèle archivé ne peut pas être appliqué.");
         return model;
+    }
+
+    private String stepDescription(StepDto step, List<StepDto> submittedSteps, int index) {
+        if (submittedSteps != null && index < submittedSteps.size()) {
+            String description = submittedSteps.get(index).getDescription();
+            if (description != null) {
+                return description.isBlank() ? null : description.trim();
+            }
+        }
+        return step.getDescription();
     }
 
     private List<StepDto> stepsFromModel(WorkflowModele model, String voletType) {

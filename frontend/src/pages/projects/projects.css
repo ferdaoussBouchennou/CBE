@@ -1408,6 +1408,8 @@
 }
 
 .prj-wf-step-input-wrap {
+  display: grid;
+  gap: 6px;
   flex: 1;
 }
 
