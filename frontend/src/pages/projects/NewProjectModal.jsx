@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react';
+import { Fragment, useState, useEffect, useId } from 'react';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 
@@ -303,47 +303,66 @@ export default function NewProjectModal({
     });
   };
 
-  // Step validation and transition
-  const handleNext = async () => {
+  const goToStep = (target) => {
+    if (isSubmitting) return;
     setError('');
-    if (step === 1) {
-      if (!formData.nom.trim()) {
-        setError('Veuillez renseigner le nom du projet.');
-        return;
-      }
+    setStep(target);
+  };
+
+  const handleNext = async () => {
+    if (isSubmitting) return;
+    if (step < 4) {
+      goToStep(step + 1);
+      return;
+    }
+
+    if (!formData.nom.trim()) {
+      setStep(1);
+      setError('Veuillez renseigner le nom du projet.');
+      return;
+    }
+    if (!formData.clientId || formData.selectedManagers.length === 0) {
       setStep(2);
-    } else if (step === 2) {
-      if (clients.length === 0) {
-        setError("Aucun client n'est encore enregistré. Veuillez créer au moins un client dans l'onglet Clients avant de créer un projet.");
-        return;
-      }
-      if (!formData.clientId) {
-        setError('Le client principal est obligatoire.');
-        return;
-      }
-      setStep(3);
-    } else if (step === 3) {
-      if (formData.selectedManagers.length === 0) {
-        setError('Sélectionnez au moins un manager pour créer le projet.');
-        return;
-      }
-      setStep(4);
-    } else if (step === 4) {
-      if (isSubmitting) return;
-      try {
-        setIsSubmitting(true);
-        setError('');
+      setError(clients.length === 0
+        ? "Aucun client n’est enregistré. Créez un client dans l’onglet Clients avant de créer un projet."
+        : !formData.clientId
+          ? 'Le client principal est obligatoire.'
+          : 'Sélectionnez au moins un manager pour créer le projet.');
+      return;
+    }
 
-        const selectedPartnerIds = (formData.selectedPartners || [])
-          .map((p) => Number(p.id))
-          .filter((id) => !isNaN(id) && id > 0);
+    try {
+      setIsSubmitting(true);
+      setError('');
 
-        const clientStepsPayload = clientWorkflow.map((s, idx) => {
+      const selectedPartnerIds = (formData.selectedPartners || [])
+        .map((p) => Number(p.id))
+        .filter((id) => !isNaN(id) && id > 0);
+
+      const clientStepsPayload = clientWorkflow.map((s, idx) => {
+        let role = 'ENTREPRISE';
+        const v = (s.validateur || '').toUpperCase();
+        if (v.includes('DOUBLE')) role = 'DOUBLE_VALIDATION';
+        else if (v.includes('CLIENT')) role = 'CLIENT';
+        else if (v.includes('PARTENAIRE')) role = 'PARTENAIRE';
+        return {
+          ordre: idx + 1,
+          nom: s.nom,
+          validateur: s.validateur,
+          roleAutorise: role,
+          actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
+        };
+      });
+
+      const partnerWorkflowsPayload = {};
+      (formData.selectedPartners || []).forEach((p) => {
+        const steps = partnerWorkflows[p.id] || INITIAL_PARTNER_WORKFLOW;
+        partnerWorkflowsPayload[p.id] = steps.map((s, idx) => {
           let role = 'ENTREPRISE';
           const v = (s.validateur || '').toUpperCase();
           if (v.includes('DOUBLE')) role = 'DOUBLE_VALIDATION';
-          else if (v.includes('CLIENT')) role = 'CLIENT';
           else if (v.includes('PARTENAIRE')) role = 'PARTENAIRE';
+          else if (v.includes('CLIENT')) role = 'CLIENT';
           return {
             ordre: idx + 1,
             nom: s.nom,
@@ -352,64 +371,38 @@ export default function NewProjectModal({
             actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
           };
         });
+      });
 
-        const partnerWorkflowsPayload = {};
-        (formData.selectedPartners || []).forEach((p) => {
-          const steps = partnerWorkflows[p.id] || INITIAL_PARTNER_WORKFLOW;
-          partnerWorkflowsPayload[p.id] = steps.map((s, idx) => {
-            let role = 'ENTREPRISE';
-            const v = (s.validateur || '').toUpperCase();
-            if (v.includes('DOUBLE')) role = 'DOUBLE_VALIDATION';
-            else if (v.includes('PARTENAIRE')) role = 'PARTENAIRE';
-            else if (v.includes('CLIENT')) role = 'CLIENT';
-            return {
-              ordre: idx + 1,
-              nom: s.nom,
-              validateur: s.validateur,
-              roleAutorise: role,
-              actionsPossibles: s.actionsPossibles || 'APPROUVER,REJETER'
-            };
-          });
-        });
+      const payload = {
+        nom: formData.nom.trim(),
+        code: formData.code?.trim() || undefined,
+        statut: formData.statut || 'ACTIF',
+        description: formData.description || '',
+        dateDebut: formData.dateDebut || null,
+        dateFin: formData.dateEcheance || null,
+        dateEcheance: formData.dateEcheance || null,
+        clientId: Number(formData.clientId),
+        managerIds: formData.selectedManagers,
+        partnerIds: selectedPartnerIds,
+        clientWorkflow: clientStepsPayload,
+        partnerWorkflows: partnerWorkflowsPayload,
+        clientWorkflowModeleId: clientWorkflowModeleId ? Number(clientWorkflowModeleId) : null,
+        partnerWorkflowModeleIds: Object.fromEntries(Object.entries(partnerWorkflowModeleIds)
+          .filter(([partnerId, modelId]) => modelId && selectedPartnerIds.includes(Number(partnerId)))
+          .map(([partnerId, modelId]) => [partnerId, Number(modelId)]))
+      };
 
-        const payload = {
-          nom: formData.nom.trim(),
-          code: formData.code?.trim() || undefined,
-          statut: formData.statut || 'ACTIF',
-          description: formData.description || '',
-          dateDebut: formData.dateDebut || null,
-          dateFin: formData.dateEcheance || null,
-          dateEcheance: formData.dateEcheance || null,
-          clientId: Number(formData.clientId),
-          managerIds: formData.selectedManagers,
-          partnerIds: selectedPartnerIds,
-          clientWorkflow: clientStepsPayload,
-          partnerWorkflows: partnerWorkflowsPayload,
-          clientWorkflowModeleId: clientWorkflowModeleId ? Number(clientWorkflowModeleId) : null,
-          partnerWorkflowModeleIds: Object.fromEntries(Object.entries(partnerWorkflowModeleIds)
-            .filter(([partnerId, modelId]) => modelId && selectedPartnerIds.includes(Number(partnerId)))
-            .map(([partnerId, modelId]) => [partnerId, Number(modelId)]))
-        };
-
-        const res = await api.post('/projects', {
-          ...payload,
-          ...(conversionDemandId ? { demandeId: Number(conversionDemandId) } : {}),
-        });
-        onProjectCreated(res.data);
-        onClose();
-      } catch (err) {
-        console.error('Erreur création projet:', err);
-        setError(err.response?.data?.error || err.message || 'Erreur lors de la création du projet sur le serveur.');
-      } finally {
-        setIsSubmitting(false);
-      }
-    }
-  };
-
-  const handlePrev = () => {
-    setError('');
-    if (step > 1) {
-      setStep((prev) => prev - 1);
+      const res = await api.post('/projects', {
+        ...payload,
+        ...(conversionDemandId ? { demandeId: Number(conversionDemandId) } : {}),
+      });
+      onProjectCreated(res.data);
+      onClose();
+    } catch (err) {
+      console.error('Erreur création projet:', err);
+      setError(err.response?.data?.error || err.message || 'Erreur lors de la création du projet sur le serveur.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -438,41 +431,24 @@ export default function NewProjectModal({
         {/* ── Stepper (4 steps) ── */}
         <div className="prj-stepper-container">
           <div className="prj-stepper">
-            {/* Step 1: Informations */}
-            <div className={`prj-step-item ${step === 1 ? 'active' : step > 1 ? 'completed' : ''}`}>
-              <div className="prj-step-circle">
-                {step > 1 ? <Icon name="check" size={14} /> : '1'}
-              </div>
-              <span className="prj-step-label">Informations</span>
-            </div>
-
-            <div className={`prj-step-line ${step > 1 ? 'completed' : ''}`} />
-
-            {/* Step 2: Intervenants */}
-            <div className={`prj-step-item ${step === 2 ? 'active' : step > 2 ? 'completed' : ''}`}>
-              <div className="prj-step-circle">
-                {step > 2 ? <Icon name="check" size={14} /> : '2'}
-              </div>
-              <span className="prj-step-label">Intervenants</span>
-            </div>
-
-            <div className={`prj-step-line ${step > 2 ? 'completed' : ''}`} />
-
-            {/* Step 3: Workflows */}
-            <div className={`prj-step-item ${step === 3 ? 'active' : step > 3 ? 'completed' : ''}`}>
-              <div className="prj-step-circle">
-                {step > 3 ? <Icon name="check" size={14} /> : '3'}
-              </div>
-              <span className="prj-step-label">Workflow</span>
-            </div>
-
-            <div className={`prj-step-line ${step > 3 ? 'completed' : ''}`} />
-
-            {/* Step 4: Confirmation */}
-            <div className={`prj-step-item ${step === 4 ? 'active' : ''}`}>
-              <div className="prj-step-circle">4</div>
-              <span className="prj-step-label">Confirmation</span>
-            </div>
+            {['Informations', 'Intervenants', 'Workflow', 'Confirmation'].map((label, index) => {
+              const target = index + 1;
+              return (
+                <Fragment key={label}>
+                  {index > 0 && <div className="prj-step-line" aria-hidden="true" />}
+                  <button
+                    type="button"
+                    className={`prj-step-item ${step === target ? 'active' : ''}`}
+                    aria-current={step === target ? 'step' : undefined}
+                    disabled={isSubmitting}
+                    onClick={() => goToStep(target)}
+                  >
+                    <span className="prj-step-circle" aria-hidden="true">{target}</span>
+                    <span className="prj-step-label">{label}</span>
+                  </button>
+                </Fragment>
+              );
+            })}
           </div>
         </div>
 
@@ -1077,7 +1053,7 @@ export default function NewProjectModal({
             <button
               type="button"
               className="prj-btn-cancel"
-              onClick={handlePrev}
+              onClick={() => goToStep(step - 1)}
             >
               Précédent
             </button>

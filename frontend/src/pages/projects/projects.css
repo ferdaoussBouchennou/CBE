@@ -876,6 +876,12 @@
 }
 
 .prj-step-item {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 8px;
