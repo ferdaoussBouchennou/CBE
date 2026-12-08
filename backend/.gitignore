@@ -37,3 +37,8 @@ build/
 .vscode/
 
 uploads/
+
+.mvn/
+.gitattributes
+mvnw
+mvnw.cmd
