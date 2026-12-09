@@ -23,7 +23,7 @@
     },
     {
       "key": "admin_password",
-      "value": "AdminPass123!",
+      "value": "",
       "type": "string"
     },
     {
@@ -187,7 +187,7 @@
                   "}",
                   "if (jsonData.tempPassword) {",
                   "    pm.collectionVariables.set(\"temp_password\", jsonData.tempPassword);",
-                  "    console.log(\"Mot de passe temporaire :\", jsonData.tempPassword);",
+                  "    console.log(\"Mot de passe temporaire reçu (valeur masquée).\");",
                   "}",
                   "if (jsonData.email) {",
                   "    pm.collectionVariables.set(\"partner_email\", jsonData.email);",
@@ -424,7 +424,7 @@
                   "var jsonData = pm.response.json();",
                   "if (jsonData.tempPassword) {",
                   "    pm.collectionVariables.set(\"temp_password\", jsonData.tempPassword);",
-                  "    console.log(\"Nouveau mot de passe temporaire :\", jsonData.tempPassword);",
+                  "    console.log(\"Mot de passe temporaire reçu (valeur masquée).\");",
                   "}"
                 ],
                 "type": "text/javascript"

@@ -17,6 +17,27 @@ Pour explorer les parcours, démarrer aussi le backend et le frontend comme indi
 
 Les scénarios de connexion nécessitent les comptes déjà présents en base et le mot de passe local `CBE_E2E_PASSWORD`. Le mettre dans `frontend/.env.e2e.local`, jamais dans un prompt, un test ou un fichier versionné. Utiliser une base de développement/test.
 
+## Couverture des tests E2E actuels
+
+Les scénarios automatisés couvrent actuellement deux parcours, sans couvrir le reste de l’application.
+
+### Connexion (`e2e/connexion-cbe/`)
+
+- Validation native des champs requis et du format de l’adresse email.
+- Réaction aux identifiants invalides.
+- Connexion des comptes de test admin, manager, client et partenaire, avec vérification de leur destination.
+- Conservation de la session après rechargement et déconnexion.
+- Retour à l’accueil et affichage/masquage du mot de passe.
+
+### Inscription (`e2e/inscription-cbe/`)
+
+- Validation des étapes entreprise et compte administrateur.
+- Retour à l’accueil et affichage/masquage du mot de passe.
+- Création d’un compte d’entreprise, redirection vers la connexion puis connexion avec ce compte.
+- Rejet d’une adresse email déjà utilisée.
+
+Les scénarios de création écrivent dans la base et ne nettoient pas les comptes créés. Le mot de passe oublié et les autres fonctionnalités de l’application ne sont pas couverts par cette suite. `e2e/seed.spec.ts` est aussi découvert par Playwright, mais c’est un exemple de navigation vers `/login`, pas un scénario fonctionnel complet ni une préparation de données.
+
 ## 2. Vérifier la configuration MCP
 
 Le serveur utilisé par ce projet est **Playwright Test MCP**. Dans VS Code, le fichier `.vscode/mcp.json` du workspace `frontend/` doit contenir :
@@ -74,7 +95,7 @@ Après génération, relire le code, ses locators, ses données et ses effets po
 
 Lancer d’abord le test concerné. Si le test échoue, demander au Healer d’examiner l’erreur, le navigateur et le réseau avec MCP. Lui demander d’expliquer la cause avant toute correction et de limiter une éventuelle modification au test concerné, sauf demande explicite différente.
 
-## 4. Exécuter le test généré
+## 4. Exécuter les tests
 
 Depuis `frontend/`, Playwright Test exécute les fichiers créés par le Generator, indépendamment de MCP :
 
@@ -86,6 +107,12 @@ Pour lancer tous les tests Chromium :
 
 ```powershell
 npx playwright test --project=chromium
+```
+
+Pour voir le navigateur pendant l’exécution, ajouter `--headed` à l’une de ces commandes. Après une exécution, ouvrir le rapport HTML avec :
+
+```powershell
+npx playwright show-report
 ```
 
 MCP sert aux agents pour interagir avec le navigateur et le runner ; les tests restent des fichiers Playwright normaux.

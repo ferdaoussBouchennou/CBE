@@ -1800,19 +1800,19 @@ public class ProjectService {
             String url = baseUrl + "/" + event;
             try {
                 new RestTemplate().postForObject(url, payload, String.class);
-                log.info("[n8n] Notification '{}' envoyée avec succès sur {}", event, url);
+                log.info("[n8n] Notification '{}' envoyée avec succès.", event);
             } catch (Exception e) {
                 // Si le workflow n'est pas encore publié, n8n écoute sur /webhook-test/
                 if (baseUrl.endsWith("/webhook")) {
                     String testUrl = baseUrl.replaceFirst("/webhook$", "/webhook-test") + "/" + event;
                     new RestTemplate().postForObject(testUrl, payload, String.class);
-                    log.info("[n8n] Notification '{}' envoyée sur l'URL de test {}", event, testUrl);
+                    log.info("[n8n] Notification '{}' envoyée sur l'URL de test.", event);
                 } else {
                     throw e;
                 }
             }
         } catch (Exception ex) {
-            log.warn("[n8n] Échec notification '{}' (n8n hors ligne ou non en écoute) : {}", event, ex.getMessage());
+            log.warn("[n8n] Échec notification '{}' (n8n hors ligne ou non en écoute, erreur {}).", event, ex.getClass().getSimpleName());
         }
     }
 }

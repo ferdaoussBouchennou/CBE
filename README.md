@@ -30,3 +30,18 @@ npm run dev
 Le backend est disponible sur `http://localhost:8083` et le frontend sur l’adresse affichée par Vite, normalement `http://localhost:5173`.
 
 Les paramètres facultatifs du courriel et du webhook sont décrits dans [`.env.example`](.env.example). Ne placez pas de vrais secrets dans un fichier versionné.
+
+## Tests E2E
+
+Les tests Playwright dans `frontend/e2e/` couvrent actuellement les parcours de connexion et d’inscription. Ils utilisent le navigateur pour vérifier l’interface et les échanges avec l’API.
+
+Avant de les lancer, démarrer MySQL et le backend comme indiqué ci-dessus, et utiliser une base de test avec les comptes E2E requis. Les tests d’inscription créent des comptes et des entreprises qui restent dans cette base; ne les exécutez pas contre une base importante.
+
+Depuis `frontend/`, installer Chromium puis lancer la suite :
+
+```powershell
+npx playwright install chromium
+npx playwright test --project=chromium
+```
+
+Le fichier `.env.e2e.local` de `frontend/` doit définir `CBE_E2E_PASSWORD` pour les comptes de test. Il est local et ne doit pas être ajouté au dépôt. Pour le détail de la couverture et l’utilisation des agents Playwright MCP, voir le [README frontend](frontend/README.md).

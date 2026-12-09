@@ -13,7 +13,7 @@
     },
     {
       "key": "token",
-      "value": "COLLER_LE_TOKEN_ICI_APRES_LOGIN",
+      "value": "",
       "type": "string"
     },
     {
@@ -84,7 +84,7 @@
               "pm.test('actif = true', () => pm.expect(response.actif).to.be.true);",
               "pm.test('mustChangePassword = true', () => pm.expect(response.mustChangePassword).to.be.true);",
               "pm.test('tempPassword présent', () => pm.expect(response.tempPassword).to.exist);",
-              "console.log('🔑 Mot de passe temporaire : ' + response.tempPassword);"
+              "console.log('🔑 Mot de passe temporaire généré (valeur masquée).');"
             ],
             "type": "text/javascript"
           }
@@ -272,7 +272,7 @@
               "const client = pm.response.json();",
               "pm.test('mustChangePassword = true', () => pm.expect(client.mustChangePassword).to.be.true);",
               "pm.test('Nouveau tempPassword présent', () => pm.expect(client.tempPassword).to.exist);",
-              "console.log('🔑 Nouveau mot de passe temporaire : ' + client.tempPassword);"
+              "console.log('🔑 Nouveau mot de passe temporaire généré (valeur masquée).');"
             ],
             "type": "text/javascript"
           }
