@@ -45,7 +45,7 @@ $env:SPRING_PROFILES_ACTIVE = "e2e"
 mvn spring-boot:run
 ```
 
-Recopier la même valeur de `CBE_E2E_CLEANUP_TOKEN` dans `frontend/.env.e2e.local`, avec `CBE_E2E_PASSWORD`. Ces fichiers locaux sont ignorés par Git; ne mettez pas leurs valeurs dans le dépôt.
+Recopier la même valeur de `CBE_E2E_CLEANUP_TOKEN` dans `frontend/.env.e2e.local`, avec `CBE_E2E_PASSWORD`. Ces fichiers locaux sont ignorés par Git.
 
 Depuis `frontend/`, installer Chromium puis lancer la suite :
 
