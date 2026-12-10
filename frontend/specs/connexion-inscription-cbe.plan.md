@@ -9,6 +9,7 @@ Périmètre limité à la connexion et à l'inscription CBE, disponibles sur `/l
 - Pour les connexions aux comptes existants, prendre l'adresse correspondant au rôle dans `e2e/data/test-users.js` et utiliser uniquement `process.env.CBE_E2E_PASSWORD`. Ne pas passer par l'inscription pour créer un compte de connexion.
 - Toute connexion réussie écrit en base : mise à jour de la dernière connexion et du journal d'audit.
 - Toute inscription génère à l'exécution une adresse au format `test-${Date.now()}@cbe-e2e.test`. Dans le scénario de doublon, générer l'adresse une fois, créer le premier compte, puis la réutiliser seulement pour la seconde tentative du même scénario. Ne pas employer `cbe-demo.test` pour une inscription.
+- Après chaque scénario d'inscription, le fixture `e2e/fixtures/e2e-test.ts` appelle l'endpoint de nettoyage réservé au profil backend `e2e`. Il supprime uniquement le compte de rôle administrateur et l'entreprise associés à l'adresse générée par ce scénario, ainsi que leurs événements d'audit.
 
 ### Résultats attendus à confirmer dans le navigateur
 Les routes sont définies par `test-users.js` et le routage de `App.jsx`; les libellés sont définis dans les composants des espaces. Les scénarios 1.4 à 1.7 doivent encore confirmer ces résultats dans le navigateur :

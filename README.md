@@ -35,7 +35,17 @@ Les paramètres facultatifs du courriel et du webhook sont décrits dans [`.env.
 
 Les tests Playwright dans `frontend/e2e/` couvrent actuellement les parcours de connexion et d’inscription. Ils utilisent le navigateur pour vérifier l’interface et les échanges avec l’API.
 
-Avant de les lancer, démarrer MySQL et le backend comme indiqué ci-dessus, et utiliser une base de test avec les comptes E2E requis. Les tests d’inscription créent des comptes et des entreprises qui restent dans cette base; ne les exécutez pas contre une base importante.
+Avant de les lancer, démarrer MySQL et le backend avec le profil `e2e`, et utiliser une base de test avec les comptes de connexion E2E requis. Les scénarios d’inscription suppriment après chaque test le compte et l’entreprise qu’ils ont créés. Le nettoyage exige le jeton local `CBE_E2E_CLEANUP_TOKEN` et ne cible que les adresses générées en `@cbe-e2e.test`.
+
+Dans `backend/.env` ou le `.env` à la racine, définir `CBE_E2E_CLEANUP_TOKEN` avec un secret local. Démarrer ensuite le backend dans PowerShell :
+
+```powershell
+cd backend
+$env:SPRING_PROFILES_ACTIVE = "e2e"
+mvn spring-boot:run
+```
+
+Recopier la même valeur de `CBE_E2E_CLEANUP_TOKEN` dans `frontend/.env.e2e.local`, avec `CBE_E2E_PASSWORD`. Ces fichiers locaux sont ignorés par Git; ne mettez pas leurs valeurs dans le dépôt.
 
 Depuis `frontend/`, installer Chromium puis lancer la suite :
 
@@ -44,4 +54,4 @@ npx playwright install chromium
 npx playwright test --project=chromium
 ```
 
-Le fichier `.env.e2e.local` de `frontend/` doit définir `CBE_E2E_PASSWORD` pour les comptes de test. Il est local et ne doit pas être ajouté au dépôt. Pour le détail de la couverture et l’utilisation des agents Playwright MCP, voir le [README frontend](frontend/README.md).
+Le fichier `.env.e2e.local` de `frontend/` doit définir `CBE_E2E_PASSWORD` et `CBE_E2E_CLEANUP_TOKEN`. Il est local et ne doit pas être ajouté au dépôt. Pour le détail de la couverture et l’utilisation des agents Playwright MCP, voir le [README frontend](frontend/README.md).

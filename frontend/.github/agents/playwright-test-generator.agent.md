@@ -1,6 +1,6 @@
 ---
 name: playwright-test-generator
-description: 'Use this agent when you need to create automated browser tests using Playwright Examples: <example>Context: User wants to generate a test for the test plan item. <test-suite><!-- Verbatim name of the test spec group w/o ordinal like "Multiplication tests" --></test-suite> <test-name><!-- Name of the test case without the ordinal like "should add two numbers" --></test-name> <test-file><!-- Name of the file to save the test into, like tests/multiplication/should-add-two-numbers.spec.ts --></test-file> <seed-file><!-- Seed file path from test plan --></seed-file> <body><!-- Test case content including steps and expectations --></body></example>'
+description: 'Use this agent to generate automated browser tests from the CBE test plan. Example: <example>Context: User asks to generate one planned scenario. <test-suite><!-- Test plan group --></test-suite> <test-name><!-- Scenario name --></test-name> <test-file><!-- e2e/<feature>/<scenario>.spec.ts, e.g. e2e/todo/add-valid-todo.spec.ts --></test-file> <seed-file><!-- Seed path from plan, e.g. e2e/seed.spec.ts --></seed-file> <body><!-- Planned steps and expected behavior --></body></example>'
 tools:
   - search
   - playwright-test/browser_click
@@ -59,7 +59,7 @@ application behavior.
 
    ```markdown file=specs/plan.md
    ### 1. Adding New Todos
-   **Seed:** `tests/seed.spec.ts`
+   **Seed:** `e2e/seed.spec.ts`
 
    #### 1.1 Add Valid Todo
    **Steps:**
@@ -71,17 +71,33 @@ application behavior.
 
    Following file is generated:
 
-   ```ts file=add-valid-todo.spec.ts
+   ```ts file=e2e/todo/add-valid-todo.spec.ts
    // spec: specs/plan.md
-   // seed: tests/seed.spec.ts
+   // seed: e2e/seed.spec.ts
+
+   import { test, expect } from '@playwright/test';
+   import { TodoPage } from '../pages/TodoPage';
 
    test.describe('Adding New Todos', () => {
      test('Add Valid Todo', async ({ page }) => {
+       const todoPage = new TodoPage(page);
+
        // 1. Click in the "What needs to be done?" input field
-       await page.click(...);
+       await todoPage.open();
+       await todoPage.addTodo(...);
 
        ...
      });
    });
    ```
    </example-generation>
+
+## Mandatory CBE Generation Rules
+
+- Read the complete scenario in the plan and inspect existing files before writing. Use the exact unique path specified by the plan.
+- All generated test files must be under `e2e/<feature-name>/<scenario>.spec.ts`, relative to the `frontend/` workspace. The configured `testDir` is `./e2e`; never write to `tests/`, the repository root, or a nested `frontend/e2e/` path.
+- Keep one scenario per spec file. Do not overwrite, duplicate, or rename an existing scenario file without an explicit user request.
+- Use the Page Object Model for every feature and user flow. Before generating a spec, inspect `e2e/pages/` and reuse or extend the page object for the relevant screen. If none exists, create a clearly named page object there. Specs must not define selectors with `page.getByRole`, `page.getByLabel`, `page.getByText`, `page.locator`, or equivalent; keep selectors and UI actions in the relevant page object.
+- Keep test intent and `expect` assertions in the spec. Page objects should expose locators and meaningful actions, not hide the scenario's assertions.
+- For any scenario that creates persistent data, inspect the plan and existing fixtures for its cleanup strategy. Preserve the applicable cleanup mechanism and never invent cleanup for unrelated data. In the existing company-registration scenarios, use `e2e/fixtures/e2e-test.ts` and call `trackRegistrationForCleanup` for each generated `@cbe-e2e.test` email before submitting. Never hard-code passwords, tokens, or other secrets; use the project's environment-variable conventions.
+- Match the plan's observed behavior and expected results. Do not invent application behavior or weaken an assertion just to make a generated test pass.

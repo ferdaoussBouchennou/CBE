@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../fixtures/e2e-test';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
 
@@ -6,7 +6,7 @@ import { RegisterPage } from '../pages/RegisterPage';
 // seed: e2e/seed.spec.ts
 
 test.describe('Inscription CBE', () => {
-  test('Refuser une adresse déjà utilisée', async ({ page }) => {
+  test('Refuser une adresse déjà utilisée', async ({ page, trackRegistrationForCleanup }) => {
     const password = process.env.CBE_E2E_PASSWORD;
     if (!password) {
       throw new Error('CBE_E2E_PASSWORD must be set to run this test.');
@@ -14,6 +14,7 @@ test.describe('Inscription CBE', () => {
 
     const runId = Date.now();
     const email = `test-${runId}@cbe-e2e.test`;
+    trackRegistrationForCleanup(email);
     const duplicatePassword = `mot-de-passe-different-${runId}`;
     const loginPage = new LoginPage(page);
     const registerPage = new RegisterPage(page);

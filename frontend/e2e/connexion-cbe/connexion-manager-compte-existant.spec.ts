@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { testUsers } from '../data/test-users.js';
 import { LoginPage } from '../pages/LoginPage';
+import { WorkspacePage } from '../pages/WorkspacePage';
 
 // spec: specs/connexion-inscription-cbe.plan.md
 // seed: e2e/seed.spec.ts
@@ -18,6 +19,7 @@ test.describe('Connexion CBE', () => {
     }
 
     const loginPage = new LoginPage(page);
+    const workspacePage = new WorkspacePage(page);
 
     // 1. Ouvrir /login. Utiliser l’adresse du compte manager de test et le mot de passe de l’environnement.
     await loginPage.goto();
@@ -25,8 +27,8 @@ test.describe('Connexion CBE', () => {
     await loginPage.fillCredentials(managerUser.email, password);
     await loginPage.submit();
 
-    await expect(page).toHaveURL(/\/manager$/);
-    await expect(page.getByText('ESPACE ENTREPRISE', { exact: true }).first()).toBeVisible();
+    await expect(page).toHaveURL(managerUser.expectedPath);
+    await expect(workspacePage.label(managerUser.expectedWorkspaceLabel)).toBeVisible();
 
     const storageState = await page.context().storageState();
     const localStorageKeys = storageState.origins.flatMap((origin) =>

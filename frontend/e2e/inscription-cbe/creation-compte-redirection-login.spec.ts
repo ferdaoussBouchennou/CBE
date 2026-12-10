@@ -1,13 +1,13 @@
-import { test, expect } from '@playwright/test';
-import { AdminPage } from '../pages/AdminPage';
+import { test, expect } from '../fixtures/e2e-test';
 import { LoginPage } from '../pages/LoginPage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { WorkspacePage } from '../pages/WorkspacePage';
 
 // spec: specs/connexion-inscription-cbe.plan.md
 // seed: e2e/seed.spec.ts
 
 test.describe('Inscription CBE', () => {
-  test('Créer un compte d’entreprise et observer la destination', async ({ page }) => {
+  test('Créer un compte d’entreprise et observer la destination', async ({ page, trackRegistrationForCleanup }) => {
     const password = process.env.CBE_E2E_PASSWORD;
     if (!password) {
       throw new Error('CBE_E2E_PASSWORD must be set to run this test.');
@@ -16,8 +16,9 @@ test.describe('Inscription CBE', () => {
     const runId = Date.now();
     const email = `test-${runId}@cbe-e2e.test`;
     const companyName = `Entreprise E2E ${runId}`;
+    trackRegistrationForCleanup(email);
     const registerPage = new RegisterPage(page);
-    const adminPage = new AdminPage(page);
+    const workspacePage = new WorkspacePage(page);
 
     // 1. Ouvrir /register et vérifier les champs de l’étape entreprise.
     await registerPage.goto();
@@ -52,7 +53,7 @@ test.describe('Inscription CBE', () => {
     await loginPage.fillCredentials(email, password);
     await loginPage.submit();
     await expect(page).toHaveURL(/\/admin$/);
-    await expect(adminPage.workspaceLabel).toBeVisible();
+    await expect(workspacePage.label('ESPACE ENTREPRISE')).toBeVisible();
 
     const storageState = await page.context().storageState();
     const localStorageKeys = storageState.origins.flatMap((origin) =>

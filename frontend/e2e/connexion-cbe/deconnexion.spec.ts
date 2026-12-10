@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { testUsers } from '../data/test-users.js';
+import { HomePage } from '../pages/HomePage';
 import { LoginPage } from '../pages/LoginPage';
+import { WorkspacePage } from '../pages/WorkspacePage';
 
 // spec: specs/connexion-inscription-cbe.plan.md
 // seed: e2e/seed.spec.ts
@@ -18,19 +20,21 @@ test.describe('Connexion CBE', () => {
     }
 
     const loginPage = new LoginPage(page);
+    const homePage = new HomePage(page);
+    const workspacePage = new WorkspacePage(page);
 
     // 1. Ouvrir /login et se connecter avec le compte admin existant.
     await loginPage.goto();
     await expect(loginPage.heading).toBeVisible();
     await loginPage.fillCredentials(adminUser.email, password);
     await loginPage.submit();
-    await expect(page).toHaveURL(/\/admin$/);
-    await expect(page.getByText('ESPACE ENTREPRISE', { exact: true }).first()).toBeVisible();
+    await expect(page).toHaveURL(adminUser.expectedPath);
+    await expect(workspacePage.label(adminUser.expectedWorkspaceLabel)).toBeVisible();
 
     // 2. Cliquer sur « Déconnexion ».
-    await page.getByRole('button', { name: 'Déconnexion', exact: true }).click();
-    await expect(page.getByRole('heading', { name: /Vos échanges professionnels/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Se connecter', exact: true })).toBeVisible();
+    await workspacePage.logout();
+    await expect(homePage.heading).toBeVisible();
+    await expect(homePage.loginButton).toBeVisible();
 
     const storageState = await page.context().storageState();
     const localStorageKeys = storageState.origins.flatMap((origin) =>

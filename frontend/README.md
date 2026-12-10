@@ -17,6 +17,8 @@ Pour explorer les parcours, démarrer aussi le backend et le frontend comme indi
 
 Les scénarios de connexion nécessitent les comptes déjà présents en base et le mot de passe local `CBE_E2E_PASSWORD`. Le mettre dans `frontend/.env.e2e.local`, jamais dans un prompt, un test ou un fichier versionné. Utiliser une base de développement/test.
 
+Pour que le nettoyage des inscriptions fonctionne, démarrer le backend avec le profil `e2e` et configurer le même `CBE_E2E_CLEANUP_TOKEN` dans le `.env` local chargé par Spring et dans `frontend/.env.e2e.local`. Le profil active un endpoint réservé au nettoyage E2E; il refuse toute adresse qui ne correspond pas au format généré des tests.
+
 ## Couverture des tests E2E actuels
 
 Les scénarios automatisés couvrent actuellement deux parcours, sans couvrir le reste de l’application.
@@ -36,7 +38,7 @@ Les scénarios automatisés couvrent actuellement deux parcours, sans couvrir le
 - Création d’un compte d’entreprise, redirection vers la connexion puis connexion avec ce compte.
 - Rejet d’une adresse email déjà utilisée.
 
-Les scénarios de création écrivent dans la base et ne nettoient pas les comptes créés. Le mot de passe oublié et les autres fonctionnalités de l’application ne sont pas couverts par cette suite. `e2e/seed.spec.ts` est aussi découvert par Playwright, mais c’est un exemple de navigation vers `/login`, pas un scénario fonctionnel complet ni une préparation de données.
+Les scénarios de création écrivent temporairement dans la base, puis le fixture `e2e/fixtures/e2e-test.ts` supprime le compte, l’entreprise et les événements d’audit créés par le scénario. En cas d’échec du nettoyage, le test échoue explicitement. Le mot de passe oublié et les autres fonctionnalités de l’application ne sont pas couverts par cette suite. `e2e/seed.spec.ts` est aussi découvert par Playwright, mais c’est un exemple de navigation vers `/login`, pas un scénario fonctionnel complet ni une préparation de données.
 
 ## 2. Vérifier la configuration MCP
 

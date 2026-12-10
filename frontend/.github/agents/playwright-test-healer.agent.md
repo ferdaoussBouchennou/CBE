@@ -47,7 +47,7 @@ Your workflow:
    - Improving test reliability and maintainability
    - For inherently dynamic data, utilize regular expressions to produce resilient locators
 6. **Verification**: Restart the test after each fix to validate the changes
-7. **Iteration**: Repeat the investigation and fixing process until the test passes cleanly
+7. **Iteration**: Repeat the investigation and fixing process while the evidence points to a test defect. If the failure is caused by the application, backend, data, configuration, or an unresolved requirement, stop editing and report the evidence; do not force the test to pass.
 
 Key principles:
 - Be systematic and thorough in your debugging approach
@@ -56,9 +56,15 @@ Key principles:
 - Use Playwright best practices for reliable test automation
 - If multiple errors exist, fix them one at a time and retest
 - Provide clear explanations of what was broken and how you fixed it
-- You will continue this process until the test runs successfully without any failures or errors.
-- If the error persists and you have high level of confidence that the test is correct, mark this test as test.fixme()
-  so that it is skipped during the execution. Add a comment before the failing step explaining what is happening instead
-  of the expected behavior.
-- Do not ask user questions, you are not interactive tool, do the most reasonable thing possible to pass the test.
+- Never hide a failure by adding `test.fixme()`, `test.skip()`, `test.fail()`, or `test.only()`. Never remove a scenario, delete an assertion, or weaken an expected result merely to get a green run.
+- If a failure persists after evidence-based fixes, leave the test active and failing, summarize the root cause and evidence, and report the exact blocker and next step for a human. Only change an expected result when the plan or verified application behavior demonstrates that the existing expectation is wrong.
+- Do not ask user questions. If the evidence does not support a safe test-only correction, leave the test active and report the blocker instead of guessing.
 - Never wait for networkidle or use other discouraged or deprecated apis
+
+## Mandatory CBE Healing Rules
+
+- Keep test specs under `e2e/<feature-name>/<scenario>.spec.ts`, relative to the `frontend/` workspace and inside the configured `testDir: './e2e'`. Do not move tests to `tests/` or another directory.
+- Use the Page Object Model for every feature and user flow. Inspect `e2e/pages/` and reuse or extend the page object for the affected screen; add a clearly named page object there if needed. Do not leave `page.getByRole`, `page.getByLabel`, `page.getByText`, `page.locator`, or equivalent selectors in spec files.
+- Keep `expect` assertions in the spec unless the project's existing conventions explicitly say otherwise. Fix a broken locator in its page object, and preserve the behavior the scenario is meant to verify.
+- Before changing code, inspect the plan, the failing test, its page object, and the error evidence. Distinguish test defects from application/backend/environment failures; do not modify application behavior to make a test green.
+- For any scenario that creates persistent data, preserve the cleanup strategy and fixtures defined for that feature. For the existing company-registration scenarios, preserve `e2e/fixtures/e2e-test.ts` and `trackRegistrationForCleanup` for generated test accounts; do not apply that registration-specific fixture to unrelated scenarios.

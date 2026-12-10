@@ -14,7 +14,6 @@ test.describe('Connexion CBE', () => {
 
     const nonexistentEmail = `inexistant-${Date.now()}@cbe-e2e.test`;
     const invalidCredentialsMessage = 'Identifiants invalides (email ou mot de passe incorrect).';
-    const alert = page.getByRole('alert');
     const loginPage = new LoginPage(page);
 
     // L’impact en base des tentatives échouées n’est pas vérifié dans le plan.
@@ -24,14 +23,14 @@ test.describe('Connexion CBE', () => {
     await expect(loginPage.heading).toBeVisible();
     await loginPage.fillCredentials(nonexistentEmail, 'mot-de-passe-fictif-1');
     await loginPage.submit();
-    await expect(alert).toHaveText(invalidCredentialsMessage);
+    await expect(loginPage.errorAlert).toHaveText(invalidCredentialsMessage);
     await expect(page).toHaveURL(/\/login$/);
     await expect(loginPage.heading).toBeVisible();
 
     // 2. Soumettre l’adresse admin avec un mot de passe incorrect, sans utiliser le vrai mot de passe.
     await loginPage.fillCredentials(adminUser.email, 'mot-de-passe-admin-faux-2026');
     await loginPage.submit();
-    await expect(alert).toHaveText(invalidCredentialsMessage);
+    await expect(loginPage.errorAlert).toHaveText(invalidCredentialsMessage);
     await expect(page).toHaveURL(/\/login$/);
     await expect(loginPage.heading).toBeVisible();
   });
